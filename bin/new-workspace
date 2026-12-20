@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Create a ShotLane workspace from a profile. Safe to re-run.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+usage() {
+  cat <<'USAGE'
+Usage: new-workspace [--profile NAME] [--target DIR] [--force-profile]
+
+Creates the ShotLane workspace folders and copies a profile into
+<target>/profile/. Never deletes anything. Safe to run again.
+
+Options:
+  --profile NAME    Profile to copy from profiles/ (default: _template)
+  --target DIR      Workspace folder (default: ~/ShotLane/workspace)
+  --force-profile   Overwrite profile files that already exist
+  -h, --help        Show this help
+USAGE
+}
+
+profile="_template"
+target="$HOME/ShotLane/workspace"
+force=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --profile) [ $# -ge 2 ] || { echo "Missing value for --profile" >&2; exit 2; }; profile="$2"; shift 2 ;;
+    --target) [ $# -ge 2 ] || { echo "Missing value for --target" >&2; exit 2; }; target="$2"; shift 2 ;;
+    --force-profile) force=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+case "$profile" in
+  */*|..*) echo "Profile name must be a plain folder name, got: $profile" >&2; exit 2 ;;
+esac
+
+src="$REPO_DIR/profiles/$profile"
+if [ ! -d "$src" ]; then
+  echo "Profile '$profile' not found in $REPO_DIR/profiles/" >&2
+  exit 1
+fi
+
+for d in profile inbox ideas/signals references projects analytics/exports analytics/reviews archive; do
+  mkdir -p "$target/$d"
+done
+[ -e "$target/ideas/backlog.md" ] || printf '# Idea backlog\n\n' > "$target/ideas/backlog.md"
+[ -e "$target/analytics/learnings.md" ] || printf '# Learnings\n\n' > "$target/analytics/learnings.md"
+
+copied=0
+kept=0
+for f in "$src"/*; do
+  [ -f "$f" ] || continue
+  dest="$target/profile/$(basename "$f")"
+  if [ -e "$dest" ] && [ "$force" -eq 0 ]; then
+    kept=$((kept + 1))
+  else
+    cp "$f" "$dest"
+    copied=$((copied + 1))
+  fi
+done
+
+echo "Workspace ready at: $target"
+echo "Profile '$profile': $copied file(s) copied, $kept already there and left alone."

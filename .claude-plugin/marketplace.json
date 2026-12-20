@@ -1,0 +1,12 @@
+{
+  "name": "shotlane-marketplace",
+  "owner": { "name": "Jeet Doshi" },
+  "description": "ShotLane: from your first shot to your next post.",
+  "plugins": [
+    {
+      "name": "shotlane",
+      "source": "./",
+      "description": "From your first shot to your next post. Raw recordings to published videos, with AI at every stage."
+    }
+  ]
+}

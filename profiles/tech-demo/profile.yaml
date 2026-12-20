@@ -1,0 +1,48 @@
+# Worked example: a software tutorial and demo creator.
+# Copy of the template, filled in. Brand details are in brand.json.
+
+creator:
+  name: Jeet
+  niche: Automation, AI agents and coding agents
+  audience: Developers, community members and automation professionals
+
+voice_and_tone:
+  adjectives: [practical, clear, friendly]
+  style_pack: []
+
+platforms: [linkedin, youtube]   # LinkedIn is the main one. YouTube comes later.
+default_formats: [reel, short-demo, talk-clip, gif]
+cta_options: []
+
+idea_signals:
+  - community forum questions
+  - community event questions
+  - questions from peers (anonymised)
+  - YouTube suggestions for "AI agent", "coding agent" and "automation"
+  - product release notes
+
+compliance:
+  never_show_on_screen:
+    - customer names or data
+    - third-party internal material
+    - non-demo accounts
+  review_before_publishing:
+    - unreleased or preview features (need approval first)
+    - talk clips (co-speakers and organisers must agree; avoid audience faces)
+    - anything built on Remotion (not until its licence is confirmed)
+
+voice:
+  source: own
+music: none
+languages: [en]
+
+addons: [ghost-editor, claude-shorts, cap, openwhispr]
+# Claude Shorts: community content only. VoiceStudio is optional.
+providers: []
+
+spending:
+  monthly_cap_usd: 0
+
+storage:
+  keep_raw_days: 30
+  archive_old_raw: ask

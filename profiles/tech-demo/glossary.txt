@@ -1,0 +1,6 @@
+# Names and product terms, one per line.
+Claude Code
+HyperFrames
+agent
+workflow
+Jeet

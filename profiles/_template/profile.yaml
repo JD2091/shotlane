@@ -1,0 +1,43 @@
+# ShotLane profile: everything about YOU lives here.
+# The /setup wizard fills this in for you. You can also edit it any time.
+# Lines starting with # are notes and are ignored.
+
+creator:
+  name: ""            # How you want to be named in captions and posts.
+  niche: ""           # What your videos are about, in one line.
+  audience: ""        # Who you make videos for, in one line.
+
+voice_and_tone:
+  adjectives: []      # Three words for how you sound, e.g. [practical, clear, friendly].
+  style_pack: []      # 3 to 5 links or files of your own past posts and videos.
+                      # ShotLane summarises them into tone rules, and updates the rules
+                      # whenever you edit a script, so it learns your voice over time.
+
+platforms: []         # Where you publish, e.g. [linkedin, youtube, instagram].
+default_formats: []   # e.g. [reel, short-demo, talk-clip, gif].
+cta_options: []       # Calls to action you are happy to use, e.g. "Follow for more".
+
+idea_signals: []      # Where ideas come from: questions people ask you, forums,
+                      # YouTube suggestions for your topics, release notes, etc.
+
+compliance:
+  never_show_on_screen: []   # Things that must never appear in a video
+                             # (names, data, private material, etc.).
+  review_before_publishing: [] # Things that need a check or permission first.
+
+voice:
+  source: own         # own = your own voice | local-model = a voice model on your Mac
+                      # | paid-api = a paid voice service (needs a spending cap below).
+music: none           # none | a library you have checked the licence terms of.
+languages: [en]       # Languages for captions and posts.
+
+addons: []            # Optional extras you turned on.
+providers: []         # Optional paid services you turned on. Off by default.
+
+spending:
+  monthly_cap_usd: 0  # Most ShotLane may spend on paid services per month. 0 = nothing.
+# API keys are NOT stored here. They go in the macOS Keychain.
+
+storage:
+  keep_raw_days: 30   # How long raw recordings stay before they are offered for archiving.
+  archive_old_raw: ask  # ask | yes | no

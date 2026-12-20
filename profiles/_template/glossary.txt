@@ -1,0 +1,2 @@
+# Correct spellings of names and product terms, one per line.
+# Every caption step checks these. Lines starting with # are ignored.

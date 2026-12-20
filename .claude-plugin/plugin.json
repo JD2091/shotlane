@@ -1,0 +1,9 @@
+{
+  "name": "shotlane",
+  "version": "0.1.0",
+  "description": "From your first shot to your next post. An open-source kit that takes raw recordings to published videos, with AI helping at every stage.",
+  "author": { "name": "Jeet Doshi" },
+  "homepage": "https://shotlane.in",
+  "license": "MIT",
+  "keywords": ["video", "creator", "editing", "captions", "shorts"]
+}
