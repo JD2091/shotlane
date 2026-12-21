@@ -37,16 +37,17 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - Stage skills do not exist yet, so the "read pipeline-rules.md" line is added in Phase 5.
 - `setup/selftest.sh` does not exist yet, so it was not run.
 - Full per-package licence list for the locked Python and npm packages.
-- **Personal email in public history:** commit `907a64e` (Phase 1 wrap-up) has the Gmail address as author and is on `origin/main`. Fixing it needs a history rewrite and force-push, which needs Jeet's approval.
+- Old backup branches `backup/pre-fresh-history` and `backup/pre-email-fix` still hold the old history with a personal email. Never push them. Delete when no longer needed. Old SHAs may stay reachable on GitHub for a while.
 **Versions installed / pinned:**
 - FFmpeg 9.1 (GPL-3 build, martin-riedl.de), uv 0.14.0, Python 3.12.16, Node 22.24.0, HyperFrames 0.10.56, mlx-whisper 0.4.3 (mlx 0.29.3), MarkItDown 0.1.10, Whisper `large-v3-turbo` at commit `a4aaeec`. Test install about 4 GB with the model.
 **Decisions:** (also added to DECISIONS.md)
 - 19 shared rules file, 20 FFmpeg GPL build from martin-riedl.de, 21 turbo model and slim MarkItDown, 22 noreply git email, 23 hash-locked installs.
 **Problems / workarounds:**
-- The Phase 2 work was committed and pushed (`8c044c5`) from the IDE, not by Claude, with a non-conventional message. Left as is.
+- The Phase 2 work was committed and pushed from the IDE, not by Claude, with a non-conventional message. Left as is.
+- A personal Gmail address was the author of the Phase 1 wrap-up commit and went public on `origin/main`. Fixed: git email set to the noreply address, git name set to plain `JD2091` (it had curly quotes), the last four commits rewritten (twice) and force-pushed by Jeet. `origin/main` is now `24c87a9`.
 - The plan said FFmpeg Skill can skip its own FFmpeg install. It is only a recipe cheatsheet and installs no FFmpeg.
 - Not pinned to a patch: nothing. The Whisper config and weights are pinned by SHA-256.
-**Next step:** Decide what to do about `907a64e` (author email), then start Phase 3 (pipeline scripts in `bin/`). Run the fresh-account test whenever user testing starts.
+**Next step:** Start Phase 3 (pipeline scripts in `bin/`). Run the fresh-account test whenever user testing starts.
 
 ## 2026-12-20: Phase 1: Repo scaffold and profile system
 **Done:**
