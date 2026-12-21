@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Generate the sample files used by setup/selftest.sh. Nothing here is third-party:
+# the picture is a test pattern from FFmpeg and the voice is macOS's built-in speech.
+# Media files are never committed (see .gitignore), so they are made fresh each time.
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: make-samples.sh <output-folder> [--ffmpeg PATH]
+
+Creates in <output-folder>:
+  sample.mp4   10 s test pattern with a spoken sentence, two long pauses and a little hiss
+  logo.png     a simple placeholder logo (not a real brand)
+USAGE
+}
+
+out="" ffmpeg="${SHOTLANE_HOME:-$HOME/ShotLane}/tools/bin/ffmpeg"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --ffmpeg) [ $# -ge 2 ] || { echo "--ffmpeg needs a path" >&2; exit 2; }; ffmpeg="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *) out="$1"; shift ;;
+  esac
+done
+[ -n "$out" ] || { usage >&2; exit 2; }
+[ -x "$ffmpeg" ] || { echo "FFmpeg not found at $ffmpeg. Run /setup first." >&2; exit 1; }
+command -v say >/dev/null 2>&1 || { echo "The macOS 'say' command is missing." >&2; exit 1; }
+mkdir -p "$out"
+
+say -o "$out/voice.aiff" "Today we are building with hyper frames. [[slnc 2500]] It is simple, and it works. [[slnc 2500]] That is all for now."
+dur="$("$(dirname "$ffmpeg")/ffprobe" -v error -show_entries format=duration -of csv=p=0 "$out/voice.aiff")"
+
+"$ffmpeg" -nostdin -hide_banner -loglevel error -y \
+  -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=$dur" \
+  -i "$out/voice.aiff" \
+  -f lavfi -i "anoisesrc=color=pink:amplitude=0.004:duration=$dur" \
+  -filter_complex "[1:a]aformat=sample_rates=48000:channel_layouts=mono[v];[2:a]aformat=sample_rates=48000:channel_layouts=mono[n];[v][n]amix=inputs=2:duration=first:normalize=0[a]" \
+  -map 0:v -map "[a]" -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 160k "$out/sample.mp4"
+
+"$ffmpeg" -nostdin -hide_banner -loglevel error -y \
+  -f lavfi -i "color=c=0x2b6cb0:s=320x320,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lt(hypot(X-160,Y-160),150),255,0)'" \
+  -frames:v 1 "$out/logo.png"
+rm -f "$out/voice.aiff"
+echo "Sample files are in: $out"

@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Speech to captions: .srt plus a word-level .json, with the profile glossary applied.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: transcribe <video-or-audio> [--out DIR] [--language CODE] [--glossary FILE]
+
+Turns speech into captions using the local Whisper model (nothing leaves your Mac).
+Writes <name>.srt (captions) and <name>.json (every word with its timing).
+
+Names and terms in your profile's glossary.txt are spelled the way you wrote them
+(for example "hyper frames" becomes "HyperFrames"). Glossary lines can also be
+"wrong spelling => Right spelling".
+
+Options:
+  --out DIR         Where to write (default: the project's captions/ folder, or the current folder)
+  --language CODE   Spoken language, like en (default: the first language in your profile, else automatic)
+  --glossary FILE   Use a different glossary file
+  -h, --help        Show this help
+USAGE
+}
+
+in="" outdir="" lang="" glossary=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --out) need_value "$@"; outdir="$2"; shift 2 ;;
+    --language) need_value "$@"; lang="$2"; shift 2 ;;
+    --glossary) need_value "$@"; glossary="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$in" ] || usage_error "Only one input file is allowed."; in="$1"; shift ;;
+  esac
+done
+[ -n "$in" ] || { usage >&2; exit 2; }
+sl_init transcribe
+need_tools ffmpeg python
+need_file "$in"
+has_stream "$in" audio || die "This file has no speech to transcribe (no audio track)."
+
+lock="$REPO_DIR/setup/versions.lock"
+# shellcheck disable=SC1090
+. "$lock"
+model="$SHOTLANE_HOME/models/$WHISPER_MODEL_NAME"
+[ -f "$model/weights.safetensors" ] || die "The speech model isn't installed. Run /setup first."
+
+if [ -z "$outdir" ]; then
+  inabs="$(abspath "$in")"
+  case "$inabs" in
+    */projects/*/*) outdir="${inabs%%/projects/*}/projects/$(printf '%s' "${inabs#*/projects/}" | cut -d/ -f1)/captions" ;;
+    *) outdir="$PWD" ;;
+  esac
+fi
+refuse_protected_output "$outdir/x"
+mkdir -p "$outdir"
+[ -n "$glossary" ] || { d="$(profile_dir)"; [ -n "$d" ] && [ -f "$d/glossary.txt" ] && glossary="$d/glossary.txt"; }
+[ -n "$lang" ] || lang="$(profile_get languages "" | head -n 1)"
+
+name="$(basename "${in%.*}")"
+mkdir -p "$SHOTLANE_HOME/tmp"
+wav="$SHOTLANE_HOME/tmp/transcribe-$$.wav"
+trap 'rm -f "$wav"' EXIT
+say "Listening to the recording..."
+run_ff -i "$in" -vn -ac 1 -ar 16000 -c:a pcm_s16le "$wav"
+
+say "Writing captions (this can take a few minutes for long videos)..."
+detail "model=$model language=${lang:-auto} glossary=${glossary:-none}"
+args=(transcribe "$wav" "$outdir" --name "$name" --model "$model")
+[ -z "$glossary" ] || args+=(--glossary "$glossary")
+[ -z "$lang" ] || args+=(--language "$lang")
+if ! summary="$("$PY" -I "$HELPER" "${args[@]}" 2>>"$SL_LOG")"; then
+  die "The speech tool could not finish. If this keeps happening, run /doctor."
+fi
+detail "$summary"
+say "Done. Captions: $outdir/$name.srt"
+say "Word timings: $outdir/$name.json"
+say "$("$PY" -I -c 'import json,sys; d=json.loads(sys.argv[1]); print("%d words, %d caption lines, %d glossary fix(es), language: %s" % (d["words"], d["cues"], d["glossary_fixes"], d["language"]))' "$summary")"

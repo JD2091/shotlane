@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Render the HyperFrames thumbnail template as a still image.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: thumbnail <project-folder>
+
+Renders the thumbnail template from the project's title and brand settings as one
+still image at 1280x720 (YouTube) and one at 1080x1920 (vertical), into the
+project's thumbnails/ folder.
+
+Needs the HyperFrames "thumbnail" template, which arrives with the motion-graphics
+templates. Until then this tells you so and changes nothing.
+  -h, --help   Show this help
+USAGE
+}
+
+proj=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$proj" ] || usage_error "Only one project folder is allowed."; proj="$1"; shift ;;
+  esac
+done
+[ -n "$proj" ] || { usage >&2; exit 2; }
+sl_init thumbnail
+[ -d "$proj" ] || die "I can't find this project folder: $proj"
+tpl="$REPO_DIR/templates/hyperframes/thumbnail"
+if [ ! -d "$tpl" ]; then
+  say "The thumbnail template isn't available yet (it is built in the motion-graphics step)."
+  say "Nothing was changed."
+  exit 3
+fi
+die "The thumbnail renderer is not wired up yet."

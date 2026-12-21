@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Bring a reference video into workspace/references/ for study only.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: fetch-reference <link-or-file> [--yes] [--workspace DIR]
+
+Saves a reference video into <workspace>/references/ so it can be studied (structure,
+pacing, hooks). It is for analysis only. It is never copied into a project and never
+reused in your videos.
+
+  A file on your Mac     copied into references/ (the easiest and safest option)
+  A web link (https)     downloaded with yt-dlp, up to 720p. Downloading may be against the
+                         terms of the site that hosts the video. You are responsible for
+                         using it. Because of that, a link needs --yes to confirm you accept this.
+
+Options:
+  --yes            Confirm you have read the notice for a link
+  --workspace DIR  Workspace folder (default: ~/ShotLane/workspace)
+  -h, --help       Show this help
+USAGE
+}
+
+src="" yes=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --yes) yes=1; shift ;;
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$src" ] || usage_error "Only one link or file is allowed."; src="$1"; shift ;;
+  esac
+done
+[ -n "$src" ] || { usage >&2; exit 2; }
+sl_init fetch-reference
+refs="$SHOTLANE_WORKSPACE/references"
+mkdir -p "$refs"
+
+case "$src" in
+  http://*) die "Only https links are supported." ;;
+  https://*)
+    say "Notice: downloading a video can break the terms of the site it is on."
+    say "This copy is for your own study only. It will not be used in any of your videos."
+    if [ "$yes" != 1 ]; then
+      say ""
+      say "Nothing was downloaded. To go ahead, run it again with --yes, or use a file on your Mac instead."
+      exit 1
+    fi
+    need_tools yt-dlp ffmpeg
+    say "Downloading (up to 720p)..."
+    detail "yt-dlp $src"
+    if ! "$YTDLP" --ignore-config --no-playlist --no-mtime --no-update \
+         --cache-dir "$SHOTLANE_HOME/cache/yt-dlp" --ffmpeg-location "$TOOLS/bin" \
+         -f 'bv*[height<=720]+ba/b[height<=720]/b' --merge-output-format mp4 \
+         --write-info-json --restrict-filenames \
+         -o "$refs/%(id)s/%(title).80B.%(ext)s" "$src" >> "$SL_LOG" 2>&1; then
+      die "I couldn't download that link. It may be private, removed or blocked. A file on your Mac works too."
+    fi
+    say "Done. Saved under: $refs/ (reference only)"
+    ;;
+  *)
+    need_file "$src"
+    name="$(basename "$src")"
+    id="${name%.*}"
+    id="$(printf '%s' "$id" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-60)"
+    dest="$refs/$id"
+    mkdir -p "$dest"
+    if [ -e "$dest/$name" ]; then say "Already in references/: $name"; exit 0; fi
+    cp -p "$src" "$dest/$name"
+    say "Done. Copied to: $dest/$name (reference only)"
+    ;;
+esac

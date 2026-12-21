@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Translate captions with Claude while keeping timings and glossary terms.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  translate-subs prepare <captions.srt> <lang>      make a work file for Claude to translate
+  translate-subs apply   <captions.srt> <lang>      check the translation and write <name>.<lang>.srt
+
+How it works: this script does the mechanical parts. Claude translates the text in the
+work file (<name>.<lang>.work.json, the "translation" field of each line). `apply` then
+checks that the number of lines, every timing and every glossary term are unchanged, and
+only then writes the translated .srt. If a check fails it lists the problems and writes nothing.
+
+Only languages listed under `languages:` in your profile are allowed.
+Options:
+  -h, --help   Show this help
+USAGE
+}
+
+mode="" srt="" lang=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *)
+      if [ -z "$mode" ]; then mode="$1"
+      elif [ -z "$srt" ]; then srt="$1"
+      elif [ -z "$lang" ]; then lang="$1"
+      else usage_error "Too many arguments."; fi
+      shift ;;
+  esac
+done
+[ -n "$mode" ] && [ -n "$srt" ] && [ -n "$lang" ] || { usage >&2; exit 2; }
+case "$mode" in prepare|apply) : ;; *) usage_error "The first word must be prepare or apply." ;; esac
+case "$lang" in *[!a-zA-Z-]*|"") usage_error "Language should look like es, fr or pt-BR." ;; esac
+sl_init translate-subs
+need_tools python
+need_file "$srt"
+
+allowed="$(profile_get languages "")"
+if ! grep -qx "$lang" <<<"$allowed"; then
+  say "Translated captions are off for '$lang'. Add it under languages: in your profile first."
+  exit 1
+fi
+glossary=""
+d="$(profile_dir)"; if [ -n "$d" ] && [ -f "$d/glossary.txt" ]; then glossary="$d/glossary.txt"; fi
+base="${srt%.srt}"
+work="$base.$lang.work.json"
+refuse_protected_output "$work"
+
+if [ "$mode" = prepare ]; then
+  n="$("$PY" -I "$HELPER" subs-prepare "$srt" "$lang" "$glossary" "$work")"
+  say "Prepared $n caption lines for translation into '$lang': $work"
+  say "Next: Claude fills in each line's \"translation\", then run: translate-subs apply $srt $lang"
+else
+  need_file "$work"
+  if ! res="$("$PY" -I "$HELPER" subs-apply "$srt" "$work" "$base.$lang.srt")"; then
+    say "The translation did not pass the checks, so nothing was written:"
+    printf '%s\n' "$res" | sed 's/^/  - /'
+    exit 1
+  fi
+  say "Done. Translated captions ($res lines): $base.$lang.srt"
+fi

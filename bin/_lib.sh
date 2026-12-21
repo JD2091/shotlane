@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# Shared helpers for the ShotLane scripts in bin/. Source this, don't run it.
+# Tools are called by absolute path from ~/ShotLane/tools. PATH is never touched.
+
+BIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC2034
+REPO_DIR="$(cd "$BIN_DIR/.." && pwd)"
+
+SHOTLANE_HOME="${SHOTLANE_HOME:-$HOME/ShotLane}"
+SHOTLANE_WORKSPACE="${SHOTLANE_WORKSPACE:-$SHOTLANE_HOME/workspace}"
+TOOLS="$SHOTLANE_HOME/tools"
+FFMPEG="$TOOLS/bin/ffmpeg"
+FFPROBE="$TOOLS/bin/ffprobe"
+YTDLP="$TOOLS/bin/yt-dlp"
+PY="$SHOTLANE_HOME/.venv/bin/python"
+HELPER="$BIN_DIR/_sl.py"
+LOGDIR="$SHOTLANE_HOME/logs"
+
+# Call once at the top of each script: sl_init <script-name>
+sl_init() {
+  SL_NAME="$1"
+  mkdir -p "$LOGDIR"
+  SL_LOG="$LOGDIR/$SL_NAME-$(date +%Y%m%d).log"
+  printf '\n=== %s %s ===\n' "$SL_NAME" "$(date '+%Y-%m-%d %H:%M:%S')" >> "$SL_LOG"
+}
+
+say() { printf '%s\n' "$*"; printf '%s\n' "$*" >> "${SL_LOG:-/dev/null}"; }
+detail() { printf '%s\n' "$*" >> "${SL_LOG:-/dev/null}"; }
+die() {
+  printf '\nSomething went wrong: %s\n' "$*" >&2
+  printf 'Technical details are in: %s\n' "${SL_LOG:-the logs folder}" >&2
+  printf 'FAILED: %s\n' "$*" >> "${SL_LOG:-/dev/null}"
+  exit 1
+}
+usage_error() { printf '%s\n' "$*" >&2; exit 2; }
+
+need_tools() { # need_tools ffmpeg python ...
+  local t
+  for t in "$@"; do
+    case "$t" in
+      ffmpeg) [ -x "$FFMPEG" ] && [ -x "$FFPROBE" ] || die "FFmpeg is not installed. Run /setup first." ;;
+      python) [ -x "$PY" ] || die "The Python environment is missing. Run /setup first." ;;
+      yt-dlp) [ -x "$YTDLP" ] || die "yt-dlp is not installed. Run /setup again to add it." ;;
+    esac
+  done
+}
+
+need_file() { [ -f "$1" ] || die "I can't find this file: $1"; }
+need_value() { [ $# -ge 2 ] && [ -n "$2" ] || usage_error "Option $1 needs a value."; }
+
+# Run FFmpeg quietly. Output goes to the log; a failure stops with a plain message.
+run_ff() {
+  detail "ffmpeg $*"
+  if ! "$FFMPEG" -nostdin -hide_banner -loglevel error -y "$@" >> "$SL_LOG" 2>&1; then
+    die "FFmpeg could not process this video. The file may be damaged or in an unusual format."
+  fi
+}
+
+has_stream() { # has_stream FILE video|audio
+  [ -n "$("$FFPROBE" -v error -select_streams "${2:0:1}" -show_entries stream=index -of csv=p=0 "$1" 2>/dev/null)" ]
+}
+duration_of() { "$FFPROBE" -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null | head -n 1; }
+fmt_secs() { awk -v s="${1:-0}" 'BEGIN { m=int(s/60); printf "%d:%04.1f", m, s-m*60 }'; }
+
+abspath() { # abspath PATH (the parent folder must exist)
+  local d b
+  d="$(cd "$(dirname "$1")" 2>/dev/null && pwd)" || return 1
+  b="$(basename "$1")"
+  printf '%s/%s' "$d" "$b"
+}
+
+# The raw/ and inbox/ folders belong to the creator. Never write into them.
+refuse_protected_output() {
+  local p
+  p="$(abspath "$1")" || die "The folder for $1 does not exist."
+  case "$p" in
+    */raw/*|*/inbox/*) die "I won't write into a raw/ or inbox/ folder (your original recordings live there). Choose another output location." ;;
+  esac
+}
+
+# Where the profile lives: <workspace>/profile, else the repo's tech-demo example
+# is NOT used (nothing creator-specific may be assumed).
+profile_dir() {
+  if [ -d "$SHOTLANE_WORKSPACE/profile" ]; then printf '%s' "$SHOTLANE_WORKSPACE/profile"; else printf ''; fi
+}
+profile_get() { # profile_get dotted.key [default]
+  local d; d="$(profile_dir)"
+  if [ -z "$d" ] || [ ! -f "$d/profile.yaml" ]; then printf '%s' "${2:-}"; return 0; fi
+  "$PY" -I "$HELPER" yaml-get "$d/profile.yaml" "$1" "${2:-}"
+}
+brand_get() { # brand_get dotted.key [default]
+  local d; d="$(profile_dir)"
+  if [ -z "$d" ] || [ ! -f "$d/brand.json" ]; then printf '%s' "${2:-}"; return 0; fi
+  "$PY" -I "$HELPER" json-get "$d/brand.json" "$1" "${2:-}"
+}
+
+# Two-pass loudness: prints an audio filter chain that lands on -14 LUFS.
+# loudness_filter FILE PREFIX_FILTERS   (PREFIX_FILTERS may be empty)
+loudness_filter() {
+  local f="$1" pre="${2:-}" chain stats
+  chain="${pre:+$pre,}loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json"
+  detail "loudness pass 1 on $f"
+  stats="$("$FFMPEG" -nostdin -hide_banner -i "$f" -vn -af "$chain" -f null - 2>&1 || true)"
+  printf '%s\n' "$stats" >> "$SL_LOG"
+  "$PY" -I "$HELPER" loudnorm-filter "${pre}" <<<"$stats"
+}

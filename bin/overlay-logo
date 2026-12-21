@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Add the brand logo or watermark to a video.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: overlay-logo <input> <output> [--logo FILE] [--corner C] [--size PERCENT] [--opacity 0-1]
+
+Puts your logo on a video. Defaults come from your profile's brand.json:
+  logo_path             the logo image (PNG with a transparent background works best)
+  logo.corner           top-left, top-right, bottom-left or bottom-right (default bottom-right)
+  logo.size_percent     logo width as a percent of the video width (default 12)
+  logo.opacity          0 to 1 (default 0.85)
+Options on the command line win over the profile.
+
+The original file is never changed. The output can't be inside a raw/ or inbox/ folder.
+USAGE
+}
+
+in="" out="" logo="" corner="" size="" opacity=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --logo) need_value "$@"; logo="$2"; shift 2 ;;
+    --corner) need_value "$@"; corner="$2"; shift 2 ;;
+    --size) need_value "$@"; size="$2"; shift 2 ;;
+    --opacity) need_value "$@"; opacity="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) if [ -z "$in" ]; then in="$1"; elif [ -z "$out" ]; then out="$1"; else usage_error "Too many arguments."; fi; shift ;;
+  esac
+done
+[ -n "$in" ] && [ -n "$out" ] || { usage >&2; exit 2; }
+sl_init overlay-logo
+need_tools ffmpeg python
+need_file "$in"
+refuse_protected_output "$out"
+has_stream "$in" video || die "This file has no picture to put a logo on."
+
+if [ -z "$logo" ]; then
+  logo="$(brand_get logo_path "")"
+  [ -n "$logo" ] || die "No logo is set. Add logo_path to your brand.json, or pass --logo FILE."
+  case "$logo" in /*) : ;; *) logo="$(profile_dir)/$logo" ;; esac
+fi
+need_file "$logo"
+[ -n "$corner" ] || corner="$(brand_get logo.corner bottom-right)"
+[ -n "$size" ] || size="$(brand_get logo.size_percent 12)"
+[ -n "$opacity" ] || opacity="$(brand_get logo.opacity 0.85)"
+
+margin='main_w*0.03'
+case "$corner" in
+  top-left) pos="x=$margin:y=$margin" ;;
+  top-right) pos="x=main_w-overlay_w-$margin:y=$margin" ;;
+  bottom-left) pos="x=$margin:y=main_h-overlay_h-$margin" ;;
+  bottom-right) pos="x=main_w-overlay_w-$margin:y=main_h-overlay_h-$margin" ;;
+  *) usage_error "Corner must be top-left, top-right, bottom-left or bottom-right." ;;
+esac
+awk -v s="$size" 'BEGIN { exit !(s+0 > 0 && s+0 <= 60) }' || usage_error "Size must be a percent between 1 and 60."
+awk -v o="$opacity" 'BEGIN { exit !(o+0 > 0 && o+0 <= 1) }' || usage_error "Opacity must be between 0 and 1."
+
+say "Adding the logo ($corner, $size% wide, opacity $opacity)..."
+vw="$("$FFPROBE" -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$in" | head -n 1)"
+lw="$(awk -v w="$vw" -v s="$size" 'BEGIN { x=int(w*s/100); if (x%2) x++; print (x<2?2:x) }')"
+fc="[1:v]scale=${lw}:-1,format=rgba,colorchannelmixer=aa=${opacity}[lg];[0:v][lg]overlay=${pos}[v]"
+if has_stream "$in" audio; then
+  run_ff -i "$in" -i "$logo" -filter_complex "$fc" -map "[v]" -map 0:a:0 -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p -c:a copy "$out"
+else
+  run_ff -i "$in" -i "$logo" -filter_complex "$fc" -map "[v]" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p "$out"
+fi
+say "Done. Video with logo: $out"

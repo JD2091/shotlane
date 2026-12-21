@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Cut long pauses using word timings (not just volume).
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: remove-silence <input> <output> [--words FILE.json] [--min-ms N] [--keep-ms N]
+
+Cuts pauses between spoken words that are longer than N milliseconds, using the word
+timings from `transcribe` (so quiet words are never cut, and music or room noise
+between sentences doesn't fool it). A short natural pause is kept around every word.
+
+Options:
+  --words FILE   Word timings from transcribe. If missing, I run transcribe first.
+  --min-ms N     Cut pauses longer than this (default 700)
+  --keep-ms N    Keep this much quiet before and after each stretch of speech (default 150)
+  -h, --help     Show this help
+
+Prints the length before and after. The original is never changed. The output
+can't be inside raw/ or inbox/. Run transcribe again on the result for captions
+that match the shorter video.
+USAGE
+}
+
+in="" out="" words="" minms=700 keepms=150
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --words) need_value "$@"; words="$2"; shift 2 ;;
+    --min-ms) need_value "$@"; minms="$2"; shift 2 ;;
+    --keep-ms) need_value "$@"; keepms="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) if [ -z "$in" ]; then in="$1"; elif [ -z "$out" ]; then out="$1"; else usage_error "Too many arguments."; fi; shift ;;
+  esac
+done
+[ -n "$in" ] && [ -n "$out" ] || { usage >&2; exit 2; }
+sl_init remove-silence
+need_tools ffmpeg python
+need_file "$in"
+refuse_protected_output "$out"
+has_stream "$in" audio || die "This file has no sound, so there are no pauses to find."
+awk -v a="$minms" -v b="$keepms" 'BEGIN { exit !(a+0 >= 100 && b+0 >= 0 && b+0 <= a/2) }' \
+  || usage_error "--min-ms must be at least 100, and --keep-ms no more than half of it."
+
+if [ -z "$words" ]; then
+  name="$(basename "${in%.*}")"
+  inabs="$(abspath "$in")"
+  case "$inabs" in
+    */projects/*/*) cdir="${inabs%%/projects/*}/projects/$(printf '%s' "${inabs#*/projects/}" | cut -d/ -f1)/captions" ;;
+    *) cdir="$SHOTLANE_HOME/tmp" ;;
+  esac
+  words="$cdir/$name.json"
+  if [ ! -f "$words" ]; then
+    say "No word timings yet, so I'll transcribe first."
+    "$BIN_DIR/transcribe" "$in" --out "$cdir"
+  fi
+fi
+need_file "$words"
+
+total="$(duration_of "$in")"
+plan="$SHOTLANE_HOME/tmp/silence-plan-$$.txt"
+vf="$SHOTLANE_HOME/tmp/silence-v-$$.txt"
+af="$SHOTLANE_HOME/tmp/silence-a-$$.txt"
+mkdir -p "$SHOTLANE_HOME/tmp"
+trap 'rm -f "$plan" "$vf" "$af"' EXIT
+"$PY" -I "$HELPER" silence-plan "$words" "$total" "$minms" "$keepms" > "$plan"
+[ -s "$plan" ] || die "I couldn't find any speech in the word timings."
+segs="$(wc -l < "$plan" | tr -d ' ')"
+after="$(awk '{ s += $2 - $1 } END { printf "%.2f", s }' "$plan")"
+expr="$(awk '{ printf "%sbetween(t,%s,%s)", (NR>1 ? "+" : ""), $1, $2 }' "$plan")"
+printf "select='%s',setpts=N/FRAME_RATE/TB\n" "$expr" > "$vf"
+printf "aselect='%s',asetpts=N/SR/TB\n" "$expr" > "$af"
+detail "segments kept: $segs"
+
+if awk -v a="$after" -v t="$total" 'BEGIN { exit !(t - a < 0.3) }'; then
+  say "No pauses longer than $minms ms were found, so the video is unchanged."
+  [ "$(abspath "$in")" = "$(abspath "$out")" ] || cp "$in" "$out"
+  exit 0
+fi
+
+say "Cutting pauses..."
+if has_stream "$in" video; then
+  run_ff -i "$in" -/filter:v "$vf" -/filter:a "$af" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p -c:a aac -b:a 192k "$out"
+else
+  run_ff -i "$in" -vn -/filter:a "$af" -c:a aac -b:a 192k "$out"
+fi
+say "Before: $(fmt_secs "$total")   After: $(fmt_secs "$(duration_of "$out")")   (cut $(awk -v t="$total" -v a="$after" 'BEGIN { printf "%.1f", t-a }') s of pauses, $segs stretches of speech kept)"
+say "Done: $out"

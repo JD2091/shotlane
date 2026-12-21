@@ -11,5 +11,10 @@
     "body": ""
   },
   "logo_path": "",
-  "lower_third_style": ""
+  "lower_third_style": "",
+  "logo": {
+    "corner": "bottom-right",
+    "size_percent": 12,
+    "opacity": 0.85
+  }
 }

@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Storage policy: empty work/ after publishing, archive old raw/ footage.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: clean-up [--apply] [--workspace DIR]
+
+Shows what it would do. Nothing changes until you run it again with --apply.
+
+What the storage policy does (settings are in your profile under `storage:`):
+  1. Empties work/ in projects that are published (a project folder containing a
+     file named `published`). Finished exports, captions and notes are kept.
+  2. Moves recordings in raw/ that are older than keep_raw_days (default 30) into
+     archive/<project>/raw/, if archive_old_raw is "ask" or "yes".
+     Recordings are moved, never deleted. Nothing in inbox/ is ever touched.
+Then it reports how much space was freed.
+
+Options:
+  --apply          Do it (the Studio or Claude asks you first, then runs this)
+  --workspace DIR  Workspace folder (default: ~/ShotLane/workspace)
+  -h, --help       Show this help
+USAGE
+}
+
+apply=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --apply) apply=1; shift ;;
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage_error "Unknown option: $1" ;;
+  esac
+done
+sl_init clean-up
+need_tools python
+ws="$SHOTLANE_WORKSPACE"
+[ -d "$ws/projects" ] || { say "There are no projects yet, so there is nothing to clean up."; exit 0; }
+
+days="$(profile_get storage.keep_raw_days 30)"
+policy="$(profile_get storage.archive_old_raw ask)"
+case "$days" in *[!0-9]*|"") die "storage.keep_raw_days in your profile must be a whole number." ;; esac
+case "$policy" in ask|yes|no) : ;; *) die "storage.archive_old_raw in your profile must be ask, yes or no." ;; esac
+
+bytes_of() { du -sk "$1" 2>/dev/null | awk '{ print $1 * 1024 }'; }
+human() { awk -v b="$1" 'BEGIN { if (b>=1e9) printf "%.1f GB", b/1e9; else if (b>=1e6) printf "%.1f MB", b/1e6; else printf "%.0f KB", b/1e3 }'; }
+
+freed=0 moved_bytes=0 work_n=0 arch_n=0
+if [ "$apply" = 1 ]; then say "Cleaning up:"; else say "Here is what clean-up would do (nothing is changed yet):"; fi
+for proj in "$ws"/projects/*/; do
+  [ -d "$proj" ] || continue
+  slug="$(basename "$proj")"
+  if [ -f "$proj/published" ] && [ -d "$proj/work" ] && [ -n "$(ls -A "$proj/work" 2>/dev/null)" ]; then
+    b="$(bytes_of "$proj/work")"
+    say "  [$slug] empty work/ ($(human "$b"))"
+    work_n=$((work_n + 1)); freed=$((freed + b))
+    if [ "$apply" = 1 ]; then
+      find "$proj/work" -mindepth 1 -delete
+    fi
+  fi
+  if [ "$policy" != no ] && [ -d "$proj/raw" ]; then
+    while IFS= read -r -d '' f; do
+      b="$(bytes_of "$f")"
+      say "  [$slug] archive $(basename "$f") ($(human "$b"), older than $days days)"
+      arch_n=$((arch_n + 1)); moved_bytes=$((moved_bytes + b))
+      if [ "$apply" = 1 ]; then
+        mkdir -p "$ws/archive/$slug/raw"
+        [ ! -e "$ws/archive/$slug/raw/$(basename "$f")" ] || die "$(basename "$f") already exists in the archive. I stopped so nothing is overwritten."
+        mv "$f" "$ws/archive/$slug/raw/"
+      fi
+    done < <(find "$proj/raw" -maxdepth 1 -type f -mtime "+$days" -print0)
+  fi
+done
+
+if [ "$work_n" = 0 ] && [ "$arch_n" = 0 ]; then
+  say "  Nothing to clean up."
+  exit 0
+fi
+say ""
+if [ "$apply" = 1 ]; then
+  say "Done. Freed $(human "$freed") from work folders. Moved $(human "$moved_bytes") of old recordings to archive/ (moved, not deleted)."
+else
+  say "Would free $(human "$freed") and move $(human "$moved_bytes") of old recordings to archive/."
+  say "To go ahead: clean-up --apply"
+fi

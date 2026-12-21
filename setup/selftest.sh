@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# ShotLane self-test: runs every pipeline script in bin/ on generated sample files.
+# Uses a throwaway workspace, so your own videos and settings are never touched.
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: selftest.sh [--home DIR] [--quick] [--help]
+
+Runs each script in bin/ on a short generated sample video and checks the results
+(sizes, frame rates, loudness, captions, cuts). Prints one line per check.
+
+Options:
+  --home DIR   ShotLane tools folder (also: SHOTLANE_HOME). Default: ~/ShotLane
+  --quick      Skip the speech steps (transcribe, remove-silence, translate-subs)
+  --help       Show this help
+
+Exit code: 0 = everything passed, 1 = something failed.
+USAGE
+}
+
+SHOTLANE_HOME="${SHOTLANE_HOME:-$HOME/ShotLane}"
+QUICK=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --home) [ $# -ge 2 ] || { echo "--home needs a folder" >&2; exit 2; }; SHOTLANE_HOME="$2"; shift 2 ;;
+    --quick) QUICK=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+export SHOTLANE_HOME
+PYV="$SHOTLANE_HOME/.venv/bin/python"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
+BIN="$REPO/bin"
+FF="$SHOTLANE_HOME/tools/bin/ffmpeg"
+FP="$SHOTLANE_HOME/tools/bin/ffprobe"
+[ -x "$FF" ] || { echo "ShotLane isn't installed yet. Run /setup first." >&2; exit 1; }
+
+mkdir -p "$SHOTLANE_HOME/tmp"
+T="$(mktemp -d "$SHOTLANE_HOME/tmp/selftest.XXXXXX")"
+trap 'rm -rf "$T"' EXIT
+export SHOTLANE_WORKSPACE="$T/ws"
+PASS=0 FAIL=0
+
+ok() { PASS=$((PASS + 1)); printf 'PASS  %s\n' "$1"; }
+bad() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1"; }
+check() { # check "label" command...
+  local label="$1"; shift
+  if "$@" >"$T/out.txt" 2>&1; then ok "$label"; else bad "$label"; sed 's/^/        /' "$T/out.txt" | tail -n 5; fi
+}
+vinfo() { "$FP" -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -of csv=p=0 "$1" | head -n 1; }
+lufs() { "$FF" -nostdin -hide_banner -i "$1" -af ebur128 -f null - 2>&1 | awk '/Integrated loudness/ { f=1 } f && /I:/ { print $2; exit }'; }
+secs() { "$FP" -v error -show_entries format=duration -of csv=p=0 "$1" | head -n 1; }
+near() { awk -v a="$1" -v b="$2" -v t="$3" 'BEGIN { d=a-b; if (d<0) d=-d; exit !(d <= t) }'; }
+
+echo "ShotLane self-test (temporary files in $T)"
+"$REPO/examples/sample-assets/make-samples.sh" "$T/assets" >/dev/null
+SAMPLE="$T/assets/sample.mp4"
+"$BIN/new-workspace" --profile tech-demo --target "$T/ws" >/dev/null
+"$PYV" -I - "$T" <<'PY'
+import json, sys
+t = sys.argv[1]
+p = f"{t}/ws/profile/brand.json"
+d = json.load(open(p))
+d["logo_path"] = f"{t}/assets/logo.png"
+d["logo"] = {"corner": "top-right", "size_percent": 10, "opacity": 0.8}
+json.dump(d, open(p, "w"))
+PY
+sed -i '' 's/^languages: .*/languages: [en, es]/' "$T/ws/profile/profile.yaml"
+
+# Every script answers --help
+for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up; do
+  check "$s --help" "$BIN/$s" --help
+done
+
+# new-video
+cp "$SAMPLE" "$T/ws/inbox/selftest-demo.mp4"
+check "new-video moves the recording into raw/" "$BIN/new-video" selftest-demo
+RAW="$T/ws/projects/selftest-demo/raw/selftest-demo.mp4"
+if [ -f "$RAW" ] && [ ! -e "$T/ws/inbox/selftest-demo.mp4" ]; then ok "inbox is emptied only after the copy is checked"; else bad "inbox/raw state after new-video"; fi
+check "new-video is safe to run again" "$BIN/new-video" selftest-demo
+
+# export presets
+"$BIN/export" "$RAW" reel >/dev/null && R="$T/ws/projects/selftest-demo/exports/selftest-demo-reel.mp4"
+if [ "$(vinfo "$R")" = "1080,1920,30/1" ]; then ok "reel is 1080x1920 at 30 fps"; else bad "reel size/fps: $(vinfo "$R")"; fi
+"$BIN/export" "$RAW" demo --out "$T/demo.mp4" >/dev/null
+if [ "$(vinfo "$T/demo.mp4")" = "1920,1080,30/1" ]; then ok "demo is 1920x1080 at 30 fps"; else bad "demo size/fps"; fi
+"$BIN/export" "$RAW" square --out "$T/sq.mp4" >/dev/null
+if [ "$(vinfo "$T/sq.mp4")" = "1080,1080,30/1" ]; then ok "square is 1080x1080"; else bad "square size"; fi
+if near "$(lufs "$R")" -14 2.5; then ok "export loudness is close to -14 LUFS ($(lufs "$R"))"; else bad "export loudness: $(lufs "$R")"; fi
+"$BIN/export" "$RAW" gif --out "$T/s.gif" >/dev/null
+gb="$(wc -c < "$T/s.gif" | tr -d ' ')"
+gw="$("$FP" -v error -show_entries stream=width -of csv=p=0 "$T/s.gif" | head -n 1)"
+if [ "$gb" -lt 8000000 ] && [ "$gw" -le 800 ] && [ -f "$T/s.mp4" ]; then ok "gif is under 8 MB and 800 px wide, with an MP4 version"; else bad "gif: $gb bytes, ${gw}px"; fi
+if "$BIN/export" "$RAW" demo --out "$T/ws/projects/selftest-demo/raw/nope.mp4" >/dev/null 2>&1; then bad "export refused to write into raw/"; else ok "export refuses to write into raw/"; fi
+
+# clean-audio, overlay-logo
+check "clean-audio" "$BIN/clean-audio" "$SAMPLE" "$T/clean.mp4"
+if near "$(lufs "$T/clean.mp4")" -14 2.5; then ok "clean-audio loudness is close to -14 LUFS ($(lufs "$T/clean.mp4"))"; else bad "clean-audio loudness: $(lufs "$T/clean.mp4")"; fi
+check "overlay-logo" "$BIN/overlay-logo" "$SAMPLE" "$T/logo.mp4"
+if [ "$(vinfo "$T/logo.mp4" | cut -d, -f1,2)" = "1280,720" ]; then ok "overlay-logo keeps the picture size"; else bad "overlay-logo size"; fi
+
+# thumbnail (template arrives in the motion-graphics step)
+set +e; "$BIN/thumbnail" "$T/ws/projects/selftest-demo" >/dev/null 2>&1; rc=$?; set -e
+if [ -d "$REPO/templates/hyperframes/thumbnail" ] || [ "$rc" = 3 ]; then ok "thumbnail (template not built yet: reports that and changes nothing)"; else bad "thumbnail exit code $rc"; fi
+
+# fetch-reference
+check "fetch-reference copies a file" "$BIN/fetch-reference" "$SAMPLE"
+if "$BIN/fetch-reference" https://example.com/video >/dev/null 2>&1; then bad "fetch-reference link needs --yes"; else ok "fetch-reference won't download a link without --yes"; fi
+
+if [ "$QUICK" = 0 ]; then
+  # transcribe + glossary
+  check "transcribe" "$BIN/transcribe" "$RAW"
+  CAP="$T/ws/projects/selftest-demo/captions/selftest-demo"
+  if [ -s "$CAP.srt" ] && grep -q 'HyperFrames' "$CAP.srt"; then ok "captions written, and the glossary spelling HyperFrames is used"; else bad "captions or glossary spelling"; fi
+  if "$PYV" -I - "$CAP.json" <<'PY'
+import json, sys
+w = json.load(open(sys.argv[1]))["words"]
+assert len(w) >= 8 and all("start" in x and "end" in x for x in w)
+PY
+  then ok "word timings are in the .json"; else bad "word timings missing"; fi
+  # glossary 'wrong => Right' rule and word merging
+  if "$PYV" -I - "$BIN" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import _sl
+fixes = {_sl._squash("HyperFrames"): "HyperFrames", _sl._squash("cloud code"): "Claude Code"}
+w = [{"word": " hyper", "start": 0, "end": .3}, {"word": " frames,", "start": .3, "end": .6}, {"word": " cloud", "start": .6, "end": .9}, {"word": " code.", "start": .9, "end": 1.2}]
+out, n = _sl.apply_glossary(w, fixes)
+assert "".join(x["word"] for x in out) == " HyperFrames, Claude Code.", out
+PY
+  then ok "glossary merges split words (hyper frames -> HyperFrames)"; else bad "glossary merge"; fi
+  # remove-silence
+  check "remove-silence" "$BIN/remove-silence" "$RAW" "$T/tight.mp4"
+  before="$(secs "$RAW")"; after="$(secs "$T/tight.mp4")"
+  if awk -v b="$before" -v a="$after" 'BEGIN { exit !(a < b - 2.5 && a > 4) }'; then ok "remove-silence cut the long pauses ($(printf "%.1f" "$before") s to $(printf "%.1f" "$after") s)"; else bad "remove-silence length: $before -> $after"; fi
+  # translate-subs
+  check "translate-subs prepare" "$BIN/translate-subs" prepare "$CAP.srt" es
+  if "$BIN/translate-subs" apply "$CAP.srt" es >/dev/null 2>&1; then bad "translate-subs rejects an untranslated file"; else ok "translate-subs rejects an untranslated file"; fi
+  "$PYV" -I - "$CAP.es.work.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+for c in d["cues"]:
+    c["translation"] = c["text"] + " (es)"
+json.dump(d, open(p, "w"))
+PY
+  check "translate-subs apply" "$BIN/translate-subs" apply "$CAP.srt" es
+fi
+
+# clean-up
+touch "$T/ws/projects/selftest-demo/published"
+echo x > "$T/ws/projects/selftest-demo/work/junk.txt"
+touch -t 202501010000 "$RAW"
+check "clean-up (preview)" "$BIN/clean-up"
+if [ -f "$RAW" ] && [ -f "$T/ws/projects/selftest-demo/work/junk.txt" ]; then ok "clean-up preview changes nothing"; else bad "clean-up preview changed files"; fi
+check "clean-up --apply" "$BIN/clean-up" --apply
+if [ -f "$T/ws/archive/selftest-demo/raw/selftest-demo.mp4" ] && [ ! -e "$T/ws/projects/selftest-demo/work/junk.txt" ]; then ok "clean-up archived old raw/ (moved, not deleted) and emptied work/"; else bad "clean-up result"; fi
+
+echo
+echo "$PASS passed, $FAIL failed."
+[ "$FAIL" = 0 ] && echo "Everything works." || echo "Something needs attention. Details are in $SHOTLANE_HOME/logs/."
+[ "$FAIL" = 0 ]

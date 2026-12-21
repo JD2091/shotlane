@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Create a project folder and bring matching recordings in from inbox/.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: new-video <slug> [--all | --match TEXT] [--workspace DIR]
+
+Creates <workspace>/projects/<slug>/ and moves recordings from inbox/ into its raw/ folder.
+Each file is copied, checked against the original (SHA-256), and only then removed from inbox/.
+
+Which files are moved:
+  default        files in inbox/ whose name contains the slug
+  --match TEXT   files whose name contains TEXT
+  --all          every file in inbox/
+
+Safe to run again: files already in raw/ are never overwritten.
+Options:
+  --workspace DIR   Workspace folder (default: ~/ShotLane/workspace, or SHOTLANE_WORKSPACE)
+  -h, --help        Show this help
+USAGE
+}
+
+slug="" match="" all=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --all) all=1; shift ;;
+    --match) need_value "$@"; match="$2"; shift 2 ;;
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$slug" ] || usage_error "Only one project name is allowed."; slug="$1"; shift ;;
+  esac
+done
+[ -n "$slug" ] || { usage >&2; exit 2; }
+case "$slug" in
+  *[!a-z0-9-]*|-*|"") usage_error "The project name can only use lowercase letters, numbers and dashes (example: my-first-reel)." ;;
+esac
+sl_init new-video
+
+proj="$SHOTLANE_WORKSPACE/projects/$slug"
+inbox="$SHOTLANE_WORKSPACE/inbox"
+mkdir -p "$inbox"
+for d in raw work captions exports thumbnails; do mkdir -p "$proj/$d"; done
+say "Project folder ready: $proj"
+
+[ "$all" = 1 ] || match="${match:-$slug}"
+moved=0 kept=0 skipped=0
+while IFS= read -r -d '' f; do
+  name="$(basename "$f")"
+  case "$name" in .*) continue ;; esac
+  if [ "$all" = 0 ]; then
+    case "$name" in *"$match"*) : ;; *) skipped=$((skipped + 1)); continue ;; esac
+  fi
+  dest="$proj/raw/$name"
+  if [ -e "$dest" ]; then
+    kept=$((kept + 1)); say "Already in raw/, left alone: $name"; continue
+  fi
+  cp -p "$f" "$dest.part"
+  if [ "$(shasum -a 256 < "$f")" = "$(shasum -a 256 < "$dest.part")" ]; then
+    mv "$dest.part" "$dest"
+    rm -f "$f"
+    moved=$((moved + 1)); say "Moved to raw/: $name"
+  else
+    rm -f "$dest.part"
+    die "The copy of $name did not match the original, so I left the original in inbox/."
+  fi
+done < <(find "$inbox" -maxdepth 1 -type f -print0 | sort -z)
+
+say ""
+say "Done: $moved file(s) moved, $kept already there, $skipped in inbox/ not matching."
+[ "$moved" -gt 0 ] || [ "$kept" -gt 0 ] || say "Tip: put your recordings in $inbox and run this again."

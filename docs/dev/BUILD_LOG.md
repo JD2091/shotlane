@@ -21,6 +21,29 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-21: Phase 3: Pipeline scripts (built and tested; thumbnail is a placeholder)
+**Done:**
+- Scripts in `bin/`, all with `--help`, plain-English output and logs in `~/ShotLane/logs/`: `new-video`, `transcribe`, `clean-audio`, `export`, `remove-silence`, `overlay-logo`, `translate-subs` (prepare and apply), `fetch-reference`, `clean-up` (preview first, `--apply` to act). Shared helpers: `bin/_lib.sh`, `bin/_sl.py`. Presets: `presets/{reel,demo,square,gif}.conf`.
+- yt-dlp 2026.12.12 added to the core installer, `versions.lock` (SHA-256), `doctor.sh` and `LICENSES.md`.
+- `examples/sample-assets/make-samples.sh` (generated test media, nothing stored) and `setup/selftest.sh` (39 checks, `--quick` skips speech steps).
+- Core install run into the real `~/ShotLane/` (doctor all OK).
+- Tested on a real 17.7-minute video (local only, not in the repo): transcribe 57 s, remove-silence cut 30 s with sync kept, reel export 64 s, GIF 0.2 MB. Selftest 39/39, shellcheck clean.
+- Logo defaults added to both `brand.json` files. `cloud code => Claude Code` added to the tech-demo glossary.
+**Not done / carried over:**
+- `thumbnail` is a placeholder until the Phase 4 template exists (exit code 3). Open Q #22.
+- `fetch-reference` with a real link untested (Open Q #23). Loudness lands about 2 dB under -14 LUFS on the synthetic clip (Open Q #21).
+- Fresh-account test still deferred (Open Q #20). Not committed yet.
+- Phase 3 plan item 7 (selftest run by `/setup` at the end) is not wired into the `/setup` skill yet.
+**Versions installed / pinned:**
+- yt-dlp 2026.12.12 (Unlicense, about 38 MB). Everything else as in Phase 2.
+**Decisions:** (also added to DECISIONS.md)
+- 24 yt-dlp is core and link downloads need `--yes`, 25 no faster-whisper fallback, 26 accept torch size, 27 SHOTLANE_HOME vs SHOTLANE_WORKSPACE and venv Python only, 28 glossary format, 29 `published` marker file, 30 translate-subs two-step.
+**Problems / workarounds:**
+- FFmpeg 9.1 removed `-filter_script` and `scale2ref`. Used `-/filter` and a computed logo width.
+- System `python3` would trigger the Xcode tools prompt on a fresh Mac, so selftest uses the venv Python.
+- Whisper already spelled "HyperFrames" correctly from the glossary prompt, so the merge logic is tested by a unit check instead.
+**Next step:** Review and commit Phase 3 (suggested: `feat: add pipeline scripts, presets and selftest`), then start Phase 4 (HyperFrames templates). First action there: read the Phase 4 section and settle Open Q #17 (Chrome download) before building the thumbnail template.
+
 ## 2026-12-20: Phase 2: Core installer and doctor (built; fresh-account test still open)
 **Done:**
 - `setup/install-core.sh` (idempotent, `--help`, `--home`, `--skip-model`): installs FFmpeg/ffprobe, uv, Python 3.12.16 venv (mlx-whisper, MarkItDown slim), Node, HyperFrames CLI and the Whisper model into `~/ShotLane/`. Every download is checked against its pin and discarded on mismatch. No sudo, no PATH changes.

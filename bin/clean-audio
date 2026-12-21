@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Noise reduction, high-pass filter and loudness (-14 LUFS).
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: clean-audio <input> <output> [--noise-db N] [--highpass HZ]
+
+Cleans the sound of a recording: gentle noise reduction, removes low rumble,
+and sets the loudness to -14 LUFS (the level social platforms expect).
+Works on video files (the picture is copied unchanged) and audio files.
+
+Options:
+  --noise-db N    Noise reduction strength in dB (default 12; lower is gentler)
+  --highpass HZ   Cut sounds below this pitch (default 80)
+  -h, --help      Show this help
+
+The original file is never changed. The output can't be inside a raw/ or inbox/ folder.
+USAGE
+}
+
+in="" out="" nr=12 hp=80
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --noise-db) need_value "$@"; nr="$2"; shift 2 ;;
+    --highpass) need_value "$@"; hp="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) if [ -z "$in" ]; then in="$1"; elif [ -z "$out" ]; then out="$1"; else usage_error "Too many arguments."; fi; shift ;;
+  esac
+done
+[ -n "$in" ] && [ -n "$out" ] || { usage >&2; exit 2; }
+sl_init clean-audio
+need_tools ffmpeg python
+need_file "$in"
+refuse_protected_output "$out"
+has_stream "$in" audio || die "This file has no sound to clean."
+
+pre="highpass=f=$hp,afftdn=nr=$nr:nf=-35"
+say "Measuring loudness..."
+af="$(loudness_filter "$in" "$pre")"
+say "Cleaning the audio..."
+if has_stream "$in" video; then
+  run_ff -i "$in" -map 0:v:0 -map 0:a:0 -c:v copy -af "$af" -ar 48000 -c:a aac -b:a 192k "$out"
+else
+  case "$out" in
+    *.wav) run_ff -i "$in" -vn -af "$af" -ar 48000 "$out" ;;
+    *) run_ff -i "$in" -vn -af "$af" -ar 48000 -c:a aac -b:a 192k "$out" ;;
+  esac
+fi
+say "Done. Cleaned file: $out (loudness set to -14 LUFS)"

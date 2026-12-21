@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Export a video with one of the presets in presets/.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: export <input> <reel|demo|gif|square> [--out FILE] [--fit crop|pad] [--start SECS] [--duration SECS]
+
+Presets (in presets/):
+  reel     1080x1920 vertical, H.264, 30 fps, AAC, -14 LUFS
+  demo     1920x1080 landscape, H.264, 30 fps, AAC, -14 LUFS
+  square   1080x1080, same settings
+  gif      up to 800 px wide, 12-15 fps, under 8 MB. Also writes an MP4 version next to it.
+
+Options:
+  --out FILE        Output file (default: the project's exports/ folder, or the current folder)
+  --fit crop|pad    When the shape differs: crop the sides (default) or add black bars
+  --start SECS      (gif) start time
+  --duration SECS   (gif) length; default and maximum 20 s
+  -h, --help        Show this help
+
+The original file is never changed. Output can't go inside raw/ or inbox/.
+USAGE
+}
+
+in="" preset="" out="" fit=crop start=0 dur=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    --fit) need_value "$@"; fit="$2"; shift 2 ;;
+    --start) need_value "$@"; start="$2"; shift 2 ;;
+    --duration) need_value "$@"; dur="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) if [ -z "$in" ]; then in="$1"; elif [ -z "$preset" ]; then preset="$1"; else usage_error "Too many arguments."; fi; shift ;;
+  esac
+done
+[ -n "$in" ] && [ -n "$preset" ] || { usage >&2; exit 2; }
+case "$fit" in crop|pad) : ;; *) usage_error "--fit must be crop or pad." ;; esac
+sl_init export
+need_tools ffmpeg python
+need_file "$in"
+has_stream "$in" video || die "This file has no picture to export."
+conf="$REPO_DIR/presets/$preset.conf"
+[ -f "$conf" ] || die "There is no preset called '$preset'. Choose reel, demo, gif or square."
+# shellcheck disable=SC1090,SC2153
+. "$conf"
+
+base="$(basename "${in%.*}")"
+if [ -z "$out" ]; then
+  inabs="$(abspath "$in")"
+  case "$inabs" in
+    */projects/*/*) outdir="${inabs%%/projects/*}/projects/$(printf '%s' "${inabs#*/projects/}" | cut -d/ -f1)/exports" ;;
+    *) outdir="$PWD" ;;
+  esac
+  mkdir -p "$outdir"
+  ext=mp4; [ "$KIND" = gif ] && ext=gif
+  out="$outdir/$base-$preset.$ext"
+fi
+refuse_protected_output "$out"
+[ "$(abspath "$in")" != "$(abspath "$out")" ] || die "The output would overwrite the original. Choose another name."
+
+if [ "$KIND" = video ]; then
+  # shellcheck disable=SC2153
+  if [ "$fit" = crop ]; then
+    vf="scale=$WIDTH:$HEIGHT:force_original_aspect_ratio=increase,crop=$WIDTH:$HEIGHT"
+  else
+    vf="scale=$WIDTH:$HEIGHT:force_original_aspect_ratio=decrease,pad=$WIDTH:$HEIGHT:(ow-iw)/2:(oh-ih)/2:black"
+  fi
+  vf="$vf,fps=$FPS,format=yuv420p,setsar=1"
+  say "Exporting '$preset' (${WIDTH}x${HEIGHT}, $FPS fps)..."
+  if has_stream "$in" audio; then
+    af="$(loudness_filter "$in" "")"
+    run_ff -i "$in" -map 0:v:0 -map 0:a:0 -vf "$vf" -c:v libx264 -crf "$CRF" -preset medium -r "$FPS" \
+      -af "$af" -ar 48000 -c:a aac -b:a "$AUDIO_BITRATE" -movflags +faststart "$out"
+  else
+    run_ff -i "$in" -map 0:v:0 -vf "$vf" -c:v libx264 -crf "$CRF" -preset medium -r "$FPS" -movflags +faststart "$out"
+  fi
+  say "Done: $out"
+else
+  total="$(duration_of "$in")"
+  [ -n "$dur" ] || dur="$(awk -v t="$total" -v s="$start" -v m="$MAX_SECONDS" 'BEGIN { d=t-s; if (d>m) d=m; printf "%.2f", d }')"
+  awk -v d="$dur" -v m="$MAX_SECONDS" 'BEGIN { exit !(d+0 > 0 && d+0 <= m) }' || die "A GIF can be at most $MAX_SECONDS seconds."
+  mp4="${out%.*}.mp4"
+  say "Making a GIF ($dur s from $start s)..."
+  width="$MAX_WIDTH" fps="$FPS" ok=0
+  while :; do
+    pal="$SHOTLANE_HOME/tmp/palette-$$.png"; mkdir -p "$SHOTLANE_HOME/tmp"
+    run_ff -ss "$start" -t "$dur" -i "$in" -vf "fps=$fps,scale='min($width,iw)':-2:flags=lanczos,palettegen=stats_mode=diff" "$pal"
+    run_ff -ss "$start" -t "$dur" -i "$in" -i "$pal" \
+      -lavfi "fps=$fps,scale='min($width,iw)':-2:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" -loop 0 "$out"
+    rm -f "$pal"
+    bytes="$(wc -c < "$out" | tr -d ' ')"
+    detail "gif width=$width fps=$fps bytes=$bytes"
+    if [ "$bytes" -lt $((MAX_MB * 1000 * 1000)) ]; then ok=1; break; fi
+    if [ "$fps" -gt "$MIN_FPS" ]; then fps=$((fps - 1)); else width=$((width * 85 / 100)); fi
+    [ "$width" -ge 240 ] || break
+  done
+  [ "$ok" = 1 ] || die "I couldn't get the GIF under $MAX_MB MB. Try a shorter section with --duration."
+  run_ff -ss "$start" -t "$dur" -i "$in" -map 0:v:0 -vf "scale='min(1280,iw)':-2,fps=30,format=yuv420p" -c:v libx264 -crf 22 -an -movflags +faststart "$mp4"
+  say "Done: $out ($(awk -v b="$bytes" 'BEGIN { printf "%.1f", b/1000000 }') MB, ${width}px wide, $fps fps)"
+  say "Also made an MP4 version: $mp4"
+fi
