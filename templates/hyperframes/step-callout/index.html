@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" class="{{ORIENT}}" style="--w:{{W}}px;--h:{{H}}px">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width={{W}}, height={{H}}" />
+<link rel="stylesheet" href="_shared/base.css" />
+<script>/*VARS*/</script>
+<script src="_shared/brand.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+  .co { position:absolute; left:var(--safe-l); top:var(--safe-t); display:flex; align-items:center; gap:calc(var(--u)*2); max-width:calc(100% - var(--safe-l) - var(--safe-r)); }
+  .num { flex:none; width:calc(var(--u)*8); height:calc(var(--u)*8); border-radius:50%; background:var(--c-primary); color:var(--c-text); display:flex; align-items:center; justify-content:center; font-family:var(--f-heading); font-weight:800; font-size:calc(var(--u)*4.4); box-shadow:0 0 0 calc(var(--u)*.7) color-mix(in srgb, var(--c-accent) 55%, transparent); }
+  .lab { background:color-mix(in srgb, var(--c-bg) 90%, transparent); border-radius:calc(var(--u)*1.4); padding:calc(var(--u)*1.8) calc(var(--u)*3); font-family:var(--f-heading); font-weight:800; font-size:calc(var(--u)*4); line-height:1.15; box-shadow:0 calc(var(--u)*.6) calc(var(--u)*2.4) rgba(0,0,0,.35); }
+</style>
+</head>
+<body>
+<div id="root" class="stage" data-composition-id="step-callout" data-start="0" data-duration="4" data-width="{{W}}" data-height="{{H}}">
+  <div class="co" id="co">
+    <div class="num" id="nm" data-text="step"></div>
+    <div class="lab" id="lb" data-text="label"></div>
+  </div>
+</div>
+<script>
+  SL.fill({ step: "1", label: "Do this first" });
+  var tl = gsap.timeline({ paused: true });
+  tl.from("#nm", { scale: 0, duration: 0.45, ease: "back.out(2)" }, 0.1)
+    .from("#lb", { x: -40, opacity: 0, duration: 0.45, ease: "power3.out" }, 0.3)
+    .to("#co", { opacity: 0, y: -20, duration: 0.35 }, 3.55);
+  window.__timelines["step-callout"] = tl;
+</script>
+</body></html>

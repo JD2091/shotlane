@@ -21,6 +21,29 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-21: Phase 4: Motion-graphics templates (built and tested; look is a first pass)
+**Done:**
+- Seven HyperFrames templates in `templates/hyperframes/` (`title-card`, `lower-third`, `step-callout`, `before-after`, `outro-cta`, `thumbnail`, `word-captions`), each in 16:9 and 9:16, reading colours, fonts and logo from `brand.json`. Shared styles, brand loader and Inter font in `_shared/`. Sample inputs in `samples/`. README written.
+- `bin/render-template` (stills via `snapshot`, videos via `render`, overlays as see-through ProRes `.mov`, GIF for full-frame templates). `bin/_sl.py stage-template` fills in size, brand and text. `bin/thumbnail` now renders 1280x720 and 1080x1920.
+- `/doctor` reports which Chrome-type browser is used. `make-previews.sh` makes local preview GIFs (gitignored).
+- `tech-demo` has a default blue brand. Selftest grew to 57 checks, all passing. Shellcheck clean.
+- All 7 templates rendered with the `tech-demo` and `_template` brands at both aspect ratios (28 stills) and shown to Jeet.
+**Not done / carried over:**
+- Look not reviewed by Jeet on a real brand kit (Open Q #6, #26). Portrait video path checked only for lower-third, title-card and captions.
+- Whether the ~88 px capture bug comes from using the system Chrome is untested (Open Q #25). Fallback Chrome download untested (Open Q #17).
+- Installer does not run `hyperframes telemetry disable`; we opt out per render (Open Q #27).
+- Fresh-account test still deferred (Open Q #20). Nothing committed yet.
+**Versions installed / pinned:**
+- Inter 5.3.2 latin 400/600/800 woff2 (OFL, from `@fontsource/inter`), bundled in the repo. No new tools. HyperFrames stays at 0.10.56.
+**Decisions:** (also added to DECISIONS.md)
+- 31 bundle Inter, 32 use installed Chrome, 33 telemetry off, 34 template folder and render flow, 35 blue default brand for `tech-demo`, 36 static-frame dedup off.
+**Problems / workarounds:**
+- HyperFrames telemetry is on by default and its config was created before we opted out. Now disabled per render through `bin/_lib.sh`.
+- With dedup on and the system Chrome, every video frame lost its bottom ~88 px (white strip, hidden captions). First guessed as a small-size bug and wrongly called fine at 1080p, because only stills and alpha were checked. Root cause found by rendering with `HF_STATIC_DEDUP` on and off. Fixed with `HF_STATIC_DEDUP=0`. Selftest now checks the bottom row and captions.
+- Transparent GIFs came out empty, so overlay previews are composited onto a backdrop and `render-template` refuses GIF for see-through templates.
+- zsh does not split unquoted variables, which broke some of my test loops (test scripts only).
+**Next step:** Review and commit Phase 4 (suggested: `feat: add HyperFrames templates and render helper`), then start Phase 5 (stage skills and the Studio). First action there: read the Phase 5 section and check that every skill that renders video goes through `bin/render-template` or sources `bin/_lib.sh` (Decision 36).
+
 ## 2026-12-21: Phase 3: Pipeline scripts (built and tested; thumbnail is a placeholder)
 **Done:**
 - Scripts in `bin/`, all with `--help`, plain-English output and logs in `~/ShotLane/logs/`: `new-video`, `transcribe`, `clean-audio`, `export`, `remove-silence`, `overlay-logo`, `translate-subs` (prepare and apply), `fetch-reference`, `clean-up` (preview first, `--apply` to act). Shared helpers: `bin/_lib.sh`, `bin/_sl.py`. Presets: `presets/{reel,demo,square,gif}.conf`.

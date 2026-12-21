@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" class="{{ORIENT}}" style="--w:{{W}}px;--h:{{H}}px">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width={{W}}, height={{H}}" />
+<link rel="stylesheet" href="_shared/base.css" />
+<script>/*VARS*/</script>
+<script src="_shared/brand.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+  .lt { position:absolute; left:var(--safe-l); bottom:var(--safe-b); display:flex; align-items:stretch; gap:calc(var(--u)*1.6); max-width:calc(100% - var(--safe-l) - var(--safe-r)); }
+  .accent { width:calc(var(--u)*1); border-radius:99px; background:var(--c-accent); transform-origin:top; }
+  .card { background:color-mix(in srgb, var(--c-bg) 88%, transparent); padding:calc(var(--u)*2) calc(var(--u)*3); border-radius:calc(var(--u)*1.4); box-shadow:0 calc(var(--u)*.6) calc(var(--u)*2.4) rgba(0,0,0,.35); }
+  .name { font-family:var(--f-heading); font-weight:800; font-size:calc(var(--u)*4.4); line-height:1.1; }
+  .role { font-size:calc(var(--u)*2.8); color:var(--c-accent); font-weight:600; margin-top:calc(var(--u)*.6); }
+</style>
+</head>
+<body>
+<div id="root" class="stage" data-composition-id="lower-third" data-start="0" data-duration="5" data-width="{{W}}" data-height="{{H}}">
+  <div class="lt" id="lt">
+    <div class="accent" id="ac"></div>
+    <div class="card" id="cd"><div class="name" data-text="name"></div><div class="role" data-text="role"></div></div>
+  </div>
+</div>
+<script>
+  SL.fill({ name: "Your Name" });
+  var tl = gsap.timeline({ paused: true });
+  tl.from("#ac", { scaleY: 0, duration: 0.4, ease: "power3.out" }, 0.1)
+    .from("#cd", { x: -60, opacity: 0, duration: 0.55, ease: "power3.out" }, 0.2)
+    .to("#lt", { x: -40, opacity: 0, duration: 0.45, ease: "power2.in" }, 4.4);
+  window.__timelines["lower-third"] = tl;
+</script>
+</body></html>

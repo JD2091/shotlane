@@ -29,3 +29,6 @@ logs/
 node_modules/
 __pycache__/
 .DS_Store
+
+# Template preview GIFs are made locally
+templates/hyperframes/previews/

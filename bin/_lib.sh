@@ -17,6 +17,12 @@ PY="$SHOTLANE_HOME/.venv/bin/python"
 HELPER="$BIN_DIR/_sl.py"
 LOGDIR="$SHOTLANE_HOME/logs"
 
+# HyperFrames settings for every script that calls it.
+# - No telemetry: the pipeline never sends usage data (HyperFrames reports usage by default).
+# - HF_STATIC_DEDUP=0: HyperFrames' frame-reuse speed-up left the bottom ~88 px of every video frame
+#   uncaptured when using the system Chrome (found in Phase 4, Decision 36). Costs about a second per clip.
+export HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1 HF_STATIC_DEDUP=0
+
 # Call once at the top of each script: sl_init <script-name>
 sl_init() {
   SL_NAME="$1"

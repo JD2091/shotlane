@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" class="{{ORIENT}}" style="--w:{{W}}px;--h:{{H}}px">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width={{W}}, height={{H}}" />
+<link rel="stylesheet" href="_shared/base.css" />
+<script>/*VARS*/</script>
+<script src="_shared/brand.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+  .wrap { position:absolute; inset:0; display:flex; }
+  html.portrait .wrap { flex-direction:column; }
+  .pane { position:relative; flex:1; display:flex; align-items:flex-end; justify-content:flex-start; overflow:hidden; background-size:cover; background-position:center; }
+  #pb { background-color:color-mix(in srgb, var(--c-secondary) 40%, var(--c-bg)); }
+  #pa { background-color:color-mix(in srgb, var(--c-primary) 75%, var(--c-bg)); }
+  .tag { margin:var(--safe-b) var(--safe-l); background:color-mix(in srgb, var(--c-bg) 88%, transparent); padding:calc(var(--u)*1.4) calc(var(--u)*3); border-radius:99px; font-family:var(--f-heading); font-weight:800; font-size:calc(var(--u)*4); }
+  #pa .tag { background:var(--c-accent); color:var(--c-bg); }
+  html.portrait .tag { margin:calc(var(--u)*4) var(--safe-l); }
+  .div { position:absolute; background:var(--c-text); }
+  .vert { top:0; bottom:0; left:50%; width:calc(var(--u)*.5); margin-left:calc(var(--u)*-.25); }
+  html.portrait .vert { top:50%; bottom:auto; left:0; right:0; width:auto; height:calc(var(--u)*.5); margin:calc(var(--u)*-.25) 0 0 0; }
+</style>
+</head>
+<body>
+<div id="root" class="stage opaque" data-composition-id="before-after" data-start="0" data-duration="6" data-width="{{W}}" data-height="{{H}}">
+  <div class="wrap">
+    <div class="pane" id="pb" style="{{BEFORE_IMG}}"><div class="tag" data-text="before_label"></div></div>
+    <div class="pane" id="pa" style="{{AFTER_IMG}}"><div class="tag" data-text="after_label"></div></div>
+  </div>
+  <div class="div vert" id="dv"></div>
+  <img class="logo" alt="" />
+</div>
+<script>
+  SL.fill({ before_label: "Before", after_label: "After" });
+  var port = document.documentElement.classList.contains("portrait");
+  var tl = gsap.timeline({ paused: true });
+  tl.from("#pb", { opacity: 0, duration: 0.5 }, 0)
+    .from("#dv", port ? { scaleX: 0, duration: 0.6, ease: "power3.out" } : { scaleY: 0, duration: 0.6, ease: "power3.out" }, 0.2)
+    .from("#pa", port ? { clipPath: "inset(0 0 100% 0)", duration: 1.0, ease: "power3.inOut" } : { clipPath: "inset(0 100% 0 0)", duration: 1.0, ease: "power3.inOut" }, 2.0)
+    .from("#pa .tag", { y: 30, opacity: 0, duration: 0.5, ease: "power3.out" }, 2.8);
+  window.__timelines["before-after"] = tl;
+</script>
+</body></html>

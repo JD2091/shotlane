@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# Render one HyperFrames motion-graphics template to a still image or a video.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+TEMPLATES="$REPO_DIR/templates/hyperframes"
+HF="$TOOLS/hyperframes/node_modules/.bin/hyperframes"
+
+usage() {
+  cat <<'USAGE'
+Usage: render-template <template> <output> [options]
+
+Renders one motion-graphics template with your brand colours, fonts and logo.
+Templates: title-card, lower-third, step-callout, before-after, outro-cta,
+thumbnail, word-captions.
+
+Options:
+  --brand FILE      brand.json to use (default: the neutral built-in look)
+  --inputs FILE     JSON with the text for the template (a flat object, or an
+                    object that has a key named after the template)
+  --words FILE      word timings from transcribe (word-captions only)
+  --portrait        1080x1920 (9:16). The default is 1920x1080 (16:9)
+  --size WxH        any other size, for example 1280x720
+  --duration SECS   length of the clip (default: the template's own)
+  --at SECS         for a still image, which moment to capture (default: 60% of the way in, when everything is on screen)
+  --format F        png, mp4, mov, webm or gif. Default: png when the output ends in .png,
+                    otherwise mp4 for full-frame templates and mov (with see-through
+                    background) for lower-third, step-callout and word-captions
+  -h, --help        Show this help
+
+Picture inputs (full paths, inside the --inputs file): before_image, after_image
+(before-after) and background_image (thumbnail).
+USAGE
+}
+
+work="" tmpwords="" tpl="" out="" brand="-" inputs="-" words="" w=1920 h=1080 dur="" at="" fmt=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --brand) need_value "$@"; brand="$2"; shift 2 ;;
+    --inputs) need_value "$@"; inputs="$2"; shift 2 ;;
+    --words) need_value "$@"; words="$2"; shift 2 ;;
+    --portrait) w=1080; h=1920; shift ;;
+    --size) need_value "$@"; case "$2" in [0-9]*x[0-9]*) w="${2%x*}"; h="${2#*x}" ;; *) usage_error "--size looks like 1280x720." ;; esac; shift 2 ;;
+    --duration) need_value "$@"; dur="$2"; shift 2 ;;
+    --at) need_value "$@"; at="$2"; shift 2 ;;
+    --format) need_value "$@"; fmt="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) if [ -z "$tpl" ]; then tpl="$1"; elif [ -z "$out" ]; then out="$1"; else usage_error "Too many arguments."; fi; shift ;;
+  esac
+done
+[ -n "$tpl" ] && [ -n "$out" ] || { usage >&2; exit 2; }
+sl_init render-template
+
+# HyperFrames settings (HF_STATIC_DEDUP, telemetry) are set in _lib.sh.
+
+case "$tpl" in title-card|lower-third|step-callout|before-after|outro-cta|thumbnail|word-captions) ;; *)
+  usage_error "I don't know a template called '$tpl'. Choose one of: title-card, lower-third, step-callout, before-after, outro-cta, thumbnail, word-captions." ;; esac
+need_tools python
+[ -x "$HF" ] || die "HyperFrames is not installed. Run /setup first."
+[ -x "$TOOLS/node/bin/node" ] || die "Node is not installed. Run /setup first."
+[ "$brand" = "-" ] || need_file "$brand"
+[ "$inputs" = "-" ] || need_file "$inputs"
+case "$w$h" in *[!0-9]*) usage_error "Sizes must be whole numbers." ;; esac
+refuse_protected_output "$out"
+
+transparent=0
+case "$tpl" in lower-third|step-callout|word-captions) transparent=1 ;; esac
+if [ -z "$fmt" ]; then
+  case "$out" in
+    *.png) fmt=png ;; *.mov) fmt=mov ;; *.webm) fmt=webm ;; *.gif) fmt=gif ;; *.mp4) fmt=mp4 ;;
+    *) if [ "$transparent" = 1 ]; then fmt=mov; else fmt=mp4; fi ;;
+  esac
+fi
+case "$fmt" in png|mp4|mov|webm|gif) ;; *) usage_error "--format must be png, mp4, mov, webm or gif." ;; esac
+[ "$fmt" != gif ] || [ "$transparent" = 0 ] || usage_error "A GIF can't keep the see-through background of $tpl. Use --format mov or webm instead."
+if [ "$tpl" = word-captions ] && [ -z "$words" ]; then
+  [ "$inputs" != "-" ] || usage_error "word-captions needs --words (from transcribe) or --inputs with a words list."
+fi
+
+# Length of the clip: the template's own, or the end of the last spoken word.
+if [ "$tpl" = word-captions ] && [ -z "$words" ]; then
+  # Words given inside the inputs file: write them out as a words file.
+  mkdir -p "$SHOTLANE_HOME/tmp"
+  words="$SHOTLANE_HOME/tmp/words-$$.json"; tmpwords="$words"
+  "$PY" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); d=d.get("word-captions",d); json.dump({"words":d["words"]}, open(sys.argv[2],"w"))' "$inputs" "$words" \
+    || die "The inputs file needs a list of words for word-captions."
+fi
+if [ -z "$dur" ]; then
+  dur="$(sed -n 's/.*data-duration="\([0-9.]*\)".*/\1/p' "$TEMPLATES/$tpl/index.html" | head -n 1)"
+  if [ -n "$words" ]; then
+    need_file "$words"
+    dur="$("$PY" -I -c 'import json,sys; w=json.load(open(sys.argv[1]))["words"]; print("%.2f" % (max([x["end"] for x in w] or [1])+0.5))' "$words")"
+  fi
+fi
+awk -v d="$dur" 'BEGIN { exit !(d+0 > 0 && d+0 <= 600) }' || usage_error "--duration must be between 0 and 600 seconds."
+
+trap 'rm -rf "${work:?}"; [ -z "$tmpwords" ] || rm -f "$tmpwords"' EXIT
+work="$SHOTLANE_HOME/tmp/render-template-$$"
+mkdir -p "$work"
+if [ -n "$words" ]; then
+  "$PY" -I -c 'import json,sys; json.dump({"word-captions":{"words":json.load(open(sys.argv[1]))["words"]}}, open(sys.argv[2],"w"))' "$words" "$work/words-input.json"
+  inputs="$work/words-input.json"
+fi
+"$PY" -I "$HELPER" stage-template "$TEMPLATES/$tpl" "$work/project" "$brand" "$inputs" "$w" "$h" "$dur" >> "$SL_LOG" 2>&1 \
+  || die "I could not prepare the $tpl template. Check that your brand and inputs files are valid JSON."
+
+# Use a browser that is already on this Mac. HyperFrames only downloads one if none is found.
+if [ -z "${HYPERFRAMES_BROWSER_PATH:-}" ]; then
+  for b in "Google Chrome" "Chromium" "Microsoft Edge" "Brave Browser"; do
+    if [ -x "/Applications/$b.app/Contents/MacOS/$b" ]; then export HYPERFRAMES_BROWSER_PATH="/Applications/$b.app/Contents/MacOS/$b"; break; fi
+  done
+fi
+[ -n "${HYPERFRAMES_BROWSER_PATH:-}" ] || say "No Chrome-type browser found, so HyperFrames will download one the first time (this can take a few minutes)."
+export PATH="$TOOLS/node/bin:$PATH"
+mkdir -p "$(dirname "$out")"
+
+if [ "$fmt" = png ]; then
+  if [ -z "$at" ]; then at="$(awk -v d="$dur" 'BEGIN { t = d * 0.6; if (d <= 1.5) t = 0.5; printf "%.2f", t }')"; fi
+  say "Rendering the $tpl still ($w x $h)..."
+  detail "snapshot at $at"
+  "$HF" snapshot "$work/project" --at "$at" --no-end --output "$work/shots" >> "$SL_LOG" 2>&1 \
+    || die "HyperFrames could not render the still image."
+  shot="$(find "$work/shots" -name '*.png' | sort | head -n 1)"
+  [ -n "$shot" ] || die "HyperFrames did not produce an image."
+  cp "$shot" "$out"
+else
+  say "Rendering the $tpl video ($w x $h, $dur s)..."
+  "$HF" render "$work/project" --format "$fmt" --output "$out" --quiet >> "$SL_LOG" 2>&1 \
+    || die "HyperFrames could not render the video."
+fi
+[ -s "$out" ] || die "No output was written."
+say "Done: $out"

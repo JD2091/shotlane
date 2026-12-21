@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" class="{{ORIENT}}" style="--w:{{W}}px;--h:{{H}}px">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width={{W}}, height={{H}}" />
+<link rel="stylesheet" href="_shared/base.css" />
+<script>/*VARS*/</script>
+<script src="_shared/brand.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+  .bg { position:absolute; inset:0; background: radial-gradient(110% 90% at 100% 100%, color-mix(in srgb, var(--c-primary) 60%, var(--c-bg)) 0%, var(--c-bg) 65%); }
+  .col { position:absolute; left:var(--safe-l); right:var(--safe-r); top:var(--safe-t); bottom:var(--safe-b); display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; gap:calc(var(--u)*3.2); }
+  h1 { font-size:calc(var(--u)*7.5); max-width:90%; }
+  html.portrait h1 { font-size:calc(var(--u)*9.5); }
+  .btn { background:var(--c-accent); color:var(--c-bg); font-family:var(--f-heading); font-weight:800; font-size:calc(var(--u)*4); padding:calc(var(--u)*2) calc(var(--u)*5); border-radius:99px; }
+  .handle { font-size:calc(var(--u)*3.4); color:color-mix(in srgb, var(--c-text) 80%, transparent); font-weight:600; }
+</style>
+</head>
+<body>
+<div id="root" class="stage opaque" data-composition-id="outro-cta" data-start="0" data-duration="5" data-width="{{W}}" data-height="{{H}}">
+  <div class="bg"></div>
+  <div class="col">
+    <h1 id="h" data-text="headline"></h1>
+    <div class="btn" id="b" data-text="cta"></div>
+    <div class="handle" id="hd" data-text="handle"></div>
+  </div>
+  <img class="logo" alt="" />
+</div>
+<script>
+  SL.fill({ headline: "Thanks for watching", cta: "Subscribe for more" });
+  var tl = gsap.timeline({ paused: true });
+  tl.from("#h", { y: 40, opacity: 0, duration: 0.7, ease: "power3.out" }, 0.1)
+    .from("#b", { scale: 0.6, opacity: 0, duration: 0.6, ease: "back.out(2)" }, 0.5)
+    .from("#hd", { opacity: 0, duration: 0.5 }, 0.9)
+    .from(".logo", { opacity: 0, duration: 0.5 }, 1.1)
+    .to("#b", { scale: 1.06, duration: 0.5, yoyo: true, repeat: 3, ease: "sine.inOut" }, 1.4);
+  window.__timelines["outro-cta"] = tl;
+</script>
+</body></html>

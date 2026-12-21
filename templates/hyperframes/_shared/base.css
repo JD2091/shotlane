@@ -1,0 +1,28 @@
+/* Shared look for every ShotLane template. Colours and fonts come from brand.json
+   through brand.js, which sets the --c-* and --f-* variables below. */
+@font-face { font-family: "Inter"; font-weight: 400; src: url("fonts/inter-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("fonts/inter-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 800; src: url("fonts/inter-latin-800-normal.woff2") format("woff2"); }
+
+:root {
+  --c-primary: #475569; --c-secondary: #64748b; --c-bg: #111827; --c-text: #f9fafb; --c-accent: #94a3b8;
+  --f-heading: "Inter", system-ui, sans-serif; --f-body: "Inter", system-ui, sans-serif;
+  /* one unit = 1% of the short side, so text scales with the frame */
+  --u: calc(min(var(--w), var(--h)) / 100);
+  /* platform safe areas: keep text clear of app buttons and rounded corners */
+  --safe-t: calc(var(--u) * 6); --safe-b: calc(var(--u) * 6);
+  --safe-l: calc(var(--u) * 6); --safe-r: calc(var(--u) * 6);
+}
+html.portrait {
+  --safe-t: calc(var(--u) * 14); --safe-b: calc(var(--u) * 34);
+  --safe-l: calc(var(--u) * 7);  --safe-r: calc(var(--u) * 16);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: var(--w); height: var(--h); overflow: hidden; background: transparent; }
+body { font-family: var(--f-body); color: var(--c-text); -webkit-font-smoothing: antialiased; }
+.stage { position: relative; width: var(--w); height: var(--h); overflow: hidden; }
+.opaque { background: var(--c-bg); }
+h1, h2, .heading { font-family: var(--f-heading); font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
+.safe { position: absolute; top: var(--safe-t); bottom: var(--safe-b); left: var(--safe-l); right: var(--safe-r); }
+.logo { position: absolute; max-height: calc(var(--u) * 7); max-width: calc(var(--u) * 22); object-fit: contain; }
+.logo[src=""], .logo:not([src]) { display: none; }

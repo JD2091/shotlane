@@ -111,6 +111,18 @@ check_tool python  "Python"  "$H/.venv/bin/python" "Python $PYTHON_VERSION" "$H/
 check_tool hyperframes "HyperFrames" "$TOOLS/hyperframes/node_modules/.bin/hyperframes" "$HYPERFRAMES_VERSION" \
   env PATH="$TOOLS/node/bin:/usr/bin:/bin" "$TOOLS/hyperframes/node_modules/.bin/hyperframes" --version
 
+# --- browser for motion graphics ---------------------------------------------
+# HyperFrames draws templates in a Chrome-type browser. We use one already on the Mac.
+br=""
+for b in "Google Chrome" "Chromium" "Microsoft Edge" "Brave Browser"; do
+  if [ -x "/Applications/$b.app/Contents/MacOS/$b" ]; then br="$b"; break; fi
+done
+if [ -n "$br" ]; then
+  add browser ok "Browser for motion graphics" "$br (already on this Mac, nothing to download)" ""
+else
+  add browser warn "Browser for motion graphics" "No Chrome-type browser found. HyperFrames will download one the first time you make a title or caption." "Install Google Chrome, or allow the one-time download."
+fi
+
 # --- Python packages --------------------------------------------------------
 if [ -x "$H/.venv/bin/python" ]; then
   for mod in mlx_whisper markitdown; do

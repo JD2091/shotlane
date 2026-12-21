@@ -7,6 +7,7 @@ Commands:
   transcribe VIDEO OUTDIR ...        speech to .srt plus word-level .json (mlx-whisper)
   silence-plan WORDS_JSON ...        compute the segments to keep
   subs-prepare / subs-apply          translation helpers (see translate-subs)
+  stage-template ...                 copy a HyperFrames template and fill in brand, text and sizes (see render-template)
 """
 import json
 import re
@@ -299,6 +300,53 @@ def cmd_subs_apply(args):
     write_srt([{"start": c["start"], "end": c["end"], "text": t["translation"].strip()} for c, t in zip(cues, tr)], out)
     print(len(tr))
 
+# --- templates ----------------------------------------------------------------
+
+
+def cmd_stage_template(args):
+    """stage-template TEMPLATE_DIR OUT_DIR BRAND_JSON VARS_JSON WIDTH HEIGHT DURATION
+    Copies the template and its _shared folder to OUT_DIR, copies the logo and any pictures next to it,
+    and fills in the size, duration, brand and text. VARS_JSON is a file of text inputs, or '-' for none."""
+    import shutil
+
+    tpl, out = Path(args[0]), Path(args[1])
+    brand_file, vars_file = args[2], args[3]
+    width, height, duration = int(args[4]), int(args[5]), args[6]
+    brand = json.loads(Path(brand_file).read_text(encoding="utf-8")) if brand_file != "-" else {}
+    given = json.loads(Path(vars_file).read_text(encoding="utf-8")) if vars_file != "-" else {}
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(tpl, out)
+    shutil.copytree(tpl.parent / "_shared", out / "_shared")
+
+    values = dict(given.get(tpl.name)) if isinstance(given.get(tpl.name), dict) else dict(given)
+    logo = brand.get("logo_path") or ""
+    if logo:
+        lp = Path(logo).expanduser()
+        if not lp.is_absolute():
+            lp = Path(brand_file).parent / lp
+        if lp.is_file():
+            shutil.copy(lp, out / ("logo" + lp.suffix.lower()))
+            values["logo"] = "logo" + lp.suffix.lower()
+    css = {}
+    for key, slot in (("before_image", "BEFORE_IMG"), ("after_image", "AFTER_IMG"), ("background_image", "BG_IMG")):
+        src = values.pop(key, "")
+        css[slot] = ""
+        if src and Path(src).expanduser().is_file():
+            sp = Path(src).expanduser()
+            shutil.copy(sp, out / (key + sp.suffix.lower()))
+            css[slot] = "background-image:url(%s%s)" % (key, sp.suffix.lower())
+    values["brand"] = brand
+
+    html = (out / "index.html").read_text(encoding="utf-8")
+    blob = json.dumps(values, ensure_ascii=False).replace("</", "<\\/")
+    html = html.replace("/*VARS*/", "window.__hfVariables = " + blob + ";")
+    html = html.replace("{{ORIENT}}", "portrait" if height > width else "landscape")
+    html = html.replace("{{W}}", str(width)).replace("{{H}}", str(height)).replace("{{D}}", duration)
+    for slot, val in css.items():
+        html = html.replace("{{%s}}" % slot, val)
+    (out / "index.html").write_text(html, encoding="utf-8")
+
 
 COMMANDS = {
     "yaml-get": cmd_yaml_get,
@@ -308,6 +356,7 @@ COMMANDS = {
     "silence-plan": cmd_silence_plan,
     "subs-prepare": cmd_subs_prepare,
     "subs-apply": cmd_subs_apply,
+    "stage-template": cmd_stage_template,
 }
 
 if __name__ == "__main__":

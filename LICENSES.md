@@ -14,10 +14,11 @@ ShotLane's own code is MIT. It never bundles third-party code: each tool is inst
 | HyperFrames CLI | 0.10.56 | Apache-2.0 | No restrictions. Commercial use allowed. |
 | mlx-whisper and MLX | 0.4.3 and 0.29.3 | MIT | No restrictions. |
 | Whisper model `large-v3-turbo` (MLX conversion by mlx-community) | pinned commit `a4aaeec` | Upstream Whisper is MIT. The conversion's model card states no licence. | Used locally on your Mac. Nothing is uploaded. |
+| Inter font (latin subset, from the `@fontsource/inter` 5.3.2 package) | 5.3.2 | **SIL Open Font License 1.1** | Fonts under the OFL may be redistributed with their licence text, so these three files are bundled in `templates/hyperframes/_shared/fonts/` (an exception to "never bundle", chosen by Jeet, Decision 31). The font can't be sold on its own. Videos you make with it are yours. |
 | MarkItDown (PDF, Word, PowerPoint, Excel extras) | 0.1.10 | MIT | No restrictions. |
 | Python and Node packages pulled in by the tools above | see `setup/requirements.lock` and `setup/hyperframes/package-lock.json` | Mostly MIT, BSD and Apache-2.0 | Exact versions and hashes are pinned. A full per-package licence list is still to do before release. |
 
-HyperFrames depends on `puppeteer-core` and `@puppeteer/browsers`, which are expected to download a Chrome browser build on first render. The source and terms of that download are not yet verified. This is an open item (see `docs/dev/OPEN_QUESTIONS.md`).
+HyperFrames draws templates in a Chrome-type browser. ShotLane uses Google Chrome, Chromium, Edge or Brave when one is already in `/Applications`, and downloads nothing. Only on a Mac with none of these would HyperFrames download its own Chrome build on first use, from its own source and not pinned or verified by us (Open Q #17). HyperFrames also has built-in usage reporting, which is on by default. ShotLane turns it off for every render (`HYPERFRAMES_NO_TELEMETRY=1`, `DO_NOT_TRACK=1`).
 
 ## Optional add-ons
 

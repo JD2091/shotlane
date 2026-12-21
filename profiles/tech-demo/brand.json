@@ -1,14 +1,14 @@
 {
   "colors": {
-    "primary": "",
-    "secondary": "",
-    "background": "",
-    "text": "",
-    "accent": ""
+    "primary": "#2563EB",
+    "secondary": "#0EA5E9",
+    "background": "#0B1220",
+    "text": "#F8FAFC",
+    "accent": "#38BDF8"
   },
   "fonts": {
-    "heading": "",
-    "body": ""
+    "heading": "Inter",
+    "body": "Inter"
   },
   "logo_path": "",
   "lower_third_style": "",

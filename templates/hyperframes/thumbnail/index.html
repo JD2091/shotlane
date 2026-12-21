@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" class="{{ORIENT}}" style="--w:{{W}}px;--h:{{H}}px">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width={{W}}, height={{H}}" />
+<link rel="stylesheet" href="_shared/base.css" />
+<script>/*VARS*/</script>
+<script src="_shared/brand.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+  .bg { position:absolute; inset:0; background-size:cover; background-position:center; background-color:var(--c-bg); }
+  .shade { position:absolute; inset:0; background: linear-gradient(100deg, color-mix(in srgb, var(--c-bg) 92%, transparent) 0%, color-mix(in srgb, var(--c-primary) 55%, transparent) 70%, transparent 100%); }
+  html.portrait .shade { background: linear-gradient(180deg, color-mix(in srgb, var(--c-bg) 90%, transparent) 0%, color-mix(in srgb, var(--c-primary) 50%, transparent) 70%, transparent 100%); }
+  .col { position:absolute; left:calc(var(--u)*6); right:calc(var(--u)*6); top:calc(var(--u)*6); bottom:calc(var(--u)*6); display:flex; flex-direction:column; justify-content:center; gap:calc(var(--u)*3); }
+  html.portrait .col { top:calc(var(--u)*14); bottom:calc(var(--u)*34); }
+  .tag { align-self:flex-start; background:var(--c-accent); color:var(--c-bg); font-family:var(--f-heading); font-weight:800; font-size:calc(var(--u)*4.2); padding:calc(var(--u)*1) calc(var(--u)*2.6); border-radius:calc(var(--u)*1); }
+  h1 { font-size:calc(var(--u)*13); max-width:78%; text-shadow:0 calc(var(--u)*.5) calc(var(--u)*2) rgba(0,0,0,.4); }
+  html.portrait h1 { font-size:calc(var(--u)*12); max-width:100%; }
+</style>
+</head>
+<body>
+<div id="root" class="stage opaque" data-composition-id="thumbnail" data-start="0" data-duration="1" data-width="{{W}}" data-height="{{H}}">
+  <div class="bg" style="{{BG_IMG}}"></div>
+  <div class="shade"></div>
+  <div class="col">
+    <div class="tag" data-text="tag"></div>
+    <h1 data-text="title"></h1>
+  </div>
+  <img class="logo" alt="" />
+</div>
+<script>
+  SL.fill({ title: "Your video title" });
+  var tl = gsap.timeline({ paused: true });
+  window.__timelines["thumbnail"] = tl;
+</script>
+</body></html>

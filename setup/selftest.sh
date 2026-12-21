@@ -70,6 +70,12 @@ d["logo"] = {"corner": "top-right", "size_percent": 10, "opacity": 0.8}
 json.dump(d, open(p, "w"))
 PY
 sed -i '' 's/^languages: .*/languages: [en, es]/' "$T/ws/profile/profile.yaml"
+"$PYV" -I - "$T" <<'PY'
+import json, sys
+t = sys.argv[1]
+json.dump({"words": [{"word": " Hello", "start": 0.2, "end": 0.6}, {"word": " there", "start": 0.6, "end": 1.0}]}, open(f"{t}/assets/words.json", "w"))
+json.dump({"before_image": f"{t}/assets/logo.png", "after_image": f"{t}/assets/logo.png", "before_label": "Old", "after_label": "New"}, open(f"{t}/assets/ba-inputs.json", "w"))
+PY
 
 # Every script answers --help
 for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up; do
@@ -103,9 +109,31 @@ if near "$(lufs "$T/clean.mp4")" -14 2.5; then ok "clean-audio loudness is close
 check "overlay-logo" "$BIN/overlay-logo" "$SAMPLE" "$T/logo.mp4"
 if [ "$(vinfo "$T/logo.mp4" | cut -d, -f1,2)" = "1280,720" ]; then ok "overlay-logo keeps the picture size"; else bad "overlay-logo size"; fi
 
-# thumbnail (template arrives in the motion-graphics step)
-set +e; "$BIN/thumbnail" "$T/ws/projects/selftest-demo" >/dev/null 2>&1; rc=$?; set -e
-if [ -d "$REPO/templates/hyperframes/thumbnail" ] || [ "$rc" = 3 ]; then ok "thumbnail (template not built yet: reports that and changes nothing)"; else bad "thumbnail exit code $rc"; fi
+# motion-graphics templates (each rendered as a still with the tech-demo brand)
+TPLIN="$REPO/templates/hyperframes/samples/sample-inputs.json"
+for t in title-card lower-third step-callout before-after outro-cta word-captions; do
+  check "template $t (16:9 still)" "$BIN/render-template" "$t" "$T/tpl-$t.png" --brand "$T/ws/profile/brand.json" --inputs "$TPLIN"
+done
+check "template word-captions (9:16 still)" "$BIN/render-template" word-captions "$T/tpl-cap-p.png" --portrait --brand "$T/ws/profile/brand.json" --inputs "$TPLIN"
+check "template word-captions from a transcribe words file" "$BIN/render-template" word-captions "$T/tpl-cap-w.png" --words "$T/assets/words.json" --brand "$T/ws/profile/brand.json"
+check "template before-after with pictures" "$BIN/render-template" before-after "$T/tpl-ba.png" --brand "$T/ws/profile/brand.json" --inputs "$T/assets/ba-inputs.json"
+check "thumbnail" "$BIN/thumbnail" "$T/ws/projects/selftest-demo" --title "Selftest title" --tag TUTORIAL
+if [ -s "$T/ws/projects/selftest-demo/thumbnails/thumbnail-16x9.png" ] && [ -s "$T/ws/projects/selftest-demo/thumbnails/thumbnail-9x16.png" ]; then ok "thumbnail made both sizes"; else bad "thumbnail files missing"; fi
+check "template lower-third video (see-through)" "$BIN/render-template" lower-third "$T/tpl-lt.mov"
+pf="$("$FP" -v error -show_entries stream=pix_fmt -of csv=p=0 "$T/tpl-lt.mov")"
+if [[ "$pf" == *yuva* ]]; then ok "template video keeps a see-through background"; else bad "template video has no alpha"; fi
+# Full-frame check: every row of an opaque video must be painted (a bug once left the bottom ~88 px blank)
+check "template title-card video" "$BIN/render-template" title-card "$T/tpl-tc.mp4"
+"$FF" -nostdin -loglevel error -y -ss 2 -i "$T/tpl-tc.mp4" -frames:v 1 "$T/tc-frame.png"
+rowluma() { "$FF" -nostdin -hide_banner -i "$1" -vf "crop=iw:1:0:$2,signalstats,metadata=print:key=lavfi.signalstats.YAVG" -f null - 2>&1 | grep -o 'YAVG=[0-9.]*' | head -n 1 | cut -d= -f2; }
+if awk -v a="$(rowluma "$T/tc-frame.png" 1075)" 'BEGIN { exit !(a < 100) }'; then ok "video frame is painted to the bottom edge"; else bad "video frame bottom rows are blank"; fi
+# Captions must show text at a smaller size too (the same bug hid them)
+check "word-captions video at 1280x720" "$BIN/render-template" word-captions "$T/tpl-cap720.mov" --size 1280x720 --inputs "$TPLIN" --brand "$T/ws/profile/brand.json"
+"$FF" -nostdin -loglevel error -y -ss 4.4 -i "$T/tpl-cap720.mov" -vf "format=rgba,alphaextract" -frames:v 1 "$T/cap-alpha.png"
+if [ "$(wc -c < "$T/cap-alpha.png")" -gt 8000 ]; then ok "captions are visible in a 1280x720 video"; else bad "captions missing in the 1280x720 video"; fi
+# the brand really changes the colours: the same template with an empty brand must differ
+check "template with the neutral brand" "$BIN/render-template" title-card "$T/tpl-neutral.png"
+if ! cmp -s "$T/tpl-title-card.png" "$T/tpl-neutral.png"; then ok "brand colours change the result"; else bad "brand had no effect"; fi
 
 # fetch-reference
 check "fetch-reference copies a file" "$BIN/fetch-reference" "$SAMPLE"

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" class="{{ORIENT}}" style="--w:{{W}}px;--h:{{H}}px">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width={{W}}, height={{H}}" />
+<link rel="stylesheet" href="_shared/base.css" />
+<script>/*VARS*/</script>
+<script src="_shared/brand.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+  /* Captions sit inside the safe area, lower third of the frame. */
+  .cap-area { position:absolute; left:var(--safe-l); right:var(--safe-r); bottom:calc(var(--safe-b) + var(--u)*2); display:flex; justify-content:center; align-items:flex-end; }
+  html.portrait .cap-area { bottom:calc(var(--u) * 38); }
+  .chunk { position:absolute; bottom:0; left:0; right:0; display:flex; flex-wrap:wrap; justify-content:center; gap:0 calc(var(--u)*2.2); visibility:hidden; text-align:center; }
+  .w { display:inline-block; font-family:var(--f-heading); font-weight:800; font-size:calc(var(--u)*5.6); line-height:1.2; color:var(--c-text);
+       text-shadow:0 0 calc(var(--u)*.35) rgba(0,0,0,.95), 0 calc(var(--u)*.3) calc(var(--u)*1.2) rgba(0,0,0,.7); -webkit-text-stroke:calc(var(--u)*.18) rgba(0,0,0,.55); paint-order:stroke fill; }
+  html.portrait .w { font-size:calc(var(--u)*7.2); }
+</style>
+</head>
+<body>
+<div id="root" class="stage" data-composition-id="word-captions" data-start="0" data-duration="{{D}}" data-width="{{W}}" data-height="{{H}}">
+  <div class="cap-area" id="area"></div>
+</div>
+<script>
+  var words = (SL.vars.words || []).map(function (w) {
+    return { t: String(w.word).trim(), s: +w.start, e: +w.end };
+  }).filter(function (w) { return w.t; });
+  var maxWords = document.documentElement.classList.contains("portrait") ? 3 : 5;
+  var chunks = [], cur = [];
+  words.forEach(function (w, i) {
+    var prev = cur[cur.length - 1];
+    if (prev && (cur.length >= maxWords || w.s - prev.e > 0.7 || /[.!?]$/.test(prev.t))) { chunks.push(cur); cur = []; }
+    cur.push(w);
+  });
+  if (cur.length) chunks.push(cur);
+
+  var area = document.getElementById("area");
+  var tl = gsap.timeline({ paused: true });
+  chunks.forEach(function (c, ci) {
+    var el = document.createElement("div");
+    el.className = "chunk";
+    var spans = c.map(function (w) {
+      var s = document.createElement("span");
+      s.className = "w"; s.textContent = w.t; el.appendChild(s); return s;
+    });
+    area.appendChild(el);
+    var start = c[0].s;
+    var next = chunks[ci + 1];
+    var end = Math.min(c[c.length - 1].e + 0.35, next ? next[0].s : 1e9);
+    tl.set(el, { visibility: "visible" }, start);
+    tl.fromTo(el, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.12, ease: "power2.out" }, start);
+    c.forEach(function (w, wi) {
+      tl.set(spans[wi], { color: "var(--c-accent)", scale: 1.06 }, w.s);
+      tl.set(spans[wi], { color: "var(--c-text)", scale: 1 }, Math.max(w.e, w.s + 0.08));
+    });
+    tl.set(el, { visibility: "hidden" }, end);
+  });
+  window.__timelines["word-captions"] = tl;
+</script>
+</body></html>
