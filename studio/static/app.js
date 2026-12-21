@@ -1,0 +1,139 @@
+"use strict";
+const app = document.getElementById("app");
+let token = null;
+
+const STATUS = {
+  waiting: "Waiting for you", approved: "Approved", stale: "Changed since you approved it: please review again",
+  "changes-requested": "You asked for changes", "not-ready": "Not ready",
+};
+
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") n.className = v; else if (k === "onclick") n.onclick = v; else if (v !== false && v != null) n.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) n.append(c instanceof Node ? c : document.createTextNode(c == null ? "" : String(c)));
+  return n;
+}
+function toast(msg) {
+  const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 3200);
+}
+async function api(path, body) {
+  if (!token) token = (await (await fetch("/api/session")).json()).token;
+  const opt = body === undefined ? {} : { method: "POST", headers: { "X-Studio-Token": token, "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+async function act(path, body, ok) {
+  try { const d = await api(path, body); if (ok) toast(ok); return d; }
+  catch (e) { toast(e.message); throw e; }
+}
+
+async function showList() {
+  const d = await api("/api/projects");
+  app.textContent = "";
+  app.append(el("h1", {}, "Your videos"), el("p", { class: "sub" }, "Everything waiting on you is marked. Open a video to review it."));
+  if (!d.projects.length) {
+    app.append(el("div", { class: "empty" }, "No videos yet. In Claude, type /new-video to start one."));
+    return;
+  }
+  for (const p of d.projects) {
+    app.append(el("div", { class: "row" },
+      el("div", {}, el("div", { class: "name" }, p.slug, p.waiting_on_you.length ? el("span", { class: "badge you" }, "Needs you") : ""), el("div", { class: "stage" }, p.stage_label)),
+      el("div", { class: "actions" },
+        el("a", { class: "btn primary", href: "#/p/" + p.slug }, "Open"),
+        el("button", { onclick: () => act("/api/project/" + p.slug + "/open-folder", {}) }, "Open folder"))));
+  }
+}
+
+function fileLine(card) {
+  return el("div", { class: "files" }, "You are reviewing: ", card.files.map(f => [el("code", {}, f.path + " (" + f.sha.slice(0, 8) + ")"), " "]));
+}
+
+function cardView(slug, card, d) {
+  const box = el("div", { class: "card " + (card.status === "waiting" || card.status === "stale" ? "waiting" : "") });
+  box.append(el("h2", {}, card.title, el("span", { class: "badge " + card.status }, STATUS[card.status] || card.status)));
+  box.append(fileLine(card));
+  if (card.video) box.append(el("video", { controls: "", preload: "metadata", src: card.video }));
+  if (card.status === "stale") box.append(el("div", { class: "warn" }, "A file changed after you approved this, so the approval no longer counts. Have a look and approve again."));
+  if (card.status === "changes-requested" && card.last_comment) box.append(el("div", { class: "warn" }, "Your note to Claude: " + card.last_comment));
+  const scriptBox = el("pre", {}, card.texts["script.md"] || "");
+  for (const [name, text] of Object.entries(card.texts)) {
+    const det = el("details", name === "script.md" && card.kind === "script" ? { open: "" } : (name === "qa.md" ? { open: "" } : {}));
+    det.append(el("summary", {}, name === "qa.md" ? "Quality check (qa.md)" : name), name === "script.md" ? scriptBox : el("pre", {}, text));
+    box.append(det);
+  }
+  const comment = el("textarea", { placeholder: "Optional note, or what you'd like changed", "aria-label": "Your note" });
+  box.append(comment);
+  const send = (type, msg) => async () => {
+    try { await act("/api/project/" + slug + "/" + type, { kind: card.kind, comment: comment.value }, msg); await showProject(slug); } catch (e) { /* toast shown */ }
+  };
+  const actions = el("div", { class: "actions" },
+    el("button", { class: "good", onclick: send("approve", "Approved. Claude can carry on.") }, "Approve"),
+    el("button", { onclick: send("request", "Sent. Tell Claude to read your note.") }, "Request changes"));
+  if (card.kind === "script") {
+    actions.append(el("button", { onclick: () => editScript(slug, card, box, scriptBox) }, "Edit the script myself"));
+  }
+  box.append(actions);
+  return box;
+}
+
+function editScript(slug, card, box, scriptBox) {
+  const ta = el("textarea", { class: "big", "aria-label": "Script text" });
+  ta.value = card.texts["script.md"] || "";
+  const save = el("button", { class: "primary", onclick: async () => {
+    try { await act("/api/project/" + slug + "/script", { text: ta.value }, "Saved. Please review and approve the new version."); await showProject(slug); } catch (e) { /* toast */ }
+  } }, "Save my changes");
+  const cancel = el("button", { onclick: () => showProject(slug) }, "Cancel");
+  box.append(el("div", { class: "warn" }, "After you save, the earlier approval stops counting and you approve the new version. Claude learns your style from what you changed."), ta, el("div", { class: "actions" }, save, cancel));
+  scriptBox.replaceWith(el("div", {}));
+}
+
+async function showProject(slug) {
+  let d;
+  try { d = await api("/api/project/" + slug); } catch (e) { app.textContent = e.message; return; }
+  const tele = (await api("/api/projects")).teleprompter;
+  app.textContent = "";
+  app.append(el("p", {}, el("a", { href: "#/" }, "← All videos")), el("h1", {}, d.slug), el("p", { class: "sub" }, d.stage_label));
+  if (!d.cards.length) app.append(el("div", { class: "empty" }, "Nothing to review yet. When Claude has a script or a cut ready, it appears here."));
+  for (const c of d.cards) app.append(cardView(slug, c, d));
+  const cut = d.cards.find(c => c.kind === "cut");
+  if (cut && cut.status === "approved") {
+    app.append(el("div", { class: "card" }, el("h2", {}, "Final video"),
+      el("p", {}, d.final_requested ? "Asked. Go back to Claude and say: \"render the final for " + d.slug + "\"." : "The cut is approved. Ask Claude to render the full-quality version."),
+      el("div", { class: "actions" }, el("button", { class: "primary", disabled: d.final_requested ? "" : false, onclick: async () => { try { await act("/api/project/" + slug + "/render-final", {}, "Done. Now ask Claude to render it."); await showProject(slug); } catch (e) {} } }, "Render final"))));
+  }
+  if (d.has_script) app.append(telePanel(slug, tele));
+  app.append(el("div", { class: "actions" }, el("button", { onclick: () => act("/api/project/" + slug + "/open-folder", {}) }, "Open folder")));
+}
+
+function telePanel(slug, tele) {
+  const box = el("div", { class: "card" }, el("h2", {}, "Teleprompter on your phone"));
+  const mine = tele.running && tele.slug === slug;
+  box.append(el("p", {}, "Shows your approved script in large text. Your phone must be on the same Wi-Fi as this Mac. The QR code works once, for one phone, and stops when you stop it."));
+  const out = el("div", {});
+  const start = el("button", { class: "primary", onclick: async () => {
+    try {
+      const r = await act("/api/project/" + slug + "/teleprompter", {});
+      out.textContent = "";
+      const q = el("div", { class: "qr" }); q.innerHTML = r.qr;
+      q.append(el("div", {}, el("p", {}, "Point your phone's camera at the code."), el("p", { class: "files" }, "Your Mac may ask whether to allow incoming connections. Choose Allow.")));
+      out.append(q);
+      stop.disabled = false;
+    } catch (e) { /* toast */ }
+  } }, mine ? "New QR code" : "Show QR code");
+  const stop = el("button", { disabled: mine ? false : "", onclick: async () => { await act("/api/teleprompter/stop", {}, "Teleprompter stopped."); await showProject(slug); } }, "Stop teleprompter");
+  box.append(el("div", { class: "actions" }, start, stop), out);
+  if (mine) box.append(el("p", { class: "files" }, tele.claimed ? "A phone is connected." : "Waiting for a phone to scan the code."));
+  return box;
+}
+
+function route() {
+  const m = location.hash.match(/^#\/p\/([a-z0-9-]+)$/);
+  (m ? showProject(m[1]) : showList()).catch(e => { app.textContent = "Couldn't load: " + e.message; });
+}
+window.addEventListener("hashchange", route);
+route();

@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Start, stop or check the ShotLane Studio (the local review page).
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: studio [start|stop|status|url] [--no-open] [--workspace DIR]
+
+start    Start the Studio in the background and open it in your browser (default).
+         If it is already running, just opens it again.
+stop     Stop the Studio (this also switches the phone teleprompter off).
+status   Say whether the Studio is running.
+url      Print the address of the running Studio.
+
+The Studio only listens on this Mac (127.0.0.1). The phone teleprompter is the one exception:
+it opens a separate local-network listener, only while you turn it on in the Studio.
+
+Options:
+  --no-open         Don't open the browser
+  --workspace DIR   Workspace folder (default: ~/ShotLane/workspace, or SHOTLANE_WORKSPACE)
+  -h, --help        Show this help
+USAGE
+}
+
+cmd="" open_it=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    start|stop|status|url) [ -z "$cmd" ] || usage_error "Only one action at a time."; cmd="$1"; shift ;;
+    --no-open) open_it=0; shift ;;
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage_error "Unknown option: $1" ;;
+  esac
+done
+cmd="${cmd:-start}"
+sl_init studio
+need_tools python
+
+STATE="$SHOTLANE_HOME/tmp/studio.json"
+mkdir -p "$SHOTLANE_HOME/tmp"
+
+state_get() { "$PY" -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$STATE" "$1" 2>/dev/null || true; }
+is_running() {
+  [ -f "$STATE" ] || return 1
+  local pid; pid="$(state_get pid)"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+case "$cmd" in
+  status)
+    if is_running; then say "The Studio is running at $(state_get url)"; else say "The Studio is not running."; fi ;;
+  url)
+    is_running || die "The Studio is not running. Start it with /studio."
+    state_get url ;;
+  stop)
+    if is_running; then
+      kill "$(state_get pid)" 2>/dev/null || true
+      rm -f "$STATE"
+      say "The Studio is stopped."
+    else
+      rm -f "$STATE"
+      say "The Studio was not running."
+    fi ;;
+  start)
+    "$PY" -I -c 'import segno' 2>/dev/null || die "The Studio needs a part that isn't installed yet. Run /setup again."
+    if is_running; then
+      say "The Studio is already running."
+    else
+      rm -f "$STATE"
+      mkdir -p "$SHOTLANE_WORKSPACE/projects"
+      "$PY" -I "$REPO_DIR/studio/server.py" --workspace "$SHOTLANE_WORKSPACE" --state-file "$STATE" --daemon --log "$LOGDIR/studio-$(date +%Y%m%d).log"
+      for _ in $(seq 1 50); do [ -f "$STATE" ] && break; sleep 0.1; done
+      is_running || die "The Studio didn't start."
+      say "The Studio is running."
+    fi
+    url="$(state_get url)"
+    say "Address: $url"
+    if [ "$open_it" = 1 ]; then /usr/bin/open "$url" || say "Open that address in your browser."; fi ;;
+esac

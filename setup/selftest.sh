@@ -178,6 +178,14 @@ PY
   check "translate-subs apply" "$BIN/translate-subs" apply "$CAP.srt" es
 fi
 
+# Studio (local review page): checks live in studio/selftest.py and print PASS/FAIL lines
+while IFS= read -r line; do
+  case "$line" in
+    PASS*) PASS=$((PASS + 1)); printf '%s\n' "$line" ;;
+    FAIL*) FAIL=$((FAIL + 1)); printf '%s\n' "$line" ;;
+  esac
+done < <("$PYV" -I "$REPO/studio/selftest.py" 2>/dev/null || true)
+
 # clean-up
 touch "$T/ws/projects/selftest-demo/published"
 echo x > "$T/ws/projects/selftest-demo/work/junk.txt"

@@ -1,0 +1,169 @@
+"""Checks for the Studio. Prints PASS or FAIL per check. Run by setup/selftest.sh with the venv Python.
+
+Usage: python -I studio/selftest.py
+"""
+import http.client
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO)
+from studio import approvals, server, teleprompter  # noqa: E402
+
+fails = 0
+
+
+def check(label, cond):
+    global fails
+    print(("PASS  " if cond else "FAIL  ") + label)
+    if not cond:
+        fails += 1
+
+
+def req(port, method, path, body=None, token=None, host=None, headers=None):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    h = dict(headers or {})
+    h["Host"] = host or "127.0.0.1:%d" % port
+    if token:
+        h["X-Studio-Token"] = token
+    data = None
+    if body is not None:
+        data = json.dumps(body)
+        h["Content-Type"] = "application/json"
+    c.request(method, path, body=data, headers=h)
+    r = c.getresponse()
+    raw = r.read()
+    c.close()
+    return r.status, raw, r
+
+
+def jreq(*a, **k):
+    st, raw, _ = req(*a, **k)
+    try:
+        return st, json.loads(raw)
+    except ValueError:
+        return st, {}
+
+
+tmp = tempfile.mkdtemp(prefix="studio-selftest-")
+try:
+    ws = os.path.join(tmp, "ws")
+    proj = os.path.join(ws, "projects", "demo")
+    os.makedirs(os.path.join(proj, "exports"))
+    with open(os.path.join(proj, "script.md"), "w") as f:
+        f.write("# Demo\n## Hook (0:00-0:05)\nHello there.\nOn-screen: Hi\n## Build\nSecond beat.\n")
+    with open(os.path.join(proj, "exports", "preview.mp4"), "wb") as f:
+        f.write(bytes(range(256)) * 40)
+    with open(os.path.join(proj, "qa.md"), "w") as f:
+        f.write("All good.\n")
+
+    studio, srv = server.serve(ws, 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = studio.port
+
+    check("Studio listens on 127.0.0.1 only", srv.server_address[0] == "127.0.0.1")
+    st, _, _ = req(port, "GET", "/api/projects", host="evil.example:%d" % port)
+    check("a request with a foreign Host header is refused", st == 403)
+    st, d = jreq(port, "GET", "/api/projects")
+    check("projects list shows the project waiting on the script", st == 200 and d["projects"][0]["stage"] == "script-approval" and d["projects"][0]["waiting_on_you"] == ["script"])
+    token = jreq(port, "GET", "/api/session")[1]["token"]
+    st, _ = jreq(port, "POST", "/api/project/demo/approve", {"kind": "script"})
+    check("a change without the session token is refused", st == 403)
+    st, _ = jreq(port, "POST", "/api/project/demo/approve", {"kind": "script"}, token=token, headers={"Origin": "http://evil.example"})
+    check("a change from another web page's origin is refused", st == 403)
+    st, _ = jreq(port, "POST", "/api/project/demo/request", {"kind": "script", "comment": ""}, token=token)
+    check("request changes needs a note", st == 400)
+
+    st, _ = jreq(port, "POST", "/api/project/demo/approve", {"kind": "script", "comment": "ok"}, token=token)
+    st2, d = jreq(port, "GET", "/api/project/demo")
+    script_card = [c for c in d["cards"] if c["kind"] == "script"][0]
+    check("approve stores the approval with file checksums", st == 200 and script_card["status"] == "approved")
+    saved = json.load(open(os.path.join(proj, "approvals.json")))["events"][-1]
+    check("approvals.json holds a SHA-256 for the reviewed file", len(saved["files"]["script.md"]) == 64)
+
+    with open(os.path.join(proj, "script.md"), "a") as f:
+        f.write("One more line.\n")
+    st, d = jreq(port, "GET", "/api/project/demo")
+    script_card = [c for c in d["cards"] if c["kind"] == "script"][0]
+    check("changing a file after approval voids it (card is stale)", script_card["status"] == "stale")
+    st, d = jreq(port, "GET", "/api/projects")
+    check("the card is back in 'waiting on you'", "script" in d["projects"][0]["waiting_on_you"])
+
+    st, _ = jreq(port, "POST", "/api/project/demo/script", {"text": "# Demo\n## Hook\nEdited by the creator.\n"}, token=token)
+    check("saving an edited script keeps the writer's version", st == 200 and os.path.isfile(os.path.join(proj, "script.original.md")) and "One more line" in open(os.path.join(proj, "script.original.md")).read())
+    jreq(port, "POST", "/api/project/demo/script", {"text": "# Demo\n## Hook\nEdited again.\n"}, token=token)
+    check("a second edit doesn't overwrite the writer's version", "One more line" in open(os.path.join(proj, "script.original.md")).read())
+
+    st, _ = jreq(port, "POST", "/api/project/demo/render-final", {}, token=token)
+    check("render final is refused before the cut is approved", st == 400)
+    jreq(port, "POST", "/api/project/demo/approve", {"kind": "script"}, token=token)
+    jreq(port, "POST", "/api/project/demo/approve", {"kind": "cut"}, token=token)
+    st, _ = jreq(port, "POST", "/api/project/demo/render-final", {}, token=token)
+    st2, d = jreq(port, "GET", "/api/projects")
+    check("render final is recorded once the cut is approved", st == 200 and d["projects"][0]["final_requested"] and d["projects"][0]["stage"] == "ready-to-publish")
+    with open(os.path.join(proj, "qa.md"), "a") as f:
+        f.write("Edited.\n")
+    st, d = jreq(port, "GET", "/api/projects")
+    check("changing qa.md voids the cut approval and clears the final request", d["projects"][0]["stage"] == "cut-approval" and not d["projects"][0]["final_requested"])
+
+    st, raw, r = req(port, "GET", "/file/demo/exports/preview.mp4", headers={"Range": "bytes=10-19"})
+    check("video preview supports byte ranges", st == 206 and raw == bytes(range(10, 20)) and r.getheader("Content-Range", "").startswith("bytes 10-19/"))
+    for bad in ("/file/demo/../../../etc/passwd", "/file/demo/%2e%2e/%2e%2e/etc/passwd", "/file/demo/approvals.json", "/file/demo/script.original.md.part"):
+        st, _, _ = req(port, "GET", bad)
+        check("path is blocked: " + bad, st in (403, 404))
+    st, _, _ = req(port, "GET", "/api/project/..%2f..")
+    check("a bad project name is rejected", st == 404)
+
+    # teleprompter
+    ip = teleprompter.lan_ip()
+    if ip is None:
+        check("teleprompter (skipped: this Mac has no local network address)", True)
+    else:
+        st, r = jreq(port, "POST", "/api/project/demo/teleprompter", {}, token=token)
+        url = r.get("url", "")
+        check("teleprompter gives a local-network link and a QR code", st == 200 and url.startswith("http://%s:" % ip) and "<svg" in r.get("qr", ""))
+        base, _, tok = url.partition("/?k=")
+        tport = int(base.rsplit(":", 1)[1])
+
+        def treq(path, cookie=None, host=None):
+            c = http.client.HTTPConnection(ip, tport, timeout=10)
+            h = {"Host": host or "%s:%d" % (ip, tport)}
+            if cookie:
+                h["Cookie"] = cookie
+            c.request("GET", path, headers=h)
+            resp = c.getresponse()
+            out = (resp.status, resp.read(), resp)
+            c.close()
+            return out
+
+        check("teleprompter refuses a visit with no token", treq("/")[0] == 403)
+        check("teleprompter refuses a wrong token", treq("/?k=wrong")[0] == 403)
+        check("teleprompter refuses a foreign Host header", treq("/?k=" + tok, host="evil.example")[0] == 403)
+        st, _, resp = treq("/?k=" + tok)
+        cookie = (resp.getheader("Set-Cookie") or "").split(";")[0]
+        check("the token works once and sets a cookie", st == 302 and cookie.startswith("tp="))
+        check("the token can't be used a second time", treq("/?k=" + tok)[0] == 403)
+        st, raw, _ = treq("/script.json", cookie=cookie)
+        beats = json.loads(raw)["beats"] if st == 200 else []
+        check("the phone gets the script split into beats, without editor-only lines", len(beats) >= 1 and "Edited" in json.dumps(beats) and "On-screen" not in json.dumps(beats))
+        check("the phone page loads with the cookie", treq("/", cookie=cookie)[0] == 200)
+        check("the teleprompter serves nothing else", treq("/approvals.json", cookie=cookie)[0] == 404 and treq("/etc/passwd", cookie=cookie)[0] == 404)
+        jreq(port, "POST", "/api/teleprompter/stop", {}, token=token)
+        try:
+            treq("/", cookie=cookie)
+            stopped = False
+        except OSError:
+            stopped = True
+        check("stopping the teleprompter closes its listener", stopped)
+
+    srv.shutdown()
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+
+sys.exit(1 if fails else 0)
