@@ -21,6 +21,28 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-21: Phase 5a: Studio (built and tested by script; not yet tried in a browser or on a phone)
+**Done:**
+- `studio/` local review page (Python standard library, 127.0.0.1 only, port 47820): projects list with stage and "needs you" marker, script and cut approval cards (video preview with seeking, script, shot list, `qa.md`, comment box), Approve and Request changes, "Edit the script myself", Render final, Open folder.
+- Checksummed approvals in `<project>/approvals.json` (SHA-256 per reviewed file). A changed file voids the approval and the card comes back.
+- Phone teleprompter: second listener on the Mac's local-network address, QR code, one-time token plus cookie, 4-hour limit, serves only the script text.
+- `bin/studio` (start, stop, status, url), skills `/studio` and `/review`. `segno` 1.6.6 added to the hash lock, installed, checked by `/doctor`. LICENSES.md updated.
+- `studio/selftest.py` (30 checks) runs inside `setup/selftest.sh`: 88 checks pass. Shellcheck clean. `claude plugin validate` passes (README install-line warning only).
+- Committed as `7c918b1`. Nothing pushed. Privacy scan of the working tree: clean (history not scanned).
+**Not done / carried over:**
+- Phase 5b: the eight stage skills, critic and its checks script, Tesseract OCR, `reference-teardown` helper, publisher (`published` marker, Open Q #24), remaining commands (`/new-video`, `/teardown`, `/publish-pack`, `/monthly-review`, `/clean-up`), the voice-learning comparison in the writer, and wiring selftest into `/setup`.
+- Studio look and flow not seen in a browser (Open Q #29). Teleprompter not tried on a phone (Open Q #28). Voice-learning and `/review` skills are untested end to end because the writer does not exist yet.
+- `commands/` is still empty: `/studio` and `/review` are skills (Decision 16 reasoning). Fresh-account test still deferred (Open Q #20).
+**Versions installed / pinned:**
+- segno 1.6.6 (BSD-3-Clause, pure Python, hash-locked). The installer rebuilt the Python environment from the lock.
+**Decisions:** (also added to DECISIONS.md)
+- 37 split Phase 5, 38 stdlib Studio plus segno and per-run token, 39 LAN teleprompter listener, 40 two approval cards, 41 Render final is a request event, 42 `script.original.md`, 43 `script.md` beat format, 44 Tesseract approved for the critic.
+**Problems / workarounds:**
+- Refusing a POST before reading its body left the connection open, so the body was read as the next request. Fixed by closing the connection on every POST.
+- First teleprompter test hung about 5 s on the first connection to the Mac's own network address and passed on every later run. Cause unknown (Open Q #28).
+- segno 1.6.6 `svg_inline(nl=...)` raises a TypeError, so the Studio calls it without `nl`.
+**Next step:** Open the Studio on a sample project with a script and preview in `~/ShotLane/workspace/projects/` (run `bin/studio`), check the page by eye and scan the QR code with a phone. Then start Phase 5b: read the Phase 5 section, confirm Tesseract's source, licence and size (Open Q #30) before adding it.
+
 ## 2026-12-21: Phase 4: Motion-graphics templates (built and tested; look is a first pass)
 **Done:**
 - Seven HyperFrames templates in `templates/hyperframes/` (`title-card`, `lower-third`, `step-callout`, `before-after`, `outro-cta`, `thumbnail`, `word-captions`), each in 16:9 and 9:16, reading colours, fonts and logo from `brand.json`. Shared styles, brand loader and Inter font in `_shared/`. Sample inputs in `samples/`. README written.
