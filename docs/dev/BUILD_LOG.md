@@ -21,6 +21,33 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-20: Phase 2: Core installer and doctor (built; fresh-account test still open)
+**Done:**
+- `setup/install-core.sh` (idempotent, `--help`, `--home`, `--skip-model`): installs FFmpeg/ffprobe, uv, Python 3.12.16 venv (mlx-whisper, MarkItDown slim), Node, HyperFrames CLI and the Whisper model into `~/ShotLane/`. Every download is checked against its pin and discarded on mismatch. No sudo, no PATH changes.
+- `setup/doctor.sh` (read-only, `--json`): tools, versions, packages, model, folders, disk (warn below 20 GB), macOS version.
+- Pins: `setup/versions.lock`, `setup/requirements.lock` (hashes), `setup/hyperframes/package-lock.json` (npm integrity).
+- Working `/doctor` and `/setup` skills (setup installs the core tools only; the wizard is Phase 7). `skills/_shared/pipeline-rules.md` holds Appendix A (Decision 19).
+- Docs: LICENSES.md core table, TERMINAL_DEBT.md rows 1-4, Decisions 19-23, Open Qs 14 and 15 closed, 17-20 added.
+- Tested in a temp home (no admin password): shellcheck clean, install about 3 min, doctor all OK, rerun skips every step, tampered Node checksum rejected, model transcribed a sample sentence, MarkItDown converted HTML. `claude plugin validate .` passes.
+- Git author email set to the GitHub noreply address.
+**Not done / carried over:**
+- **Fresh-account test deferred by Jeet** (Open Q #20): new empty macOS user, desktop app only. Also answers Open Q #4 and whether Xcode Command Line Tools or Gatekeeper prompts appear.
+- HyperFrames skills and FFmpeg Skill plugins not installed by the installer (Open Q #18). HyperFrames likely downloads Chrome on first render, unpinned (Open Q #17, not tested).
+- `torch` comes in through mlx-whisper, so the install is large (Open Q #19).
+- Stage skills do not exist yet, so the "read pipeline-rules.md" line is added in Phase 5.
+- `setup/selftest.sh` does not exist yet, so it was not run.
+- Full per-package licence list for the locked Python and npm packages.
+- **Personal email in public history:** commit `907a64e` (Phase 1 wrap-up) has the Gmail address as author and is on `origin/main`. Fixing it needs a history rewrite and force-push, which needs Jeet's approval.
+**Versions installed / pinned:**
+- FFmpeg 9.1 (GPL-3 build, martin-riedl.de), uv 0.14.0, Python 3.12.16, Node 22.24.0, HyperFrames 0.10.56, mlx-whisper 0.4.3 (mlx 0.29.3), MarkItDown 0.1.10, Whisper `large-v3-turbo` at commit `a4aaeec`. Test install about 4 GB with the model.
+**Decisions:** (also added to DECISIONS.md)
+- 19 shared rules file, 20 FFmpeg GPL build from martin-riedl.de, 21 turbo model and slim MarkItDown, 22 noreply git email, 23 hash-locked installs.
+**Problems / workarounds:**
+- The Phase 2 work was committed and pushed (`8c044c5`) from the IDE, not by Claude, with a non-conventional message. Left as is.
+- The plan said FFmpeg Skill can skip its own FFmpeg install. It is only a recipe cheatsheet and installs no FFmpeg.
+- Not pinned to a patch: nothing. The Whisper config and weights are pinned by SHA-256.
+**Next step:** Decide what to do about `907a64e` (author email), then start Phase 3 (pipeline scripts in `bin/`). Run the fresh-account test whenever user testing starts.
+
 ## 2026-12-20: Phase 1: Repo scaffold and profile system
 **Done:**
 - Repo scaffold from build-plan §1.3 (skills, commands, bin, studio, templates, presets, setup, examples, docs). Empty folders hold a `.gitkeep`.
