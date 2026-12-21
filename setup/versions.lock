@@ -1,0 +1,35 @@
+# ShotLane pinned tool versions and checksums (macOS, Apple silicon).
+# Plain KEY=VALUE so the installer can `source` it. Update on purpose, never automatically.
+# Python packages are locked with hashes in setup/requirements.lock.
+# Node packages are locked with integrity hashes in setup/hyperframes/package-lock.json.
+
+# FFmpeg (GPL-3 build from martin-riedl.de; used as a separate program, never bundled)
+FFMPEG_VERSION=9.1
+FFMPEG_URL=https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip
+FFMPEG_SHA256=1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1
+FFPROBE_URL=https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffprobe.zip
+FFPROBE_SHA256=6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd
+
+# uv (MIT or Apache-2.0)
+UV_VERSION=0.14.0
+UV_URL=https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz
+UV_SHA256=9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1
+
+# Python (installed by uv into ~/ShotLane/tools/python)
+PYTHON_VERSION=3.12.16
+
+# Node.js (MIT)
+NODE_VERSION=22.24.0
+NODE_URL=https://nodejs.org/dist/v22.24.0/node-v22.24.0-darwin-arm64.tar.gz
+NODE_SHA256=3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b
+
+# HyperFrames CLI (Apache-2.0), installed from setup/hyperframes/package-lock.json
+HYPERFRAMES_VERSION=0.10.56
+
+# Whisper model (MLX conversion of large-v3-turbo, Hugging Face, pinned commit)
+WHISPER_MODEL_NAME=whisper-large-v3-turbo
+WHISPER_MODEL_REPO=mlx-community/whisper-large-v3-turbo
+WHISPER_MODEL_COMMIT=a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb
+WHISPER_WEIGHTS_SHA256=951ed3fc1203e6a62467abb2144a96ce7eafca8fa77e3704fdb8635ff3e7f8a6
+WHISPER_CONFIG_SHA256=b34fc29e4e11e0a25e812775dd67f4dd16fc2c8eb43d28ae25ff7d660ecb6379
+WHISPER_WEIGHTS_BYTES=1613977612

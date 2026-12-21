@@ -15,6 +15,9 @@
 | 11 | Re-check competitors (Crewcut, ViralMint, others) before launch and sharpen how we're different | Phase 11 | Claude Code | Open |
 | 12 | Install the official `code-review` plugin? It uses multiple agents, which conflicts with the no-subagents rule | Phase 1 | Jeet | Open |
 | 13 | Context7 sign-in (run `/mcp` in an interactive session) | Phase 1 | Jeet | Open |
-| 14 | A root `CLAUDE.md` is not loaded as plugin context. Where do the Appendix A pipeline rules ship (inside each stage skill, or a shared reference file the skills point to)? | Phase 2 | Claude Code (propose), Jeet | Open |
-| 15 | Set the GitHub noreply address as the global git email for future commits? | Next commit | Jeet | Open |
+| 14 | ~~Where do the Appendix A rules ship?~~ **Decided: shared file `skills/_shared/pipeline-rules.md`** (Decision 19). The stage skills point to it when they are written in Phase 5 | Phase 2 | n/a | Closed |
+| 15 | ~~Git email~~ **Done: noreply address set globally** (Decision 22) | Next commit | n/a | Closed |
 | 16 | claude.ai refuses plugins with files in `bin/`. Fine for the macOS Claude Code target, but confirm before any claude.ai plan | Phase 9 | Claude Code (verify) | Open |
+| 17 | HyperFrames (puppeteer-core) is expected to download a Chrome build on first render. Check the source, size and licence, and whether we can pin and checksum it or install it ourselves | Phase 2 or 4 | Claude Code (verify) | Open |
+| 18 | The HyperFrames skills and FFmpeg Skill install as Claude Code plugins. How do we pin them to an exact commit (our own marketplace entry with `ref` and `sha`, or another way) and who runs the install in `/setup`? | Phase 2 or 7 | Claude Code (verify) | Open |
+| 19 | `mlx-whisper` pulls in `torch` (a large dependency). Is it worth looking for a lighter route, or accept the install size? | Phase 3 | Jeet | Open |

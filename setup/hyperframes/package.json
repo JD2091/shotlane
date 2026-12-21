@@ -1,0 +1,9 @@
+{
+  "name": "shotlane-hyperframes",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pinned HyperFrames CLI for ShotLane. The exact tree is locked in package-lock.json.",
+  "dependencies": {
+    "hyperframes": "0.10.56"
+  }
+}
