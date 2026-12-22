@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# Plain checks on a preview or final cut, before it goes to the creator. Claude does the judgement part.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: critic-checks <video> [--format reel|demo|square|gif] [--captions FILE.srt] [--ban TEXT]...
+                     [--expect-logo] [--logo FILE] [--out FOLDER]
+
+Checks the video and prints one line each: PASS, WARN or FAIL.
+  - loudness close to -14 LUFS (within 2.5 dB), no clipping, there is sound
+  - black or frozen stretches
+  - length against the format (reel and square about 45 s, demo about 3 min, gif under 20 s)
+  - captions spell every glossary term correctly (captions file, if there is one)
+  - on-screen text (read by macOS Vision) stays in the safe area and never shows a banned word
+  - the logo is in place (only with --expect-logo)
+
+Options:
+  --format F       reel, demo, square or gif. Default: reel
+  --captions FILE  Caption file (.srt). Default: captions/<name>.srt in the same project, if it exists
+  --ban TEXT       A word or phrase that must never appear on screen (can repeat). The profile's
+                   compliance.banned_on_screen_text list is added automatically.
+  --expect-logo    Check that the brand logo is visible in its corner
+  --logo FILE      Logo file (default: logo_path in brand.json)
+  --out FOLDER     Where to put the sampled frames and the text dump
+                   (default: the project's work/critic/, or ./critic/)
+  -h, --help       Show this help
+
+Also writes <out>/ocr.txt (every line of on-screen text found, with its time) and
+<out>/checks.txt (this report). The original video is never changed.
+Exit code: 0 = no FAIL lines, 1 = at least one FAIL.
+USAGE
+}
+
+in="" fmt=reel caps="" out="" logo="" expect_logo=0
+bans=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --format) need_value "$@"; fmt="$2"; shift 2 ;;
+    --captions) need_value "$@"; caps="$2"; shift 2 ;;
+    --ban) need_value "$@"; bans+=("$2"); shift 2 ;;
+    --expect-logo) expect_logo=1; shift ;;
+    --logo) need_value "$@"; logo="$2"; shift 2 ;;
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$in" ] || usage_error "Only one video at a time."; in="$1"; shift ;;
+  esac
+done
+[ -n "$in" ] || { usage >&2; exit 2; }
+case "$fmt" in reel|demo|square|gif) : ;; *) usage_error "--format must be reel, demo, square or gif." ;; esac
+sl_init critic-checks
+need_tools ffmpeg python
+need_file "$in"
+has_stream "$in" video || die "This file has no picture to check."
+
+inabs="$(abspath "$in")"
+proj=""
+case "$inabs" in
+  */projects/*/*) proj="${inabs%%/projects/*}/projects/$(printf '%s' "${inabs#*/projects/}" | cut -d/ -f1)" ;;
+esac
+[ -n "$out" ] || { if [ -n "$proj" ]; then out="$proj/work/critic"; else out="$PWD/critic"; fi; }
+mkdir -p "$out"
+refuse_protected_output "$out/x"
+rm -rf "$out/frames"; mkdir -p "$out/frames"
+base="$(basename "${in%.*}")"
+if [ -z "$caps" ] && [ -n "$proj" ]; then
+  for c in "$proj/captions/$base.srt" "$proj/captions/$base"*.srt; do [ -f "$c" ] && { caps="$c"; break; }; done
+fi
+
+REPORT="$out/checks.txt"
+: > "$REPORT"
+NFAIL=0 NWARN=0
+line() { # line LEVEL label detail
+  local row; row="$(printf '%-5s %s: %s' "$1" "$2" "$3")"
+  printf '%s\n' "$row"; printf '%s\n' "$row" >> "$REPORT"; detail "$row"
+  case "$1" in FAIL) NFAIL=$((NFAIL + 1)) ;; WARN) NWARN=$((NWARN + 1)) ;; esac
+}
+
+dur="$(duration_of "$in")"
+vw="$("$FFPROBE" -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$in" | head -n 1)"
+vh="$("$FFPROBE" -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$in" | head -n 1)"
+say "Checking $(basename "$in") ($(fmt_secs "$dur"), ${vw}x${vh}, format: $fmt)..."
+
+# 1. Sound
+if has_stream "$in" audio; then
+  stats="$("$FFMPEG" -nostdin -hide_banner -i "$in" -vn -af "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json" -f null - 2>&1 || true)"
+  printf '%s\n' "$stats" >> "$SL_LOG"
+  read -r lufs tp <<<"$("$PY" -I "$HELPER" loudnorm-stats <<<"$stats")"
+  case "$lufs" in
+    none|-inf|inf) line FAIL loudness "there is no usable sound" ;;
+    *)
+      d="$(awk -v l="$lufs" 'BEGIN { d=l+14; if (d<0) d=-d; printf "%.1f", d }')"
+      if awk -v d="$d" 'BEGIN { exit !(d <= 2.5) }'; then line PASS loudness "$lufs LUFS (target -14, within 2.5 dB)"
+      elif awk -v d="$d" 'BEGIN { exit !(d <= 5) }'; then line WARN loudness "$lufs LUFS, $d dB away from the -14 target. Run clean-audio again."
+      else line FAIL loudness "$lufs LUFS, $d dB away from the -14 target. Run clean-audio."; fi
+      if awk -v t="$tp" 'BEGIN { exit !(t > -0.1) }'; then line FAIL clipping "peaks reach $tp dBTP, the sound is clipping"
+      elif awk -v t="$tp" 'BEGIN { exit !(t > -1.0) }'; then line WARN clipping "peaks reach $tp dBTP, close to clipping"
+      else line PASS clipping "highest peak $tp dBTP"; fi ;;
+  esac
+else
+  line FAIL loudness "the video has no sound track"
+fi
+
+# 2. Black and frozen stretches
+bl="$("$FFMPEG" -nostdin -hide_banner -i "$in" -an -vf "blackdetect=d=0.5:pix_th=0.10" -f null - 2>&1 | grep "black_duration" || true)"
+if [ -z "$bl" ]; then line PASS "black frames" "no black stretch over 0.5 s"
+else
+  tot="$(printf '%s\n' "$bl" | sed -E 's/.*black_duration:([0-9.]+).*/\1/' | awk '{ s+=$1 } END { printf "%.1f", s }')"
+  first="$(printf '%s\n' "$bl" | head -n 1 | sed -E 's/.*black_start:([0-9.]+).*/\1/')"
+  if awk -v t="$tot" 'BEGIN { exit !(t > 2) }'; then line FAIL "black frames" "$tot s of black, first at $(fmt_secs "$first")"
+  else line WARN "black frames" "$tot s of black, first at $(fmt_secs "$first")"; fi
+fi
+fz="$("$FFMPEG" -nostdin -hide_banner -i "$in" -an -vf "freezedetect=n=0.001:d=3" -f null - 2>&1 | grep "freeze_start" || true)"
+if [ -z "$fz" ]; then line PASS "frozen frames" "no stretch where the picture stands still for 3 s or more"
+else line WARN "frozen frames" "picture stands still for 3 s or more, first at $(fmt_secs "$(printf '%s\n' "$fz" | head -n 1 | sed -E 's/.*freeze_start: ?([0-9.]+).*/\1/')"). Fine for a slide, a problem if the video froze."; fi
+
+# 3. Length against the format
+case "$fmt" in
+  reel|square) lo=20 hi=60 max=90; tgt="about 45 s" ;;
+  demo) lo=60 hi=300 max=600; tgt="about 3 min" ;;
+  gif) lo=1 hi=20 max=20; tgt="under 20 s" ;;
+esac
+if awk -v d="$dur" -v m="$max" 'BEGIN { exit !(d > m) }'; then line FAIL length "$(fmt_secs "$dur") is too long for a $fmt (target $tgt)"
+elif awk -v d="$dur" -v lo="$lo" -v hi="$hi" 'BEGIN { exit !(d < lo || d > hi) }'; then line WARN length "$(fmt_secs "$dur") is outside the usual range for a $fmt (target $tgt)"
+else line PASS length "$(fmt_secs "$dur") (target $tgt)"; fi
+
+# 4. On-screen text: sample frames, read them with macOS Vision
+n="$(awk -v d="$dur" 'BEGIN { n=int(d/2); if (n<3) n=3; if (n>30) n=30; print n }')"
+fps="$(awk -v n="$n" -v d="$dur" 'BEGIN { printf "%.4f", n/d }')"
+run_ff -i "$in" -an -vf "fps=$fps,scale=1080:-2" -frames:v "$n" "$out/frames/f%03d.png"
+shopt -s nullglob; frames=("$out"/frames/f*.png); shopt -u nullglob
+[ "${#frames[@]}" -gt 0 ] || die "I couldn't take sample pictures from this video."
+"$PY" -I "$HELPER" ocr "${frames[@]}" > "$out/ocr.json" 2>> "$SL_LOG" || die "Reading on-screen text failed. Run /doctor to check the Python tools."
+"$PY" -I - "$out/ocr.json" "$fps" > "$out/ocr.txt" <<'PY'
+import json, sys
+fps = float(sys.argv[2])
+for i, fr in enumerate(json.load(open(sys.argv[1]))):
+    t = i / fps
+    for ln in fr["lines"]:
+        print("%d:%02d  %s" % (int(t) // 60, int(t) % 60, ln["text"]))
+PY
+
+# banned words from the profile (exact text to look for) plus --ban
+while IFS= read -r b; do [ -n "$b" ] && bans+=("$b"); done < <(profile_get compliance.banned_on_screen_text "")
+args=(--ocr "$out/ocr.json" --frames-per-sec "$fps" --portrait "$([ "$vh" -gt "$vw" ] && echo 1 || echo 0)")
+[ -n "$caps" ] && args+=(--captions "$caps")
+pd="$(profile_dir)"; [ -n "$pd" ] && [ -f "$pd/glossary.txt" ] && args+=(--glossary "$pd/glossary.txt")
+for b in ${bans[@]+"${bans[@]}"}; do args+=(--ban "$b"); done
+while IFS='|' read -r lvl label detail_txt; do
+  [ -n "$lvl" ] && line "$lvl" "$label" "$detail_txt"
+done < <("$PY" -I "$HELPER" critic-text "${args[@]}")
+
+# 5. Logo
+if [ "$expect_logo" = 1 ]; then
+  if [ -z "$logo" ]; then
+    logo="$(brand_get logo_path "")"
+    case "$logo" in ""|/*) : ;; *) logo="$(profile_dir)/$logo" ;; esac
+  fi
+  if [ -z "$logo" ] || [ ! -f "$logo" ]; then
+    line WARN logo "no logo file is set in brand.json, so I couldn't check it"
+  else
+    corner="$(brand_get logo.corner bottom-right)"; size="$(brand_get logo.size_percent 12)"; opac="$(brand_get logo.opacity 0.85)"
+    mid="${frames[$((${#frames[@]} / 2))]}"
+    fw="$("$FFPROBE" -v error -show_entries stream=width -of csv=p=0 "$mid" | head -n 1)"
+    lw="$(awk -v w="$fw" -v s="$size" 'BEGIN { x=int(w*s/100); if (x%2) x++; print (x<2?2:x) }')"
+    IFS=, read -r lgw lgh <<<"$("$FFPROBE" -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$logo" | head -n 1)"
+    lh="$(awk -v a="$lw" -v w="$lgw" -v h="$lgh" 'BEGIN { print int(a*h/w) }')"
+    fh="$("$FFPROBE" -v error -show_entries stream=height -of csv=p=0 "$mid" | head -n 1)"
+    m="$(awk -v w="$fw" 'BEGIN { print int(w*0.03) }')"
+    case "$corner" in
+      top-left) lx=$m ly=$m ;;
+      top-right) lx=$((fw - lw - m)) ly=$m ;;
+      bottom-left) lx=$m ly=$((fh - lh - m)) ;;
+      *) lx=$((fw - lw - m)) ly=$((fh - lh - m)) ;;
+    esac
+    # Lay the logo on the frame again and compare just that corner. If it was already there, the two match.
+    sim="$("$FFMPEG" -nostdin -hide_banner -i "$mid" -i "$logo" -filter_complex \
+      "[1:v]scale=${lw}:-1,format=rgba,colorchannelmixer=aa=${opac}[lg];[0:v]split[a][b];[a][lg]overlay=${lx}:${ly}[c];[c]crop=${lw}:${lh}:${lx}:${ly}[cc];[b]crop=${lw}:${lh}:${lx}:${ly}[bb];[cc][bb]ssim" \
+      -f null - 2>&1 | sed -nE 's/.*All:([0-9.]+).*/\1/p' | tail -n 1)"
+    if [ -z "$sim" ]; then line WARN logo "I couldn't compare the logo corner"
+    elif awk -v s="$sim" 'BEGIN { exit !(s >= 0.93) }'; then line PASS logo "the logo is in the $corner corner"
+    else line FAIL logo "the logo is not visible in the $corner corner (match $sim). Run overlay-logo."; fi
+  fi
+fi
+
+say ""
+say "$NFAIL to fix, $NWARN to look at. Report: $REPORT. On-screen text found: $out/ocr.txt"
+[ "$NFAIL" = 0 ]

@@ -8,6 +8,9 @@ Commands:
   silence-plan WORDS_JSON ...        compute the segments to keep
   subs-prepare / subs-apply          translation helpers (see translate-subs)
   stage-template ...                 copy a HyperFrames template and fill in brand, text and sizes (see render-template)
+  ocr IMAGE...                       read on-screen text with macOS Vision, print JSON (see critic-checks)
+  loudnorm-stats                     read FFmpeg loudnorm output on stdin, print "LUFS TRUEPEAK"
+  critic-text ...                    text checks for the critic (captions, banned words, safe areas)
 """
 import json
 import re
@@ -348,6 +351,137 @@ def cmd_stage_template(args):
     (out / "index.html").write_text(html, encoding="utf-8")
 
 
+def cmd_ocr(args):
+    """Print JSON: [{"file": path, "lines": [{"text", "x", "y", "w", "h"}]}].
+    Boxes are fractions of the picture, measured from the top-left corner."""
+    import Foundation
+    import Vision
+
+    out = []
+    for path in args:
+        url = Foundation.NSURL.fileURLWithPath_(str(Path(path).resolve()))
+        handler = Vision.VNImageRequestHandler.alloc().initWithURL_options_(url, None)
+        req = Vision.VNRecognizeTextRequest.alloc().init()
+        req.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
+        req.setUsesLanguageCorrection_(True)
+        ok, err = handler.performRequests_error_([req], None)
+        lines = []
+        if ok:
+            for obs in req.results() or []:
+                cands = obs.topCandidates_(1)
+                if not cands:
+                    continue
+                b = obs.boundingBox()
+                lines.append({
+                    "text": str(cands[0].string()),
+                    "x": round(b.origin.x, 4),
+                    "y": round(1 - (b.origin.y + b.size.height), 4),
+                    "w": round(b.size.width, 4),
+                    "h": round(b.size.height, 4),
+                })
+        out.append({"file": str(path), "lines": lines, "error": None if ok else str(err)})
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_loudnorm_stats(args):
+    text = sys.stdin.read()
+    m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", text, re.S)
+    if not m:
+        print("none none")
+        return
+    d = json.loads(m.group(0))
+    print(d.get("input_i", "none"), d.get("input_tp", "none"))
+
+
+def _mmss(t):
+    return "%d:%02d" % (int(t) // 60, int(t) % 60)
+
+
+def _caption_findings(srt_path, glossary_path):
+    """Each caption must spell glossary terms exactly. Different spelling = FAIL, wrong capitals = WARN."""
+    terms, fixes = load_glossary(glossary_path)
+    out = []
+    if not fixes:
+        return out
+    # fixes maps squashed wrong spelling -> right spelling
+    for cue in parse_srt(Path(srt_path).read_text(encoding="utf-8")):
+        tokens = cue["text"].replace("\n", " ").split()
+        i = 0
+        while i < len(tokens):
+            hit = False
+            for span in (4, 3, 2, 1):
+                if i + span > len(tokens):
+                    continue
+                chunk = " ".join(tokens[i:i + span])
+                core = re.sub(r"^[^\w]+|[^\w]+$", "", chunk)
+                key = _squash(core)
+                if key in fixes:
+                    right = fixes[key]
+                    if core != right:
+                        level = "WARN" if core.lower() == right.lower() else "FAIL"
+                        out.append((level, "caption at %s reads '%s', glossary says '%s'" % (cue["start"][:8], core, right)))
+                    i += span
+                    hit = True
+                    break
+            if not hit:
+                i += 1
+    return out
+
+
+def cmd_critic_text(args):
+    """critic-text --ocr OCR.json --frames-per-sec F [--captions SRT --glossary FILE] [--ban TERM]... --portrait 0|1
+    Prints lines LEVEL|label|detail. LEVEL is PASS, WARN or FAIL."""
+    opts = {"ban": []}
+    it = iter(args)
+    for a in it:
+        if a == "--ban":
+            opts["ban"].append(next(it))
+        elif a.startswith("--"):
+            opts[a[2:]] = next(it)
+    emit = lambda lvl, label, detail: print("%s|%s|%s" % (lvl, label, detail))
+
+    if opts.get("captions") and Path(opts["captions"]).is_file():
+        found = _caption_findings(opts["captions"], opts.get("glossary", ""))
+        fails = [f for f in found if f[0] == "FAIL"]
+        warns = [f for f in found if f[0] == "WARN"]
+        for lvl, msg in fails + warns:
+            emit(lvl, "caption spelling", msg)
+        if not found:
+            emit("PASS", "caption spelling", "every glossary term is spelled correctly in the captions")
+    else:
+        emit("WARN", "caption spelling", "no caption file found, so spelling was not checked")
+
+    frames = json.loads(Path(opts["ocr"]).read_text(encoding="utf-8")) if opts.get("ocr") else []
+    fps = float(opts.get("frames-per-sec", "0.5") or 0.5)
+    portrait = opts.get("portrait", "0") == "1"
+    x0, x1 = 0.05, 0.95
+    y0, y1 = (0.08, 0.80) if portrait else (0.05, 0.95)
+    bans = [b.strip().lower() for b in opts["ban"] if b.strip()]
+    bad_ban, bad_area = [], []
+    for idx, fr in enumerate(frames):
+        t = idx / fps if fps else 0
+        for ln in fr["lines"]:
+            low = ln["text"].lower()
+            for b in bans:
+                if b in low:
+                    bad_ban.append("'%s' on screen at about %s" % (b, _mmss(t)))
+            if ln["x"] < x0 or ln["x"] + ln["w"] > x1 or ln["y"] < y0 or ln["y"] + ln["h"] > y1:
+                bad_area.append("'%s' at about %s" % (ln["text"][:40], _mmss(t)))
+    if bans:
+        if bad_ban:
+            for m in sorted(set(bad_ban)):
+                emit("FAIL", "banned on-screen text", m)
+        else:
+            emit("PASS", "banned on-screen text", "none of %d banned terms found in %d sampled frames" % (len(bans), len(frames)))
+    else:
+        emit("WARN", "banned on-screen text", "the profile lists no exact words to look for, so only the OCR text dump was made for review")
+    if bad_area:
+        for m in sorted(set(bad_area))[:6]:
+            emit("WARN", "safe area", "text outside the safe area: " + m)
+    else:
+        emit("PASS", "safe area", "all text found stays inside the safe area (%s)" % ("portrait: bottom 20%% and top 8%% kept clear" if portrait else "5% margins"))
+
+
 COMMANDS = {
     "yaml-get": cmd_yaml_get,
     "json-get": cmd_json_get,
@@ -357,6 +491,9 @@ COMMANDS = {
     "subs-prepare": cmd_subs_prepare,
     "subs-apply": cmd_subs_apply,
     "stage-template": cmd_stage_template,
+    "ocr": cmd_ocr,
+    "loudnorm-stats": cmd_loudnorm_stats,
+    "critic-text": cmd_critic_text,
 }
 
 if __name__ == "__main__":

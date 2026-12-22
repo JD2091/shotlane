@@ -26,6 +26,7 @@ compliance:
     - customer names or data
     - third-party internal material
     - non-demo accounts
+  banned_on_screen_text: []   # Add exact customer or company names here. The quality check fails a video that shows them.
   review_before_publishing:
     - unreleased or preview features (need approval first)
     - talk clips (co-speakers and organisers must agree; avoid audience faces)

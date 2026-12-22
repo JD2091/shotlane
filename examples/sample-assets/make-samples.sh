@@ -11,6 +11,8 @@ Usage: make-samples.sh <output-folder> [--ffmpeg PATH]
 Creates in <output-folder>:
   sample.mp4   10 s test pattern with a spoken sentence, two long pauses and a little hiss
   logo.png     a simple placeholder logo (not a real brand)
+  bad.mp4      a deliberately faulty 8 s vertical clip for testing the critic: black start,
+               a loud clipping tone, and the made-up words "Call Acme Corp now" near the bottom
 USAGE
 }
 
@@ -41,5 +43,11 @@ dur="$("$(dirname "$ffmpeg")/ffprobe" -v error -show_entries format=duration -of
 "$ffmpeg" -nostdin -hide_banner -loglevel error -y \
   -f lavfi -i "color=c=0x2b6cb0:s=320x320,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lt(hypot(X-160,Y-160),150),255,0)'" \
   -frames:v 1 "$out/logo.png"
+
+"$ffmpeg" -nostdin -hide_banner -loglevel error -y \
+  -f lavfi -i "testsrc2=size=720x1280:rate=30:duration=8" \
+  -f lavfi -i "sine=frequency=440:duration=8" \
+  -vf "drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='lt(t,3)',drawtext=text='Call Acme Corp now':fontcolor=white:fontsize=56:x=(w-tw)/2:y=h*0.9:enable='gte(t,3)'" \
+  -af "volume=8" -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 160k -shortest "$out/bad.mp4" 2>/dev/null
 rm -f "$out/voice.aiff"
 echo "Sample files are in: $out"

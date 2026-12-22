@@ -125,7 +125,7 @@ fi
 
 # --- Python packages --------------------------------------------------------
 if [ -x "$H/.venv/bin/python" ]; then
-  for mod in mlx_whisper markitdown segno; do
+  for mod in mlx_whisper markitdown segno Vision; do
     if "$H/.venv/bin/python" -I -c "import $mod" >/dev/null 2>&1; then
       add "py-$mod" ok "Python package $mod" "Loads correctly" ""
     else

@@ -23,6 +23,8 @@ idea_signals: []      # Where ideas come from: questions people ask you, forums,
 compliance:
   never_show_on_screen: []   # Things that must never appear in a video
                              # (names, data, private material, etc.).
+  banned_on_screen_text: []  # Exact words or phrases the quality check searches for in every video,
+                             # e.g. a customer name. A match fails the check.
   review_before_publishing: [] # Things that need a check or permission first.
 
 voice:

@@ -78,7 +78,7 @@ json.dump({"before_image": f"{t}/assets/logo.png", "after_image": f"{t}/assets/l
 PY
 
 # Every script answers --help
-for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up; do
+for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks; do
   check "$s --help" "$BIN/$s" --help
 done
 
@@ -134,6 +134,21 @@ if [ "$(wc -c < "$T/cap-alpha.png")" -gt 8000 ]; then ok "captions are visible i
 # the brand really changes the colours: the same template with an empty brand must differ
 check "template with the neutral brand" "$BIN/render-template" title-card "$T/tpl-neutral.png"
 if ! cmp -s "$T/tpl-title-card.png" "$T/tpl-neutral.png"; then ok "brand colours change the result"; else bad "brand had no effect"; fi
+
+# critic-checks
+if "$BIN/critic-checks" "$T/assets/bad.mp4" --format reel --ban "Acme" --out "$T/critic-bad" >"$T/critic-bad.txt" 2>&1; then bad "critic fails a faulty clip"; else ok "critic fails a faulty clip (exit code 1)"; fi
+for want in "FAIL  loudness" "FAIL  clipping" "FAIL  black frames" "FAIL  banned on-screen text" "WARN  safe area"; do
+  if grep -q "^$want" "$T/critic-bad.txt"; then ok "critic reports: $want"; else bad "critic missed: $want"; sed 's/^/        /' "$T/critic-bad.txt" | tail -n 12; fi
+done
+if grep -qi "acme" "$T/critic-bad/ocr.txt"; then ok "critic reads on-screen text (macOS Vision)"; else bad "OCR did not find the test words"; fi
+if "$BIN/critic-checks" "$T/clean.mp4" --format demo --out "$T/critic-ok" >"$T/critic-ok.txt" 2>&1; then ok "critic passes a clean clip (no FAIL lines)"; else bad "critic failed a clean clip"; sed 's/^/        /' "$T/critic-ok.txt" | tail -n 12; fi
+"$BIN/critic-checks" "$T/logo.mp4" --format demo --expect-logo --out "$T/critic-logo" >"$T/critic-logo.txt" 2>&1 || true
+if grep -q "^PASS  logo" "$T/critic-logo.txt"; then ok "critic sees the logo that overlay-logo added"; else bad "critic did not find the logo"; fi
+"$BIN/critic-checks" "$T/clean.mp4" --format demo --expect-logo --out "$T/critic-nologo" >"$T/critic-nologo.txt" 2>&1 || true
+if grep -q "^FAIL  logo" "$T/critic-nologo.txt"; then ok "critic notices a missing logo"; else bad "critic missed a missing logo"; fi
+printf '1\n00:00:01,000 --> 00:00:03,000\nToday we use hyper frames and Hyperframes.\n' > "$T/c.srt"
+"$PYV" -I "$BIN/_sl.py" critic-text --captions "$T/c.srt" --glossary "$T/ws/profile/glossary.txt" > "$T/ct.txt" 2>&1 || true
+if grep -q "^FAIL|caption spelling" "$T/ct.txt" && grep -q "^WARN|caption spelling" "$T/ct.txt"; then ok "critic flags a wrong caption spelling (FAIL) and wrong capitals (WARN)"; else bad "caption spelling check"; cat "$T/ct.txt"; fi
 
 # fetch-reference
 check "fetch-reference copies a file" "$BIN/fetch-reference" "$SAMPLE"
