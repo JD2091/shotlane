@@ -78,7 +78,7 @@ json.dump({"before_image": f"{t}/assets/logo.png", "after_image": f"{t}/assets/l
 PY
 
 # Every script answers --help
-for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks; do
+for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published; do
   check "$s --help" "$BIN/$s" --help
 done
 
@@ -134,6 +134,11 @@ if [ "$(wc -c < "$T/cap-alpha.png")" -gt 8000 ]; then ok "captions are visible i
 # the brand really changes the colours: the same template with an empty brand must differ
 check "template with the neutral brand" "$BIN/render-template" title-card "$T/tpl-neutral.png"
 if ! cmp -s "$T/tpl-title-card.png" "$T/tpl-neutral.png"; then ok "brand colours change the result"; else bad "brand had no effect"; fi
+
+# export --preview
+"$BIN/export" "$RAW" reel --preview >/dev/null
+P="$T/ws/projects/selftest-demo/exports/preview.mp4"
+if [ "$(vinfo "$P")" = "540,960,30/1" ]; then ok "export --preview makes a half-size preview.mp4"; else bad "preview size: $(vinfo "$P")"; fi
 
 # critic-checks
 if "$BIN/critic-checks" "$T/assets/bad.mp4" --format reel --ban "Acme" --out "$T/critic-bad" >"$T/critic-bad.txt" 2>&1; then bad "critic fails a faulty clip"; else ok "critic fails a faulty clip (exit code 1)"; fi
@@ -200,6 +205,14 @@ while IFS= read -r line; do
     FAIL*) FAIL=$((FAIL + 1)); printf '%s\n' "$line" ;;
   esac
 done < <("$PYV" -I "$REPO/studio/selftest.py" 2>/dev/null || true)
+
+# mark-published (needs a final export and publish.md)
+if "$BIN/mark-published" selftest-demo >/dev/null 2>&1; then bad "mark-published refuses a project with no publish.md"; else ok "mark-published refuses a project with no publish.md"; fi
+echo "# publish" > "$T/ws/projects/selftest-demo/publish.md"
+check "mark-published" "$BIN/mark-published" selftest-demo
+if [ -f "$T/ws/projects/selftest-demo/published" ]; then ok "mark-published wrote the published marker"; else bad "published marker missing"; fi
+check "mark-published is safe to run again" "$BIN/mark-published" selftest-demo
+rm -f "$T/ws/projects/selftest-demo/published"
 
 # clean-up
 touch "$T/ws/projects/selftest-demo/published"

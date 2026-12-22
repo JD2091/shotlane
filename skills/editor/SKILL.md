@@ -1,0 +1,20 @@
+---
+name: editor
+description: Cut and finish a video from the approved script and the creator's recordings (clean audio, silence removal, captions, motion graphics, logo, preview), then hand it to the critic. Use after the script is approved and the footage is recorded, or when the user asks to edit, caption, trim or export a video.
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/clean-audio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/remove-silence" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/transcribe" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/render-template" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/overlay-logo" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/thumbnail" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/translate-subs" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *)
+---
+
+# Editor
+
+1. Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pipeline-rules.md` first. Then read the project's `script.md`, `shotlist.md` and the profile.
+2. **Stop if the script card isn't approved.** Look at `approvals.json` (read only). If the script has no matching approval, send the creator to `/review`.
+3. Work through the steps in `references/edit-steps.md`. Every step is a script in `${CLAUDE_PLUGIN_ROOT}/bin/`. Never put anything in `raw/` or `inbox/`.
+4. Make the **preview**: `export <cut> <format> --preview`, which writes `exports/preview.mp4`. Don't render the final yet.
+5. Hand over to the critic skill. It writes `qa.md`, and the cut then goes to the creator's **cut card** in the Studio (`/review`).
+6. After the cut is approved and a `render-final` request exists, render the final with `export` (without `--preview`), exactly as the `review` skill describes.
+
+Rules:
+- Use templates (`render-template`) rather than animating from scratch. Use the creator's own voice. No music by default.
+- Only use add-ons the profile lists, and only if they are installed (`/doctor` says which).
+- Fix captions with the glossary. Captions in other languages only for the profile's `languages`.
+- A step fails twice: stop and show the plain-English message.

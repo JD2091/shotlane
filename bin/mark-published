@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Mark a project as published (after the creator has uploaded it by hand).
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: mark-published <slug> [--workspace DIR]
+
+Writes a file named `published` into the project folder. `clean-up` then clears the project's
+temporary work/ folder (finished exports, captions and notes stay) and the monthly review counts it.
+
+ShotLane never uploads anything. Run this only after the creator has posted the video themselves.
+It stops if the project has no final export or no publish.md yet. Safe to run again.
+
+Options:
+  --workspace DIR   Workspace folder (default: ~/ShotLane/workspace, or SHOTLANE_WORKSPACE)
+  -h, --help        Show this help
+USAGE
+}
+
+slug=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$slug" ] || usage_error "Only one project at a time."; slug="$1"; shift ;;
+  esac
+done
+[ -n "$slug" ] || { usage >&2; exit 2; }
+sl_init mark-published
+proj="$SHOTLANE_WORKSPACE/projects/$slug"
+[ -d "$proj" ] || die "I can't find a project called '$slug'."
+[ -f "$proj/publish.md" ] || die "This project has no publish.md yet, so it isn't ready to be marked as published."
+finals=0
+for f in "$proj"/exports/*; do
+  [ -f "$f" ] || continue
+  case "$(basename "$f")" in preview.mp4) : ;; *) finals=$((finals + 1)) ;; esac
+done
+[ "$finals" -gt 0 ] || die "This project has no final export yet (only a preview, or nothing in exports/)."
+if [ -f "$proj/published" ]; then say "'$slug' is already marked as published."; exit 0; fi
+date '+%Y-%m-%d' > "$proj/published"
+say "Marked '$slug' as published. Its temporary work/ folder can now be cleared with clean-up."

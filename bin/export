@@ -6,7 +6,7 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: export <input> <reel|demo|gif|square> [--out FILE] [--fit crop|pad] [--start SECS] [--duration SECS]
+Usage: export <input> <reel|demo|gif|square> [--preview] [--out FILE] [--fit crop|pad] [--start SECS] [--duration SECS]
 
 Presets (in presets/):
   reel     1080x1920 vertical, H.264, 30 fps, AAC, -14 LUFS
@@ -15,6 +15,8 @@ Presets (in presets/):
   gif      up to 800 px wide, 12-15 fps, under 8 MB. Also writes an MP4 version next to it.
 
 Options:
+  --preview         Half-size, quick version for review (videos only). Named preview.mp4 by default.
+                    The final render comes later, from the same preset without --preview.
   --out FILE        Output file (default: the project's exports/ folder, or the current folder)
   --fit crop|pad    When the shape differs: crop the sides (default) or add black bars
   --start SECS      (gif) start time
@@ -25,9 +27,10 @@ The original file is never changed. Output can't go inside raw/ or inbox/.
 USAGE
 }
 
-in="" preset="" out="" fit=crop start=0 dur=""
+in="" preset="" out="" fit=crop start=0 dur="" preview=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --preview) preview=1; shift ;;
     --out) need_value "$@"; out="$2"; shift 2 ;;
     --fit) need_value "$@"; fit="$2"; shift 2 ;;
     --start) need_value "$@"; start="$2"; shift 2 ;;
@@ -47,6 +50,10 @@ conf="$REPO_DIR/presets/$preset.conf"
 [ -f "$conf" ] || die "There is no preset called '$preset'. Choose reel, demo, gif or square."
 # shellcheck disable=SC1090,SC2153
 . "$conf"
+if [ "$preview" = 1 ]; then
+  [ "$KIND" = video ] || die "--preview is for videos. A GIF is already small."
+  WIDTH=$(((WIDTH / 2 + 1) / 2 * 2)); HEIGHT=$(((HEIGHT / 2 + 1) / 2 * 2)); CRF=28
+fi
 
 base="$(basename "${in%.*}")"
 if [ -z "$out" ]; then
@@ -58,6 +65,7 @@ if [ -z "$out" ]; then
   mkdir -p "$outdir"
   ext=mp4; [ "$KIND" = gif ] && ext=gif
   out="$outdir/$base-$preset.$ext"
+  [ "$preview" = 1 ] && out="$outdir/preview.mp4"
 fi
 refuse_protected_output "$out"
 [ "$(abspath "$in")" != "$(abspath "$out")" ] || die "The output would overwrite the original. Choose another name."
@@ -70,7 +78,7 @@ if [ "$KIND" = video ]; then
     vf="scale=$WIDTH:$HEIGHT:force_original_aspect_ratio=decrease,pad=$WIDTH:$HEIGHT:(ow-iw)/2:(oh-ih)/2:black"
   fi
   vf="$vf,fps=$FPS,format=yuv420p,setsar=1"
-  say "Exporting '$preset' (${WIDTH}x${HEIGHT}, $FPS fps)..."
+  say "Exporting '$preset'$([ "$preview" = 1 ] && printf " preview") (${WIDTH}x${HEIGHT}, $FPS fps)..."
   if has_stream "$in" audio; then
     af="$(loudness_filter "$in" "")"
     run_ff -i "$in" -map 0:v:0 -map 0:a:0 -vf "$vf" -c:v libx264 -crf "$CRF" -preset medium -r "$FPS" \
