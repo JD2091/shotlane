@@ -12,7 +12,7 @@ function el(tag, attrs, ...kids) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k === "class") n.className = v; else if (k === "onclick") n.onclick = v; else if (v !== false && v != null) n.setAttribute(k, v);
   }
-  for (const c of kids.flat()) n.append(c instanceof Node ? c : document.createTextNode(c == null ? "" : String(c)));
+  for (const c of kids.flat(Infinity)) n.append(c instanceof Node ? c : document.createTextNode(c == null ? "" : String(c)));
   return n;
 }
 function toast(msg) {
@@ -126,7 +126,10 @@ function telePanel(slug, tele) {
     } catch (e) { /* toast */ }
   } }, mine ? "New QR code" : "Show QR code");
   const stop = el("button", { disabled: mine ? false : "", onclick: async () => { await act("/api/teleprompter/stop", {}, "Teleprompter stopped."); await showProject(slug); } }, "Stop teleprompter");
-  box.append(el("div", { class: "actions" }, start, stop), out);
+  const mac = el("button", { onclick: () => window.open("/teleprompter/" + slug + "/", "_blank") }, "Open on this Mac");
+  box.append(el("div", { class: "actions" }, start, stop, mac), out);
+  box.append(el("p", { class: "files" }, "\"Open on this Mac\" is for a second screen or tablet. On a screen recording it would show up, so keep it on another display."));
+  box.append(el("p", { class: "files" }, "Phone shows nothing? Check that it is on the same Wi-Fi as this Mac (not a guest network or VPN) and that you chose Allow when your Mac asked about incoming connections. To keep the phone screen on, set Auto-Lock to Never."));
   if (mine) box.append(el("p", { class: "files" }, tele.claimed ? "A phone is connected." : "Waiting for a phone to scan the code."));
   return box;
 }

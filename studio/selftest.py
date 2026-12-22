@@ -120,6 +120,14 @@ try:
     st, _, _ = req(port, "GET", "/api/project/..%2f..")
     check("a bad project name is rejected", st == 404)
 
+    # teleprompter: the Mac-side page on the Studio
+    st, body, _ = req(port, "GET", "/teleprompter/demo/")
+    check("the Mac teleprompter page loads", st == 200 and b"Teleprompter" in body)
+    st, body, _ = req(port, "GET", "/teleprompter/demo/script.json")
+    check("the Mac teleprompter serves the script as beats", st == 200 and len(json.loads(body)["beats"]) >= 1 and "On-screen" not in body.decode())
+    st, _, _ = req(port, "GET", "/teleprompter/nope/")
+    check("the Mac teleprompter 404s for an unknown project", st == 404)
+
     # teleprompter
     ip = teleprompter.lan_ip()
     if ip is None:
@@ -148,6 +156,7 @@ try:
         st, _, resp = treq("/?k=" + tok)
         cookie = (resp.getheader("Set-Cookie") or "").split(";")[0]
         check("the token works once and sets a cookie", st == 302 and cookie.startswith("tp="))
+        check("the cookie is SameSite=Lax so it survives the redirect after a QR-scanner link", "SameSite=Lax" in (resp.getheader("Set-Cookie") or ""))
         check("the token can't be used a second time", treq("/?k=" + tok)[0] == 403)
         st, raw, _ = treq("/script.json", cookie=cookie)
         beats = json.loads(raw)["beats"] if st == 200 else []

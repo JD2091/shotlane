@@ -21,6 +21,21 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-22: Phase 5a follow-up: teleprompter phone test and fixes
+**Done:**
+- Jeet tried the teleprompter on a real phone: it worked. Open Q #28 closed (Decision 46).
+- Skipped the start-up reverse-DNS lookup in the teleprompter server (likely cause of the one-off ~5 s hang; not reproduced).
+- Added "Open on this Mac" (`/teleprompter/<project>/` on the Studio), a screen-sleep tip, and a "Phone shows nothing?" help line. 3 new selftest checks; the Studio selftest passes (34 checks, run with the ShotLane venv Python).
+**Not done / carried over:**
+- Firewall prompt on a fresh account (Open Q #20). Not committed yet.
+**Decisions:** 46.
+**Problems / workarounds:**
+- Jeet checked the Studio by eye in Chrome (Open Q #29 closed). Found and fixed a display bug: the file line showed `[object HTMLElement]` because `el()` flattened children only one level.
+- The Studio selftest needs `~/ShotLane/.venv/bin/python` (system `python3` has no `segno`).
+**Next step:** Commit this, then start Phase 5b.
+
+---
+
 ## 2026-12-21: Phase 5a: Studio (built and tested by script; not yet tried in a browser or on a phone)
 **Done:**
 - `studio/` local review page (Python standard library, 127.0.0.1 only, port 47820): projects list with stage and "needs you" marker, script and cut approval cards (video preview with seeking, script, shot list, `qa.md`, comment box), Approve and Request changes, "Edit the script myself", Render final, Open folder.

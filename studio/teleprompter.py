@@ -81,6 +81,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>Teleprompter</title><style>
 html,body{margin:0;height:100%;background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif}
 #view{position:fixed;inset:0 0 64px 0;overflow-y:scroll;-webkit-overflow-scrolling:touch;padding:40vh 7vw 60vh}
+.tip{margin:0 0 1.4em;color:#9ca3af;font-size:.4em;line-height:1.4}
 .beat{margin:0 0 .9em;color:#38bdf8;font-size:.45em;letter-spacing:.06em;text-transform:uppercase;border-top:1px solid #333;padding-top:.8em}
 p{margin:0 0 .9em;line-height:1.35}
 #bar{position:fixed;left:0;right:0;bottom:0;height:64px;background:#111;display:flex;gap:8px;align-items:center;padding:0 10px;box-sizing:border-box}
@@ -93,7 +94,7 @@ input[type=range]{flex:1;min-width:0}
 <input id="speed" type="range" min="0" max="100" value="30" aria-label="Speed"><button id="jump">Beats</button></div>
 <script>
 const view=document.getElementById('view');let size=42,playing=false,pos=0,last=0;
-function render(beats){view.textContent='';beats.forEach((b,i)=>{const h=document.createElement('div');h.className='beat';h.textContent=b.title;h.id='b'+i;view.appendChild(h);
+function render(beats){view.textContent='';const tip=document.createElement('div');tip.className='tip';tip.textContent='Tip: so the screen stays on, set Auto-Lock to Never (iPhone: Settings > Display & Brightness) or use the longest screen timeout (Android). Touch the text to pause.';view.appendChild(tip);beats.forEach((b,i)=>{const h=document.createElement('div');h.className='beat';h.textContent=b.title;h.id='b'+i;view.appendChild(h);
 b.paragraphs.forEach(t=>{const p=document.createElement('p');p.textContent=t;view.appendChild(p)})});view.style.fontSize=size+'px'}
 fetch('script.json').then(r=>r.json()).then(d=>{window.beats=d.beats;render(d.beats)}).catch(()=>{view.textContent='Could not load the script.'});
 function tick(t){if(playing){const dt=(t-last)/1000;pos=view.scrollTop;pos+=(document.getElementById('speed').value/100)*140*dt;view.scrollTop=pos;}last=t;requestAnimationFrame(tick)}
@@ -104,6 +105,26 @@ document.getElementById('smaller').onclick=()=>{size=Math.max(24,size-4);view.st
 let ji=0;document.getElementById('jump').onclick=()=>{if(!window.beats)return;ji=(ji+1)%window.beats.length;const el=document.getElementById('b'+ji);view.scrollTop=el.offsetTop-view.clientHeight*0.4+10};
 view.addEventListener('touchstart',()=>{playing=false;document.getElementById('play').textContent='Play';document.getElementById('play').classList.remove('on')});
 </script></body></html>"""
+
+
+def page_html():
+    """The teleprompter page. Also served by the Studio on this Mac (127.0.0.1) for recording on the Mac."""
+    return PAGE.encode("utf-8")
+
+
+def script_json(script_text):
+    return json.dumps({"beats": parse_beats(script_text)}).encode("utf-8")
+
+
+class _Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):
+        # The standard version calls socket.getfqdn(), a reverse-DNS lookup of the local address that
+        # can stall about 5 seconds on the first run (Open Q #28). We never use the name it finds.
+        import socketserver
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[0], self.server_address[1]
 
 
 class Teleprompter:
@@ -134,10 +155,10 @@ class Teleprompter:
             session = secrets.token_urlsafe(24)
             state = {"slug": slug, "token": token, "session": session, "claimed": False,
                      "expires": time.time() + LIFETIME_SECONDS,
-                     "payload": json.dumps({"beats": parse_beats(script_text)}).encode("utf-8"),
+                     "payload": script_json(script_text),
                      "ip": ip, "port": 0}
             handler = _make_handler(state)
-            server = http.server.ThreadingHTTPServer((ip, 0), handler)
+            server = _Server((ip, 0), handler)
             state["port"] = server.server_address[1]
             threading.Thread(target=server.serve_forever, daemon=True).start()
             self._server, self.state = server, state
@@ -194,7 +215,7 @@ def _make_handler(state):
                 if state["claimed"] or not secrets.compare_digest(query[2:], state["token"]):
                     return self._send(403, b"This link has already been used. Ask for a new QR code in the Studio.")
                 state["claimed"] = True
-                return self._send(302, b"", extra=[("Location", "/"), ("Set-Cookie", "tp=%s; HttpOnly; SameSite=Strict; Path=/" % state["session"])])
+                return self._send(302, b"", extra=[("Location", "/"), ("Set-Cookie", "tp=%s; HttpOnly; SameSite=Lax; Path=/" % state["session"])])
             if not self._cookie_ok():
                 return self._send(403, b"Scan the QR code in the Studio to open the teleprompter.")
             if path == "/":

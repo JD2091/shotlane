@@ -123,13 +123,13 @@ def make_handler(studio):
             body = json.dumps(obj).encode("utf-8")
             self._send(code, body, "application/json")
 
-        def _send(self, code, body=b"", ctype="text/plain; charset=utf-8", extra=()):
+        def _send(self, code, body=b"", ctype="text/plain; charset=utf-8", extra=(), csp=None):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", csp or "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
             for k, v in extra:
                 self.send_header(k, v)
             self.end_headers()
@@ -146,6 +146,17 @@ def make_handler(studio):
                 return self._json(200, {"token": studio.token})
             if path == "/api/projects":
                 return self._json(200, {"projects": projects.list_all(studio.workspace), "teleprompter": studio.tele.info()})
+            m = re.fullmatch(r"/teleprompter/([a-z0-9-]+)/(script\.json)?", path)
+            if m:  # the same page as on the phone, for recording on this Mac. Script text only.
+                proj = projects.project_path(studio.workspace, m.group(1))
+                text = studio.read_text(proj, "script.md") if proj else None
+                if text is None:
+                    return self._send(404, b"No script yet.")
+                if m.group(2):
+                    return self._send(200, teleprompter.script_json(text), "application/json")
+                # The page has its own inline script and style, so it needs a looser (but still closed) policy.
+                return self._send(200, teleprompter.page_html(), "text/html; charset=utf-8",
+                                  csp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
             m = re.fullmatch(r"/api/project/([a-z0-9-]+)", path)
             if m:
                 d = studio.project_detail(m.group(1))

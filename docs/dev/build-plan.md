@@ -235,6 +235,11 @@ All scripts read the profile, write logs to `~/ShotLane/logs/` and print plain-E
 
 ## Phase 5: Stage skills and the Studio
 
+> **Split (Decisions 37 and 45).** **5a** (done): the Studio, `/studio`, `/review`.
+> **5b: production chain:** `director`, `writer` (with the voice-learning comparison), `editor`, `critic` (with `bin/critic-checks` and the OCR route), `publisher` (with the `published` marker, Open Q #24, and the optional blog draft). Commands `/new-video`, `/publish-pack`, `/clean-up`. Wire selftest into `/setup`.
+> **5c: research and learning:** `reference-teardown` (with its helper script), `idea-discovery`, `analytics-review` (with its stats script). Commands `/teardown`, `/monthly-review`. Final end-to-end check of all stages.
+> Item numbers below still apply. Item 8 (the full check) runs at the end of 5c; 5b checks only its own stages.
+
 Turn the stage rules in Appendix A into skills (`skills/<stage>/SKILL.md`, plus scripts and references where needed). Follow the structure of `~/reference/anthropic-skills` (frontmatter, short SKILL.md, details in reference files).
 
 1. **Stage skills:** `idea-discovery`, `reference-teardown`, `director`, `writer`, `editor`, `critic`, `publisher`, `analytics-review`. They're generic and read everything creator-specific from the profile.
