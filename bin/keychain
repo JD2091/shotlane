@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Store and check API keys in the macOS Keychain. Keys never go in files, logs or the command line.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: keychain set NAME     (reads the key from standard input, one line)
+       keychain has NAME     (says whether a key is saved; never shows it)
+       keychain get NAME     (prints the key. For ShotLane scripts only, never show it to anyone)
+       keychain remove NAME
+
+NAME is lower-case letters, digits and dashes, e.g. youtube-api-key.
+Keys are saved in your login Keychain under the service name "ShotLane" (Decision 15).
+The key is passed to macOS on standard input, so it never appears in the process list or in the logs.
+
+Exit code for `has`: 0 = saved, 1 = not saved.
+USAGE
+}
+
+SERVICE="${SHOTLANE_KEYCHAIN_SERVICE:-ShotLane}"   # the selftest uses a throwaway service name
+cmd="${1:-}"
+case "$cmd" in -h|--help|"") usage; [ -n "$cmd" ] && exit 0; exit 2 ;; esac
+shift
+name="${1:-}"
+[ -n "$name" ] || usage_error "Give the key a name, e.g. youtube-api-key."
+[[ "$name" =~ ^[a-z0-9-]+$ ]] || usage_error "A key name uses only lower-case letters, digits and dashes."
+sl_init keychain
+SEC=/usr/bin/security
+
+case "$cmd" in
+  has)
+    if "$SEC" find-generic-password -s "$SERVICE" -a "$name" >/dev/null 2>&1; then say "A key named '$name' is saved."; exit 0
+    else say "No key named '$name' is saved."; exit 1; fi ;;
+  get)
+    "$SEC" find-generic-password -s "$SERVICE" -a "$name" -w 2>/dev/null || die "No key named '$name' is saved." ;;
+  remove)
+    if "$SEC" delete-generic-password -s "$SERVICE" -a "$name" >/dev/null 2>&1; then say "Removed the key '$name'."
+    else say "No key named '$name' was saved."; fi ;;
+  set)
+    IFS= read -r value || true
+    value="${value%$'\r'}"
+    [ -n "$value" ] || die "No key was given. Pipe it in on standard input."
+    # Keys from the services we use are letters, digits and - _ . ~ + / =. Anything else is refused,
+    # which also keeps the one-line command below safe from quoting tricks.
+    [[ "$value" =~ ^[A-Za-z0-9._~+/=-]+$ ]] || die "That doesn't look like an API key (unexpected characters). Nothing was saved."
+    printf 'add-generic-password -U -s %s -a %s -l ShotLane -w %s\n' "$SERVICE" "$name" "$value" | "$SEC" -i >/dev/null 2>&1 \
+      || die "macOS would not save the key. Is the login Keychain unlocked?"
+    say "Saved the key '$name' in your Keychain." ;;
+  *) usage_error "Unknown command: $cmd" ;;
+esac

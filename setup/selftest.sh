@@ -179,6 +179,22 @@ white() { "$FF" -nostdin -hide_banner -loglevel error -ss "$1" -i "$T/short.mp4"
 if [ "$(white 5.4)" -gt 400 ] && [ "$(white 0.6)" -gt 400 ]; then ok "render-short keeps the moving square in view (start and end)"; else bad "render-short lost the square: start $(white 0.6), end $(white 5.4)"; fi
 if "$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --out "$T/ws/projects/selftest-demo/raw/x.mp4" >/dev/null 2>&1; then bad "render-short must not write into raw/"; else ok "render-short refuses to write into raw/"; fi
 
+# spend-check (monthly cap) and keychain (throwaway service name, removed at the end)
+SPEND="$T/spend.csv"
+if SHOTLANE_SPEND_LEDGER="$SPEND" "$BIN/spend-check" check 0.10 --cap 0 >/dev/null 2>&1; then bad "spend-check must refuse anything when the cap is 0"; else ok "spend-check refuses paid calls when the cap is \$0"; fi
+check "spend-check records a call under the cap" env SHOTLANE_SPEND_LEDGER="$SPEND" "$BIN/spend-check" record 0.40 --provider selftest --cap 1
+if SHOTLANE_SPEND_LEDGER="$SPEND" "$BIN/spend-check" check 0.70 --cap 1 >/dev/null 2>&1; then bad "spend-check must refuse a call that goes over the cap"; else ok "spend-check refuses a call that would go over the cap"; fi
+if grep -qF "Left: \$0.60" <<<"$(SHOTLANE_SPEND_LEDGER="$SPEND" "$BIN/spend-check" status --cap 1)"; then ok "spend-check counts what is left this month"; else bad "spend-check status"; fi
+export SHOTLANE_KEYCHAIN_SERVICE="ShotLane-selftest-$$"
+KEYVAL="selftestKey123-_x"
+if printf '%s\n' "$KEYVAL" | "$BIN/keychain" set selftest-key >/dev/null 2>&1 && [ "$("$BIN/keychain" get selftest-key)" = "$KEYVAL" ]; then ok "keychain saves and reads back a key"; else bad "keychain round trip"; fi
+if "$BIN/keychain" has selftest-key >/dev/null 2>&1; then ok "keychain has reports a saved key"; else bad "keychain has"; fi
+if printf 'bad key"; x\n' | "$BIN/keychain" set selftest-key >/dev/null 2>&1; then bad "keychain must refuse odd characters"; else ok "keychain refuses a value with odd characters"; fi
+if grep -rqF "$KEYVAL" "$SHOTLANE_HOME/logs" 2>/dev/null; then bad "the key leaked into a log"; else ok "keychain never writes the key to the logs"; fi
+"$BIN/keychain" remove selftest-key >/dev/null 2>&1 || true
+if "$BIN/keychain" has selftest-key >/dev/null 2>&1; then bad "keychain remove"; else ok "keychain remove deletes the key"; fi
+unset SHOTLANE_KEYCHAIN_SERVICE
+
 # fetch-reference
 check "fetch-reference copies a file" "$BIN/fetch-reference" "$SAMPLE"
 if "$BIN/fetch-reference" https://example.com/video >/dev/null 2>&1; then bad "fetch-reference link needs --yes"; else ok "fetch-reference won't download a link without --yes"; fi

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# The monthly spending cap for paid services. Every paid call checks here first.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: spend-check status
+       spend-check check USD
+       spend-check record USD --provider NAME [--note TEXT]
+
+The cap is `spending.monthly_cap_usd` in your profile (0 = nothing paid is ever allowed).
+Spending is a plain list in ~/ShotLane/spend.csv (date, provider, amount, note).
+
+  status    shows the cap, what is spent this month and what is left
+  check     exits 0 if USD still fits under the cap, 3 if it would go over (and says so)
+  record    adds a paid call to the list. It refuses if the call would go over the cap
+
+Options:
+  --ledger FILE   Use another list file (also: SHOTLANE_SPEND_LEDGER)
+  --cap USD       Override the cap (used by tests)
+  -h, --help      Show this help
+USAGE
+}
+
+LEDGER="${SHOTLANE_SPEND_LEDGER:-$SHOTLANE_HOME/spend.csv}"
+CAP=""; provider=""; note=""; pos=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --ledger) need_value "$@"; LEDGER="$2"; shift 2 ;;
+    --cap) need_value "$@"; CAP="$2"; shift 2 ;;
+    --provider) need_value "$@"; provider="$2"; shift 2 ;;
+    --note) need_value "$@"; note="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) pos+=("$1"); shift ;;
+  esac
+done
+[ "${#pos[@]}" -ge 1 ] || { usage >&2; exit 2; }
+cmd="${pos[0]}"; amount="${pos[1]:-}"
+sl_init spend-check
+
+is_money() { [[ "$1" =~ ^[0-9]+(\.[0-9]{1,4})?$ ]]; }
+[ -n "$CAP" ] || CAP="$(profile_get spending.monthly_cap_usd 0)"
+is_money "$CAP" || die "The monthly cap in your profile ('$CAP') isn't a number."
+month="$(date +%Y-%m)"
+spent="0"
+if [ -f "$LEDGER" ]; then
+  spent="$(awk -F, -v m="$month" 'index($1, m) == 1 && $3 ~ /^[0-9.]+$/ { s += $3 } END { printf "%.4f", s + 0 }' "$LEDGER")"
+fi
+left="$(awk -v c="$CAP" -v s="$spent" 'BEGIN { printf "%.2f", c - s }')"
+fits() { awk -v c="$CAP" -v s="$spent" -v a="$1" 'BEGIN { exit !(s + a <= c + 1e-9) }'; }
+
+case "$cmd" in
+  status)
+    say "Monthly cap: \$$CAP. Spent in $month: \$$(awk -v s="$spent" 'BEGIN { printf "%.2f", s }'). Left: \$$left."
+    if awk -v c="$CAP" 'BEGIN { exit !(c == 0) }'; then say "The cap is \$0, so no paid service can be used. Raise it in your profile if you want to."; fi ;;
+  check|record)
+    if [ -z "$amount" ] || ! is_money "$amount"; then usage_error "Give the cost as a plain number in US dollars, e.g. 0.40."; fi
+    if ! fits "$amount"; then
+      say "This would cost \$$amount, but only \$$left is left of your \$$CAP monthly cap. Nothing was spent."
+      exit 3
+    fi
+    if [ "$cmd" = check ]; then say "OK: \$$amount fits under your cap (\$$left left)."; exit 0; fi
+    [ -n "$provider" ] || usage_error "record needs --provider NAME."
+    [[ "$provider" =~ ^[a-z0-9-]+$ ]] || usage_error "A provider name uses only lower-case letters, digits and dashes."
+    note="${note//[,$'\n\r']/ }"
+    mkdir -p "$(dirname "$LEDGER")"
+    printf '%s,%s,%s,%s\n' "$(date +%Y-%m-%d)" "$provider" "$amount" "$note" >> "$LEDGER"
+    say "Recorded \$$amount for $provider." ;;
+  *) usage_error "Unknown command: $cmd" ;;
+esac
