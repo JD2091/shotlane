@@ -171,6 +171,24 @@ try:
             stopped = True
         check("stopping the teleprompter closes its listener", stopped)
 
+    # Keys page (throwaway Keychain service, removed at the end)
+    os.environ["SHOTLANE_KEYCHAIN_SERVICE"] = "ShotLane-studio-selftest-%d" % os.getpid()
+    SECRET = "studioSelftestKey987-_x"
+    st, d = jreq(port, "GET", "/api/keys")
+    check("keys page lists the providers, none saved yet", st == 200 and len(d["keys"]) >= 3 and not any(k["saved"] for k in d["keys"]))
+    check("saving a key needs the token", jreq(port, "POST", "/api/keys/youtube-api-key", {"value": SECRET})[0] == 403)
+    check("an unknown key name is refused", jreq(port, "POST", "/api/keys/not-a-provider", {"value": SECRET}, token=token)[0] == 400)
+    check("a value with odd characters is refused", jreq(port, "POST", "/api/keys/youtube-api-key", {"value": 'a b"; x'}, token=token)[0] == 400)
+    check("an empty key is refused", jreq(port, "POST", "/api/keys/youtube-api-key", {"value": "  "}, token=token)[0] == 400)
+    check("a key is saved", jreq(port, "POST", "/api/keys/youtube-api-key", {"value": SECRET}, token=token)[0] == 200)
+    st, raw, _ = req(port, "GET", "/api/keys")
+    d = json.loads(raw)
+    check("the page then shows it as saved", any(k["key"] == "youtube-api-key" and k["saved"] for k in d["keys"]))
+    check("the key value is never sent back to the page", SECRET.encode() not in raw)
+    check("a key can be removed", jreq(port, "POST", "/api/keys/youtube-api-key/remove", {}, token=token)[0] == 200
+          and not any(k["saved"] for k in jreq(port, "GET", "/api/keys")[1]["keys"]))
+    del os.environ["SHOTLANE_KEYCHAIN_SERVICE"]
+
     srv.shutdown()
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

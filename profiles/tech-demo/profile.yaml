@@ -37,7 +37,7 @@ voice:
 music: none
 languages: [en]
 
-addons: [ghost-editor, claude-shorts, cap, openwhispr]
+addons: [ghost-editor, cap, openwhispr]
 # Claude Shorts: community content only. VoiceStudio is optional.
 providers: []
 

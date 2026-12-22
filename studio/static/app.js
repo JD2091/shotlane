@@ -134,7 +134,29 @@ function telePanel(slug, tele) {
   return box;
 }
 
+async function showKeys() {
+  const d = await api("/api/keys");
+  app.textContent = "";
+  app.append(el("p", {}, el("a", { href: "#/" }, "← All videos")), el("h1", {}, "Keys for optional services"),
+    el("p", { class: "sub" }, "These are off until you add a key. Keys are saved in your Mac's Keychain, not in any file, and never shown again. Paste one here, not in the chat."));
+  for (const k of d.keys) {
+    const box = el("div", { class: "card" }, el("h2", {}, k.label, el("span", { class: "badge " + (k.saved ? "approved" : "not-ready") }, k.saved ? "Key saved" : "Off")));
+    box.append(el("p", {}, k.does), el("p", { class: "files" }, "Cost: " + k.cost), el("p", { class: "files" }, "What leaves your Mac: " + k.privacy));
+    box.append(el("p", { class: "files" }, "Get a key at ", el("code", {}, k.get_key)));
+    const input = el("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: k.saved ? "Paste a new key to replace the saved one" : "Paste your key", "aria-label": k.label + " key" });
+    const save = el("button", { class: "primary", onclick: async () => {
+      const v = input.value; input.value = "";
+      try { await act("/api/keys/" + k.key, { value: v }, "Saved in your Keychain."); await showKeys(); } catch (e) { /* toast */ }
+    } }, "Save key");
+    const actions = el("div", { class: "actions" }, input, save);
+    if (k.saved) actions.append(el("button", { onclick: async () => { await act("/api/keys/" + k.key + "/remove", {}, "Key removed."); await showKeys(); } }, "Remove key"));
+    box.append(actions);
+    app.append(box);
+  }
+}
+
 function route() {
+  if (location.hash === "#/keys") { showKeys().catch(e => { app.textContent = "Couldn't load: " + e.message; }); return; }
   const m = location.hash.match(/^#\/p\/([a-z0-9-]+)$/);
   (m ? showProject(m[1]) : showList()).catch(e => { app.textContent = "Couldn't load: " + e.message; });
 }

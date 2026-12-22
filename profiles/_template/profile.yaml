@@ -34,7 +34,8 @@ music: none           # none | a library you have checked the licence terms of.
 languages: [en]       # Languages for captions and posts.
 
 addons: []            # Optional extras you turned on.
-providers: []         # Optional paid services you turned on. Off by default.
+providers: []         # Optional online services you turned on: youtube, pexels, pixabay. Off by default.
+                      # Add a key for each on the Studio's Keys page (it goes to your Keychain, not this file).
 
 spending:
   monthly_cap_usd: 0  # Most ShotLane may spend on paid services per month. 0 = nothing.

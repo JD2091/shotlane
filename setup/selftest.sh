@@ -195,6 +195,39 @@ if grep -rqF "$KEYVAL" "$SHOTLANE_HOME/logs" 2>/dev/null; then bad "the key leak
 if "$BIN/keychain" has selftest-key >/dev/null 2>&1; then bad "keychain remove"; else ok "keychain remove deletes the key"; fi
 unset SHOTLANE_KEYCHAIN_SERVICE
 
+# yt-signals (demo answers shaped like the real API: no network, no key)
+check "yt-signals --demo" "$BIN/yt-signals" --channel @alpha --channel @beta --own @gamma --demo --out "$T/yt.csv"
+if "$PYV" -I - "$T/yt.csv" <<'PY3'
+import csv, sys
+rows = list(csv.DictReader(open(sys.argv[1])))
+assert len(rows) == 36, len(rows)
+out = [r for r in rows if r["outlier"] == "yes"]
+assert len(out) == 3 and all(float(r["multiple"]) > 20 for r in out), out
+assert all(r["is_own"] == "yes" for r in rows if r["handle"] == "@gamma")
+assert [r["is_short"] for r in rows if r["title"] == "Demo video 11"] == ["yes"] * 3
+assert all(r["outlier"] == "no" for r in rows if r["views"] == "40")
+PY3
+then ok "yt-signals flags the one outlier per channel, marks Shorts and your own channel"; else bad "yt-signals outliers"; fi
+if "$BIN/yt-signals" --channel '@bad;name' --demo --out "$T/yt2.csv" >/dev/null 2>&1; then bad "yt-signals must refuse a bad handle"; else ok "yt-signals refuses a bad channel handle"; fi
+if "$BIN/yt-signals" --channel @nosuchchannel --demo --out "$T/yt3.csv" >/dev/null 2>&1; then bad "yt-signals must stop on an unknown channel"; else ok "yt-signals stops with a clear message on an unknown channel"; fi
+if SHOTLANE_KEYCHAIN_SERVICE="ShotLane-selftest-none-$$" "$BIN/yt-signals" --channel @alpha --out "$T/yt4.csv" >/dev/null 2>&1; then bad "yt-signals must need the provider switched on"; else ok "yt-signals refuses to run while the provider is off or has no key"; fi
+
+# doctor: optional services and add-ons (a temporary home that borrows the real Python environment)
+DH="$T/doctor-home"; mkdir -p "$DH/workspace/profile" "$DH/addons"; ln -s "$SHOTLANE_HOME/.venv" "$DH/.venv"
+printf 'providers: [youtube]\naddons: [ghost-editor]\n' > "$DH/workspace/profile/profile.yaml"
+SHOTLANE_KEYCHAIN_SERVICE="ShotLane-selftest-none-$$" "$SCRIPT_DIR/doctor.sh" --home "$DH" --json > "$T/doctor.json" 2>/dev/null || true
+if "$PYV" -I - "$T/doctor.json" <<'PY4'
+import json, sys
+c = {x["id"]: x for x in json.load(open(sys.argv[1]))["checks"]}
+assert c["provider-youtube"]["status"] == "warn" and "no key" in c["provider-youtube"]["detail"]
+assert c["provider-pexels"]["status"] == "ok" and c["provider-pexels"]["detail"] == "Off"
+assert c["addon-ghost-editor"]["status"] == "warn"
+PY4
+then ok "doctor warns about a service switched on with no key, and an add-on that isn't installed"; else bad "doctor provider and add-on checks"; fi
+mkdir -p "$DH/addons/ghost-editor"; : > "$DH/addons/ghost-editor/installed"
+SHOTLANE_KEYCHAIN_SERVICE="ShotLane-selftest-none-$$" "$SCRIPT_DIR/doctor.sh" --home "$DH" --json > "$T/doctor.json" 2>/dev/null || true
+if grep -q '"id":"addon-ghost-editor","status":"ok"' "$T/doctor.json"; then ok "doctor reports an installed add-on as on"; else bad "doctor installed add-on"; fi
+
 # fetch-reference
 check "fetch-reference copies a file" "$BIN/fetch-reference" "$SAMPLE"
 if "$BIN/fetch-reference" https://example.com/video >/dev/null 2>&1; then bad "fetch-reference link needs --yes"; else ok "fetch-reference won't download a link without --yes"; fi

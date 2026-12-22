@@ -147,6 +147,36 @@ else
   fi
 fi
 
+# --- optional add-ons and services (off unless the profile turns them on) --------
+# The profile lists what is on: `addons:` (apps) and `providers:` (online services). Keys live in the Keychain.
+PROFILE="$H/workspace/profile/profile.yaml"
+prof_list() { # prof_list key -> one item per line (empty if no profile)
+  [ -x "$H/.venv/bin/python" ] && [ -f "$PROFILE" ] || return 0
+  "$H/.venv/bin/python" -I "$SCRIPT_DIR/../bin/_sl.py" yaml-get "$PROFILE" "$1" "" 2>/dev/null || true
+}
+if [ -x "$H/.venv/bin/python" ] && [ -f "$SCRIPT_DIR/providers.json" ]; then
+  on_providers="$(prof_list providers)"
+  while IFS='|' read -r pid plabel pkey; do
+    [ -n "$pid" ] || continue
+    has_key=0
+    SHOTLANE_HOME="$H" "$SCRIPT_DIR/../bin/keychain" has "$pkey" >/dev/null 2>&1 && has_key=1
+    if grep -qx "$pid" <<<"$on_providers"; then
+      if [ "$has_key" = 1 ]; then add "provider-$pid" ok "$plabel" "On, key saved" ""
+      else add "provider-$pid" warn "$plabel" "Turned on in your profile, but no key is saved." "Open the Studio, go to Keys, and add the key. Or remove '$pid' from providers in your profile."; fi
+    elif [ "$has_key" = 1 ]; then add "provider-$pid" ok "$plabel" "Off (a key is saved, but your profile has it switched off)" ""
+    else add "provider-$pid" ok "$plabel" "Off" ""; fi
+  done < <("$H/.venv/bin/python" -I -c "
+import json, sys
+for p in json.load(open(sys.argv[1]))['providers']:
+    print('|'.join((p['id'], p['label'], p['key'])))
+" "$SCRIPT_DIR/providers.json")
+  while read -r an; do
+    [ -n "$an" ] || continue
+    if [ -f "$H/addons/$an/installed" ]; then add "addon-$an" ok "Add-on $an" "On and installed" ""
+    else add "addon-$an" warn "Add-on $an" "Turned on in your profile but not installed." "Run /setup and choose this add-on, or remove it from addons in your profile."; fi
+  done <<<"$(prof_list addons)"
+fi
+
 # --- output -----------------------------------------------------------------
 if [ "$JSON" = 1 ]; then
   overall=ok; [ "$WARNS" -gt 0 ] && overall=warn; [ "$FAILS" -gt 0 ] && overall=fail

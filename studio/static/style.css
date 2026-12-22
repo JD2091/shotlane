@@ -29,3 +29,5 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .empty{text-align:center;color:var(--mute);padding:50px 10px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}
+
+.navlink{color:#38bdf8;text-decoration:none}input[type=password]{flex:1;min-width:220px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit}

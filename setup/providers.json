@@ -1,0 +1,35 @@
+{
+  "_about": "Optional providers. One entry per key the creator can save. Read by the Studio Keys page, /doctor and the provider skills. Keys themselves live only in the macOS Keychain.",
+  "providers": [
+    {
+      "id": "youtube",
+      "label": "YouTube Data API",
+      "key": "youtube-api-key",
+      "does": "Looks up public numbers for channels you choose (recent videos, views, length) so idea discovery can work from real data. Free tier.",
+      "cost": "Free. Google gives each key 10,000 units a day, and a channel lookup costs about 3 units.",
+      "privacy": "The channel handles you give it are sent to Google. Nothing else leaves your Mac.",
+      "get_key": "https://console.cloud.google.com/apis/library/youtube.googleapis.com",
+      "skill": "yt-signals"
+    },
+    {
+      "id": "pexels",
+      "label": "Pexels stock video",
+      "key": "pexels-api-key",
+      "does": "Lets the editor suggest free stock clips for beats that have no footage. You approve each clip.",
+      "cost": "Free key.",
+      "privacy": "Search words from your script beats are sent to Pexels.",
+      "get_key": "https://www.pexels.com/api/",
+      "skill": "editor"
+    },
+    {
+      "id": "pixabay",
+      "label": "Pixabay stock video",
+      "key": "pixabay-api-key",
+      "does": "Same as Pexels, from Pixabay's library.",
+      "cost": "Free key.",
+      "privacy": "Search words from your script beats are sent to Pixabay.",
+      "get_key": "https://pixabay.com/api/docs/",
+      "skill": "editor"
+    }
+  ]
+}

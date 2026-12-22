@@ -16,7 +16,7 @@ import time
 from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from studio import approvals, projects, teleprompter  # noqa: E402
+from studio import approvals, keys, projects, teleprompter  # noqa: E402
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 SERVED_EXT = {".mp4", ".mov", ".png", ".jpg", ".jpeg", ".gif", ".md", ".srt", ".vtt", ".txt"}
@@ -146,6 +146,8 @@ def make_handler(studio):
                 return self._json(200, {"token": studio.token})
             if path == "/api/projects":
                 return self._json(200, {"projects": projects.list_all(studio.workspace), "teleprompter": studio.tele.info()})
+            if path == "/api/keys":  # which keys are saved. Never the values.
+                return self._json(200, {"keys": keys.status()})
             m = re.fullmatch(r"/teleprompter/([a-z0-9-]+)/(script\.json)?", path)
             if m:  # the same page as on the phone, for recording on this Mac. Script text only.
                 proj = projects.project_path(studio.workspace, m.group(1))
@@ -256,6 +258,13 @@ def make_handler(studio):
         def _post(self, path, body):
             if path == "/api/teleprompter/stop":
                 studio.tele.stop()
+                return self._json(200, {"ok": True})
+            m = re.fullmatch(r"/api/keys/([a-z0-9-]+)(/remove)?", path)
+            if m:
+                if m.group(2):
+                    keys.remove(m.group(1))
+                else:
+                    keys.save(m.group(1), body.get("value"))
                 return self._json(200, {"ok": True})
             m = re.fullmatch(r"/api/project/([a-z0-9-]+)/([a-z-]+)", path)
             if not m:

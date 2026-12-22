@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Pull public numbers for channels you choose, flag outlier videos, and save a CSV for idea discovery.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: yt-signals --channel @handle [--channel @handle ...] [--own @yourhandle] [options]
+
+Looks up each channel's recent videos on YouTube (title, views, length, date) through the YouTube Data API,
+and flags outliers: videos with at least 3 times that channel's median views (and at least 3 days old).
+Saves ideas/signals/youtube-YYYY-MM-DD.csv in your workspace. Idea discovery reads it.
+
+Needs: the YouTube key saved on the Studio's Keys page (the "YouTube Data API" card), and
+"youtube" listed under providers in your profile.
+What leaves your Mac: the channel handles you give, sent to Google. Nothing else.
+Cost: free. Each channel uses about 3 of the key's 10,000 daily units. search.list is never used.
+
+Options:
+  --channel @HANDLE   A channel to study (repeat for more; 3 to 10 is plenty)
+  --own @HANDLE       Your own channel (public numbers only), marked in the file
+  --per-channel N     Videos per channel, at most 50 (default 50)
+  --factor N          Outlier means N times the channel median (default 3)
+  --out FILE          Save somewhere else
+  --demo              Use made-up answers and no key (used by the selftest)
+  --workspace DIR     Workspace folder (default: ~/ShotLane/workspace)
+  -h, --help          Show this help
+USAGE
+}
+
+args=(); demo=0; out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --channel|--own|--per-channel|--factor) need_value "$@"; args+=("$1" "$2"); shift 2 ;;
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    --demo) demo=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage_error "Unknown option: $1" ;;
+  esac
+done
+[ "${#args[@]}" -gt 0 ] || { usage >&2; exit 2; }
+sl_init yt-signals
+need_tools python
+if [ -z "$out" ]; then
+  mkdir -p "$SHOTLANE_WORKSPACE/ideas/signals"
+  out="$SHOTLANE_WORKSPACE/ideas/signals/youtube-$(date +%Y-%m-%d).csv"
+fi
+if [ "$demo" = 1 ]; then
+  res="$("$PY" -I "$BIN_DIR/_yt.py" "${args[@]}" --out "$out" --demo)" || die "The demo run failed."
+else
+  providers="$(profile_get providers "")"
+  grep -qx youtube <<<"$providers" || die "The YouTube provider is switched off. Add 'youtube' to providers in your profile, and save the key on the Studio's Keys page."
+  "$BIN_DIR/keychain" has youtube-api-key >/dev/null 2>&1 || die "No YouTube key is saved yet. Open the Studio, go to Keys, and add it."
+  # The key goes to Python on standard input, never on the command line.
+  if ! res="$("$BIN_DIR/keychain" get youtube-api-key | "$PY" -I "$BIN_DIR/_yt.py" "${args[@]}" --out "$out" 2>>"$SL_LOG")"; then
+    die "$(tail -n 1 "$SL_LOG")"
+  fi
+fi
+detail "$res"
+say "Saved $out"
+say "$res"
