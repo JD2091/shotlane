@@ -21,6 +21,32 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-22: Phase 5c: Research and learning (built; end-to-end run done on a sample; real-data checks still open)
+**Done:**
+- `bin/teardown-stats` (transcript, words per minute, pace per 30 s, long pauses, hook text, scene-cut count) and `bin/analytics-stats` (YouTube Studio CSV: medians, top and bottom by click-through, share watched and views, outliers, retention by script beat, needs 8 videos). Both are thin bash wrappers over new commands in `bin/_sl.py`. Shellcheck clean.
+- Skills: `reference-teardown`, `idea-discovery`, `analytics-review` (each with a format reference file), plus `/teardown` and `/monthly-review` as thin skills (Decisions 52 to 56).
+- Real teardown of Jeet's 17.7-minute clip (local only, in `~/ShotLane/workspace/references/`, not in the repo): transcribe plus scene detection took about 1 minute.
+- End-to-end run on a throwaway workspace with the `_template` profile: new-video, transcribe, director, writer (`script.md`, `shotlist.md`), preview export, critic checks and `qa.md`, Studio script and cut cards approved by Jeet, Render final, final export, thumbnails, `publish.md`. Checksum rule confirmed: editing `script.md` after approval turned both cards stale. Phone teleprompter checked by Jeet: passed. Idea backlog and a review from an 8-video fixture were also written and checked by script.
+- Selftest grew from 110 to 121 checks (all pass, full run). `claude plugin validate` passes (README install-line warning only). Commits `aebe5eb` and `9b51660`. Nothing pushed. Diff scanned: no personal data, no media.
+**Not done / carried over:**
+- `analytics-stats` is tested only on generated exports. Real Studio CSV columns and per-video retention format unverified (Open Q #31, Jeet will supply a real export).
+- `fetch-reference` with a real link still untested (Open Q #32 and #23).
+- Not run in the end-to-end check: `/publish-pack` as a skill, `mark-published` on the test project (covered by selftest only, because only the creator can say a video was posted), the writer's voice-learning card, `/clean-up`. The writer, editor and director were followed by hand, not triggered as skills by Claude's own routing.
+- Phase 5 item 8 is only partly met on the sample (the sample has no real screen recordings or captions burn-in).
+- Fresh-account test still deferred (Open Q #20).
+**Versions installed / pinned:**
+- None. No new tools or packages.
+**Decisions:** (also added to DECISIONS.md)
+- 52 stats scripts do all the maths, 53 the 8-video gate and `--demo`, 54 `/teardown` and `/monthly-review` are thin skills, 55 critic uses the project's main captions for `preview.mp4`, 56 idea signals come from files, pasted text or answers in 5c (`yt-signals` stays in Phase 6).
+**Problems / workarounds:**
+- Found a 5b bug in the end-to-end run: the critic skipped the caption-spelling check on every `preview.mp4`. Fixed, with a selftest check (Decision 55).
+- A Studio from an earlier session was still running on the real workspace. I did not stop it myself. Jeet approved and I swapped it to the test workspace, then stopped it at the end. It is not running now.
+- A first-draft shellcheck failure from an apostrophe inside `${var:-...}` in a double-quoted string. Fixed by moving the default text out.
+- Sample clip has a running time stamp that the OCR flags as outside the safe area. This is a test-clip artefact, noted in the test `qa.md`.
+**Next step:** Run `/phase 6` (add-ons). First action: read the Phase 6 section and decide, with Jeet, which add-on to start with (Open Q #3 on the Remotion licence is needed first). Before release, supply a real YouTube Studio export to settle Open Q #31.
+
+---
+
 ## 2026-12-22: Phase 5b: Production chain (built and tested by script; skills not yet run end to end)
 **Done:**
 - Phase 5b split from the old 5b (Decision 45): 5b is the production chain, 5c is research and learning.
