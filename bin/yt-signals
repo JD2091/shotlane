@@ -9,7 +9,8 @@ usage() {
 Usage: yt-signals --channel @handle [--channel @handle ...] [--own @yourhandle] [options]
 
 Looks up each channel's recent videos on YouTube (title, views, length, date) through the YouTube Data API,
-and flags outliers: videos with at least 3 times that channel's median views (and at least 3 days old).
+and flags outliers: videos with at least 3 times the median views of that channel's videos of the same kind
+(Shorts are compared with Shorts, long videos with long videos) and at least 3 days old.
 Saves ideas/signals/youtube-YYYY-MM-DD.csv in your workspace. Idea discovery reads it.
 
 Needs: the YouTube key saved on the Studio's Keys page (the "YouTube Data API" card), and

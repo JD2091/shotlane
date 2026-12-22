@@ -18,6 +18,7 @@ import urllib.request
 API = "https://www.googleapis.com/youtube/v3/"
 HANDLE = re.compile(r"^@?[A-Za-z0-9._-]{3,30}$")
 SHORT_SECONDS = 60
+MIN_GROUP = 5
 FIELDS = ["channel", "handle", "is_own", "title", "video_id", "url", "published", "age_days", "duration_s",
           "is_short", "views", "channel_median_views", "multiple", "outlier"]
 
@@ -84,8 +85,15 @@ def build_rows(channels, now, factor, min_age_days):
     """channels: list of (title, handle, is_own, videos). All maths lives here."""
     rows = []
     for title, handle, own, vids in channels:
-        med = statistics.median([v["views"] for v in vids]) if vids else 0
+        # Shorts and long videos get very different views, so each is compared with its own kind.
+        # With fewer than 5 videos of a kind, the whole channel's median is used instead.
+        all_med = statistics.median([v["views"] for v in vids]) if vids else 0
+        kinds = {}
+        for short in (True, False):
+            vs = [v["views"] for v in vids if (v["duration_s"] <= SHORT_SECONDS) == short]
+            kinds[short] = statistics.median(vs) if len(vs) >= MIN_GROUP else all_med
         for v in sorted(vids, key=lambda x: x["published"], reverse=True):
+            med = kinds[v["duration_s"] <= SHORT_SECONDS]
             pub = dt.datetime.fromisoformat(v["published"].replace("Z", "+00:00"))
             age = max(0, (now - pub).days)
             mult = round(v["views"] / med, 2) if med else 0

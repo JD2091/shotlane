@@ -208,6 +208,18 @@ assert [r["is_short"] for r in rows if r["title"] == "Demo video 11"] == ["yes"]
 assert all(r["outlier"] == "no" for r in rows if r["views"] == "40")
 PY3
 then ok "yt-signals flags the one outlier per channel, marks Shorts and your own channel"; else bad "yt-signals outliers"; fi
+if "$PYV" -I - "$BIN" <<'PY5'
+import datetime as dt, sys
+sys.path.insert(0, sys.argv[1])
+import _yt
+now = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)
+mk = lambda i, d, v: {"video_id": "v%d" % i, "title": "t", "published": "2026-10-%02dT00:00:00Z" % (i % 28 + 1), "duration_s": d, "views": v}
+vids = [mk(i, 30, 100000) for i in range(6)] + [mk(10 + i, 600, 1000) for i in range(6)] + [mk(30, 600, 9000)]
+rows = {r["video_id"]: r for r in _yt.build_rows([("c", "@c", False, vids)], now, 3.0, 3)}
+assert rows["v0"]["outlier"] == "no" and rows["v0"]["channel_median_views"] == 100000, rows["v0"]
+assert rows["v30"]["outlier"] == "yes" and rows["v30"]["multiple"] == 9.0, rows["v30"]
+PY5
+then ok "yt-signals compares Shorts with Shorts and long videos with long videos"; else bad "yt-signals Shorts vs long grouping"; fi
 if "$BIN/yt-signals" --channel '@bad;name' --demo --out "$T/yt2.csv" >/dev/null 2>&1; then bad "yt-signals must refuse a bad handle"; else ok "yt-signals refuses a bad channel handle"; fi
 if "$BIN/yt-signals" --channel @nosuchchannel --demo --out "$T/yt3.csv" >/dev/null 2>&1; then bad "yt-signals must stop on an unknown channel"; else ok "yt-signals stops with a clear message on an unknown channel"; fi
 if SHOTLANE_KEYCHAIN_SERVICE="ShotLane-selftest-none-$$" "$BIN/yt-signals" --channel @alpha --out "$T/yt4.csv" >/dev/null 2>&1; then bad "yt-signals must need the provider switched on"; else ok "yt-signals refuses to run while the provider is off or has no key"; fi
