@@ -21,6 +21,31 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-22: Phase 5b: Production chain (built and tested by script; skills not yet run end to end)
+**Done:**
+- Phase 5b split from the old 5b (Decision 45): 5b is the production chain, 5c is research and learning.
+- Critic: `bin/critic-checks` (loudness, clipping, black and frozen frames, length, caption spelling against the glossary, text safe area, banned on-screen text, logo) and the `critic` skill with `references/checks.md` and `references/qa-format.md`. OCR uses the Vision engine built into macOS through PyObjC (Decision 47). New helpers `ocr`, `loudnorm-stats` and `critic-text` in `bin/_sl.py`.
+- Skills: `director`, `writer` (script format and voice-learning references), `editor` (edit steps), `publisher` (platform rules), `new-video`, `publish-pack`, `clean-up`. `/setup` now runs the quick selftest at the end.
+- `bin/mark-published` (the only writer of the `published` marker) and `bin/export --preview` (half-size `exports/preview.mp4`).
+- Profile key `compliance.banned_on_screen_text` added to `_template` and `tech-demo`.
+- Selftest grew from 95 to 110 checks (all pass), including a deliberately faulty sample clip (`bad.mp4`). Shellcheck clean. `claude plugin validate` passes (README install-line and icon warnings only).
+- Committed as `3253d85` (critic and OCR) and `defe48e` (skills and scripts). Nothing pushed. Diff scanned: no personal or secret data, no media.
+**Not done / carried over:**
+- None of the new skills has been run end to end: the writer, editor, critic review and publisher need a real run (planned for the full check at the end of 5c).
+- 5c: `reference-teardown` (and its helper), `idea-discovery`, `analytics-review` (and its stats script), `/teardown`, `/monthly-review`, then the full end-to-end check from plan item 8.
+- OCR samples about one frame every 2 s, so text on screen for under 2 s can be missed. Not tested on real brand-kit footage.
+- `commands/` is still empty by design (Decision 51). Fresh-account test still deferred (Open Q #20).
+**Versions installed / pinned:**
+- pyobjc-core, -framework-Cocoa, -Quartz, -CoreML and -Vision 13.1 (MIT, universal2 wheels for Python 3.12, about 3 MB), added to `setup/requirements.in` and the hash lock. Installed into `~/ShotLane/.venv` with `uv pip install --require-hashes`. `LICENSES.md` and `/doctor` updated.
+**Decisions:** (also added to DECISIONS.md)
+- 44 amended and 47 (Vision replaces Tesseract; Homebrew rejected because it needs an admin password and Xcode tools), 45 split, 48 banned-text profile key, 49 `mark-published`, 50 `export --preview`, 51 new commands are skills.
+**Problems / workarounds:**
+- `VNImageRequestHandler.initWithURL_options_` rejects a Python `{}` ("key does not exist"). Pass `None`.
+- BSD `sed -i` needs an empty suffix argument on macOS, so I used Python or the edit tool for in-place edits. `ffprobe -of csv=p=0:s=' '` is not valid; split on commas instead.
+- A bulk text replace briefly renamed `srt_time` to `_mmss` in `_sl.py`. Caught and fixed before the selftest.
+- `critic-checks` uses `grep`, not `rg`, because `rg` is not on a fresh Mac.
+**Next step:** Run `/phase 5c`. First action: read the Phase 5 items for `reference-teardown`, `analytics-review` and `idea-discovery`, then propose the plan. Before any real-footage test, run the new production chain once on a sample project (director to writer to editor to critic to Studio cut card) to catch skill mistakes early.
+
 ## 2026-12-22: Phase 5a follow-up: teleprompter phone test and fixes
 **Done:**
 - Jeet tried the teleprompter on a real phone: it worked. Open Q #28 closed (Decision 46).
