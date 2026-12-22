@@ -11,6 +11,8 @@ Commands:
   ocr IMAGE...                       read on-screen text with macOS Vision, print JSON (see critic-checks)
   loudnorm-stats                     read FFmpeg loudnorm output on stdin, print "LUFS TRUEPEAK"
   critic-text ...                    text checks for the critic (captions, banned words, safe areas)
+  teardown-stats ...                 pacing numbers for a reference video (see teardown-stats)
+  analytics-stats ...                numbers for the monthly review (see analytics-stats)
 """
 import json
 import re
@@ -482,6 +484,249 @@ def cmd_critic_text(args):
         emit("PASS", "safe area", "all text found stays inside the safe area (%s)" % ("portrait: bottom 20%% and top 8%% kept clear" if portrait else "5% margins"))
 
 
+# ---------------------------------------------------------------- teardown-stats
+def _fmt_t(sec):
+    sec = max(0.0, float(sec))
+    return "%d:%02d" % (int(sec // 60), int(sec % 60))
+
+
+def cmd_teardown_stats(args):
+    """teardown-stats --words WORDS_JSON --duration SECS [--cuts FILE] [--window 30]
+    Reads the word timings from `transcribe` and (optionally) a file with one scene-cut time per line.
+    Prints JSON: pacing numbers only. Nothing here is guessed."""
+    import argparse
+    import statistics
+
+    ap = argparse.ArgumentParser(prog="teardown-stats")
+    ap.add_argument("--words", required=True)
+    ap.add_argument("--duration", type=float, required=True)
+    ap.add_argument("--cuts")
+    ap.add_argument("--window", type=float, default=30.0)
+    a = ap.parse_args(args)
+
+    words = json.loads(Path(a.words).read_text(encoding="utf-8")).get("words", [])
+    dur = a.duration
+    text = lambda lo, hi: "".join(w["word"] for w in words if lo <= float(w["start"]) < hi).strip()
+    n = len(words)
+    spoken = sum(max(0.0, float(w["end"]) - float(w["start"])) for w in words)
+    out = {
+        "duration_s": round(dur, 1),
+        "duration": _fmt_t(dur),
+        "word_count": n,
+        "words_per_minute": round(n / (dur / 60.0), 1) if dur > 0 else 0,
+        "words_per_minute_while_speaking": round(n / (spoken / 60.0), 1) if spoken > 0 else 0,
+        "first_3s": text(0, 3),
+        "first_10s": text(0, 10),
+    }
+    # pace per window
+    windows = []
+    t = 0.0
+    while t < dur:
+        hi = min(dur, t + a.window)
+        cnt = sum(1 for w in words if t <= float(w["start"]) < hi)
+        span = hi - t
+        windows.append({"from": _fmt_t(t), "to": _fmt_t(hi), "words": cnt,
+                        "wpm": round(cnt / (span / 60.0), 1) if span > 0 else 0})
+        t = hi
+    out["pace_by_window"] = windows
+    # pauses longer than 1.0 s between words
+    pauses = []
+    for prev, nxt in zip(words, words[1:]):
+        gap = float(nxt["start"]) - float(prev["end"])
+        if gap >= 1.0:
+            pauses.append({"at": _fmt_t(prev["end"]), "seconds": round(gap, 1)})
+    out["long_pauses"] = pauses[:20]
+    out["first_word_at_s"] = round(float(words[0]["start"]), 1) if words else None
+    # cuts
+    if a.cuts and Path(a.cuts).is_file():
+        cuts = sorted(float(x) for x in Path(a.cuts).read_text().split() if x.replace(".", "", 1).isdigit())
+        out["scene_cuts"] = len(cuts)
+        out["cuts_per_minute"] = round(len(cuts) / (dur / 60.0), 1) if dur > 0 else 0
+        out["cuts_in_first_10s"] = sum(1 for c in cuts if c < 10)
+        if len(cuts) >= 2:
+            out["median_seconds_between_cuts"] = round(statistics.median(b - a_ for a_, b in zip(cuts, cuts[1:])), 1)
+        out["cut_times"] = [_fmt_t(c) for c in cuts[:60]]
+        out["cuts_note"] = "Scene-change detection, so it is approximate. Screen recordings with little change show few cuts."
+    else:
+        out["scene_cuts"] = None
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+
+
+# ---------------------------------------------------------------- analytics-stats
+_COLS = {
+    "title": ["video title", "title", "content"],
+    "id": ["video id", "content id", "video"],
+    "published": ["video publish time", "publish time", "published", "date"],
+    "duration": ["duration"],
+    "views": ["views"],
+    "impressions": ["impressions"],
+    "ctr": ["impressions click-through rate", "click-through rate", "ctr"],
+    "avd": ["average view duration"],
+    "avp": ["average percentage viewed", "average view percentage"],
+    "watch_hours": ["watch time (hours)", "watch time"],
+    "subs": ["subscribers"],
+    "likes": ["likes"],
+}
+
+
+def _norm(h):
+    return re.sub(r"\s+", " ", h.strip().lower())
+
+
+def _find_cols(headers):
+    norm = {_norm(h): h for h in headers}
+    found = {}
+    for key, names in _COLS.items():
+        for nm in names:
+            hit = norm.get(nm)
+            if hit is None:
+                hit = next((orig for n2, orig in norm.items() if n2.startswith(nm)), None)
+            if hit is not None:
+                found[key] = hit
+                break
+    return found
+
+
+def _num(v):
+    if v is None:
+        return None
+    v = str(v).strip().replace(",", "").replace("%", "")
+    if v in ("", "-", "--"):
+        return None
+    try:
+        return float(v)
+    except ValueError:
+        return None
+
+
+def _secs(v):
+    """Duration as seconds from '123', '2:03' or '1:02:03'."""
+    if v is None:
+        return None
+    v = str(v).strip()
+    if ":" in v:
+        try:
+            parts = [float(x) for x in v.split(":")]
+        except ValueError:
+            return None
+        sec = 0.0
+        for x in parts:
+            sec = sec * 60 + x
+        return sec
+    return _num(v)
+
+
+def cmd_analytics_stats(args):
+    """analytics-stats --csv FILE [--published-count N] [--min N] [--demo]
+    Reads a YouTube Studio export (CSV). Prints JSON with the numbers for the monthly review.
+    All figures are calculated here, never by the model."""
+    import argparse
+    import csv
+    import statistics
+
+    ap = argparse.ArgumentParser(prog="analytics-stats")
+    ap.add_argument("--csv", required=True)
+    ap.add_argument("--min", type=int, default=8, help="fewest videos needed (default 8)")
+    ap.add_argument("--demo", action="store_true", help="test data: skip the minimum-videos check")
+    ap.add_argument("--retention", help="CSV with columns position (seconds or percent) and retention percent")
+    ap.add_argument("--beats", help="script.md, to map the retention curve onto its beats")
+    ap.add_argument("--video-seconds", type=float, help="length of the video the retention file belongs to")
+    a = ap.parse_args(args)
+
+    with open(a.csv, newline="", encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    if not rows:
+        print(json.dumps({"error": "The file has no rows."}))
+        sys.exit(1)
+    cols = _find_cols(rows[0].keys())
+    if "views" not in cols or ("title" not in cols and "id" not in cols):
+        print(json.dumps({"error": "I couldn't find the Views and title columns.", "columns_seen": list(rows[0].keys())}))
+        sys.exit(1)
+
+    vids = []
+    for r in rows:
+        title = (r.get(cols.get("title", ""), "") or r.get(cols.get("id", ""), "") or "").strip()
+        if not title or _norm(title) == "total":
+            continue
+        v = {"title": title}
+        for k in ("views", "impressions", "ctr", "avd", "avp", "watch_hours", "subs", "likes"):
+            v[k] = _num(r.get(cols[k])) if k in cols else None
+        if "avd" in cols:
+            v["avd"] = _secs(r.get(cols["avd"]))
+        v["duration"] = _secs(r.get(cols["duration"])) if "duration" in cols else None
+        if v["avp"] is None and v["avd"] and v["duration"]:
+            v["avp"] = round(100.0 * v["avd"] / v["duration"], 1)
+        v["published"] = (r.get(cols.get("published", ""), "") or "").strip()
+        vids.append(v)
+
+    n = len(vids)
+    if n < a.min and not a.demo:
+        print(json.dumps({"error": "Only %d videos in the file. The review needs at least %d, so patterns don't mislead." % (n, a.min),
+                          "videos": n, "needed": a.min}))
+        sys.exit(3)
+
+    def med(key):
+        xs = [v[key] for v in vids if v[key] is not None]
+        return round(statistics.median(xs), 2) if xs else None
+
+    def ranked(key, rev=True, k=3):
+        xs = [v for v in vids if v[key] is not None]
+        xs.sort(key=lambda v: v[key], reverse=rev)
+        return [{"title": v["title"], key: v[key], "views": v["views"]} for v in xs[:k]]
+
+    out = {"videos": n, "demo_data": bool(a.demo), "columns_found": cols,
+           "columns_missing": [k for k in ("ctr", "avp", "avd", "impressions", "duration") if k not in cols],
+           "medians": {k: med(k) for k in ("views", "impressions", "ctr", "avp", "avd", "duration")}}
+    out["top_by_ctr"] = ranked("ctr")
+    out["bottom_by_ctr"] = ranked("ctr", rev=False)
+    out["top_by_avg_percent_viewed"] = ranked("avp")
+    out["bottom_by_avg_percent_viewed"] = ranked("avp", rev=False)
+    out["top_by_views"] = ranked("views")
+    out["bottom_by_views"] = ranked("views", rev=False)
+    mv = out["medians"]["views"]
+    out["views_outliers"] = [{"title": v["title"], "views": v["views"], "times_median": round(v["views"] / mv, 1)}
+                             for v in vids if mv and v["views"] and v["views"] >= 2 * mv][:5]
+    # length vs retention: simple, with a small-sample warning
+    pairs = [(v["duration"], v["avp"]) for v in vids if v["duration"] and v["avp"] is not None]
+    if len(pairs) >= 4:
+        xs, ys = [p[0] for p in pairs], [p[1] for p in pairs]
+        mx, my = statistics.mean(xs), statistics.mean(ys)
+        sx = sum((x - mx) ** 2 for x in xs) ** 0.5
+        sy = sum((y - my) ** 2 for y in ys) ** 0.5
+        if sx and sy:
+            out["length_vs_percent_viewed_correlation"] = round(sum((x - mx) * (y - my) for x, y in pairs) / (sx * sy), 2)
+    out["caveat"] = "With %d videos, treat patterns as hints, not proof." % n
+
+    if a.retention:
+        ret = []
+        with open(a.retention, newline="", encoding="utf-8-sig") as fh:
+            rd = csv.reader(fh)
+            next(rd, None)
+            for row in rd:
+                if len(row) >= 2 and _num(row[0]) is not None and _num(row[1]) is not None:
+                    ret.append((_num(row[0]), _num(row[1])))
+        beats = []
+        if a.beats and Path(a.beats).is_file():
+            for line in Path(a.beats).read_text(encoding="utf-8").splitlines():
+                m = re.match(r"##\s+(.*?)\s*\((\d+):(\d+)\s*[-–]\s*(\d+):(\d+)\)", line)
+                if m:
+                    beats.append((m.group(1), int(m.group(2)) * 60 + int(m.group(3)), int(m.group(4)) * 60 + int(m.group(5))))
+        total = a.video_seconds or (max(r[0] for r in ret) if ret else 0)
+        if ret and max(r[0] for r in ret) <= 100.5 and (not a.video_seconds or a.video_seconds > 100):
+            ret = [(p / 100.0 * total, v) for p, v in ret]  # positions given as percent of the video
+
+        def at(t):
+            return min(ret, key=lambda r: abs(r[0] - t))[1]
+
+        out["retention_by_beat"] = [
+            {"beat": nm, "starts_at": _fmt_t(lo), "retention_at_start_percent": at(lo),
+             "retention_at_end_percent": at(min(hi, total)), "lost_points": round(at(lo) - at(min(hi, total)), 1)}
+            for nm, lo, hi in beats] if beats and ret else None
+        if ret:
+            out["retention_at_30s_percent"] = at(30) if total >= 30 else None
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+
+
 COMMANDS = {
     "yaml-get": cmd_yaml_get,
     "json-get": cmd_json_get,
@@ -494,6 +739,8 @@ COMMANDS = {
     "ocr": cmd_ocr,
     "loudnorm-stats": cmd_loudnorm_stats,
     "critic-text": cmd_critic_text,
+    "teardown-stats": cmd_teardown_stats,
+    "analytics-stats": cmd_analytics_stats,
 }
 
 if __name__ == "__main__":

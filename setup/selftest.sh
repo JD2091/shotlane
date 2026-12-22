@@ -78,7 +78,7 @@ json.dump({"before_image": f"{t}/assets/logo.png", "after_image": f"{t}/assets/l
 PY
 
 # Every script answers --help
-for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published; do
+for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats; do
   check "$s --help" "$BIN/$s" --help
 done
 
@@ -159,6 +159,66 @@ if grep -q "^FAIL|caption spelling" "$T/ct.txt" && grep -q "^WARN|caption spelli
 check "fetch-reference copies a file" "$BIN/fetch-reference" "$SAMPLE"
 if "$BIN/fetch-reference" https://example.com/video >/dev/null 2>&1; then bad "fetch-reference link needs --yes"; else ok "fetch-reference won't download a link without --yes"; fi
 
+# analytics-stats (fixture export with the columns YouTube Studio uses)
+cat > "$T/studio-export.csv" <<'CSV'
+Content,Video title,Video publish time,Duration,Views,Watch time (hours),Subscribers,Impressions,Impressions click-through rate (%),Average view duration,Average percentage viewed (%)
+Total,,,,1350,38,4,17500,4.9,0:48,
+a1,Video A,"Dec 1, 2026",180,100,5,0,2000,3.5,1:10,38
+a2,Video B,"Dec 2, 2026",200,150,6,1,2500,5.2,1:30,45
+a3,Video C,"Dec 3, 2026",60,900,20,3,9000,8.1,0:45,75
+a4,Video D,"Dec 4, 2026",300,80,3,0,1800,2.9,0:50,17
+a5,Video E,"Dec 5, 2026",240,120,4,0,2200,4.4,1:20,33
+CSV
+if "$BIN/analytics-stats" "$T/studio-export.csv" >/dev/null 2>&1; then bad "analytics-stats refuses fewer than 8 videos"; else ok "analytics-stats refuses fewer than 8 videos"; fi
+check "analytics-stats --demo" "$BIN/analytics-stats" "$T/studio-export.csv" --demo --out "$T/stats.json"
+if "$PYV" -I - "$T/stats.json" <<'PY2'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["videos"] == 5 and d["medians"]["views"] == 120 and d["medians"]["ctr"] == 4.4, d["medians"]
+assert d["top_by_ctr"][0]["title"] == "Video C" and d["bottom_by_ctr"][0]["title"] == "Video D"
+assert d["views_outliers"][0]["title"] == "Video C" and d["columns_missing"] == []
+assert "hints" in d["caveat"]
+PY2
+then ok "analytics-stats gets medians, top and bottom videos and outliers right"; else bad "analytics-stats numbers"; fi
+cat > "$T/ret.csv" <<'CSV'
+position,percent
+0,100
+5,80
+15,60
+35,40
+42,30
+45,25
+CSV
+printf '# T\n\n## Hook (0:00-0:05)\nx\n\n## Problem (0:05-0:15)\nx\n' > "$T/ret-script.md"
+"$BIN/analytics-stats" "$T/studio-export.csv" --demo --retention "$T/ret.csv" --script "$T/ret-script.md" --video-seconds 45 --out "$T/stats-ret.json" >/dev/null
+if "$PYV" -I - "$T/stats-ret.json" <<'PY2'
+import json, sys
+d = json.load(open(sys.argv[1]))["retention_by_beat"]
+assert d[0]["beat"] == "Hook" and d[0]["lost_points"] == 20.0 and d[1]["lost_points"] == 20.0, d
+PY2
+then ok "analytics-stats maps retention onto the script beats"; else bad "retention by beat"; fi
+printf 'Content,Foo\nx,1\n' > "$T/bad.csv"
+if "$BIN/analytics-stats" "$T/bad.csv" --demo >/dev/null 2>&1; then bad "analytics-stats rejects an unknown export layout"; else ok "analytics-stats rejects an unknown export layout"; fi
+
+# teardown-stats numbers (from a words file, no speech step)
+"$PYV" -I - "$T" <<'PY2'
+import json, sys
+t = sys.argv[1]
+w = [{"word": " Stop", "start": 1.0, "end": 1.3}, {"word": " doing", "start": 1.3, "end": 1.6}, {"word": " this.", "start": 1.6, "end": 2.0}, {"word": " Here", "start": 4.0, "end": 4.3}, {"word": " is", "start": 4.3, "end": 4.5}, {"word": " why.", "start": 4.5, "end": 5.0}]
+json.dump({"words": w}, open(f"{t}/tw.json", "w"))
+open(f"{t}/tw.cuts", "w").write("2.0\n8.0\n")
+PY2
+"$PYV" -I "$BIN/_sl.py" teardown-stats --words "$T/tw.json" --duration 12 --cuts "$T/tw.cuts" > "$T/tw-out.json"
+if "$PYV" -I - "$T/tw-out.json" <<'PY2'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["word_count"] == 6 and d["words_per_minute"] == 30.0, d
+assert d["first_3s"] == "Stop doing this." and d["first_word_at_s"] == 1.0
+assert d["cuts_per_minute"] == 10.0 and d["cuts_in_first_10s"] == 2
+assert d["long_pauses"][0]["seconds"] == 2.0
+PY2
+then ok "teardown-stats works out pace, hook text, pauses and cuts"; else bad "teardown-stats numbers"; fi
+
 if [ "$QUICK" = 0 ]; then
   # transcribe + glossary
   check "transcribe" "$BIN/transcribe" "$RAW"
@@ -181,6 +241,10 @@ out, n = _sl.apply_glossary(w, fixes)
 assert "".join(x["word"] for x in out) == " HyperFrames, Claude Code.", out
 PY
   then ok "glossary merges split words (hyper frames -> HyperFrames)"; else bad "glossary merge"; fi
+  # teardown-stats on a whole video (speech + scene detection)
+  cp "$SAMPLE" "$T/ref-sample.mp4"
+  check "teardown-stats on a video" "$BIN/teardown-stats" "$T/ref-sample.mp4"
+  if [ -s "$T/ref-sample.stats.json" ] && grep -q '"words_per_minute"' "$T/ref-sample.stats.json" && [ -s "$T/ref-sample.srt" ]; then ok "teardown-stats wrote the numbers and a transcript"; else bad "teardown-stats output"; fi
   # remove-silence
   check "remove-silence" "$BIN/remove-silence" "$RAW" "$T/tight.mp4"
   before="$(secs "$RAW")"; after="$(secs "$T/tight.mp4")"

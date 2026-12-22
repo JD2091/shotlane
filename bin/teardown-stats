@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Pacing numbers for a reference video (words per minute, cuts per minute, the hook text).
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: teardown-stats <video> [--out FILE] [--language CODE]
+
+Studies a reference video on this Mac (nothing is uploaded) and prints the numbers the
+`reference-teardown` skill needs: length, words per minute, pace every 30 seconds, long pauses,
+the first 3 and 10 seconds of speech, and how often the picture cuts.
+
+It writes the transcript next to the video's folder in references/ (a .srt and a .json),
+and the numbers to <video-name>.stats.json. It never changes the video itself.
+
+Options:
+  --out FILE        Where to write the numbers (default: next to the video, <name>.stats.json)
+  --language CODE   Spoken language, like en (default: automatic)
+  -h, --help        Show this help
+
+Cuts per minute comes from scene-change detection, so it is approximate.
+USAGE
+}
+
+video="" out="" lang=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    --language) need_value "$@"; lang="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$video" ] || usage_error "Only one video at a time."; video="$1"; shift ;;
+  esac
+done
+[ -n "$video" ] || { usage >&2; exit 2; }
+sl_init teardown-stats
+need_tools ffmpeg python
+need_file "$video"
+video="$(abspath "$video")"
+dir="$(dirname "$video")"
+base="$(basename "$video")"; stem="${base%.*}"
+[ -n "$out" ] || out="$dir/$stem.stats.json"
+refuse_protected_output "$out"
+
+has_stream "$video" video || die "This file has no picture, so I can't study it."
+dur="$(duration_of "$video")"
+[ -n "$dur" ] || die "I couldn't read the length of this video."
+
+say "Listening to the video (on this Mac)..."
+tr_args=("$video" --out "$dir")
+[ -z "$lang" ] || tr_args+=(--language "$lang")
+"$BIN_DIR/transcribe" "${tr_args[@]}" >> "$SL_LOG" 2>&1 || die "I couldn't transcribe this video. Run /doctor to check the speech tool."
+words="$dir/$stem.json"
+[ -s "$words" ] || die "The transcript is missing, so I can't measure the pace."
+
+say "Counting cuts in the picture..."
+cuts="$dir/$stem.cuts.txt"
+"$FFMPEG" -nostdin -hide_banner -i "$video" -an -vf "select='gt(scene,0.3)',showinfo" -f null - 2>&1 \
+  | sed -n 's/.*pts_time:\([0-9.]*\).*/\1/p' > "$cuts" || true
+detail "scene cuts: $(wc -l < "$cuts" | tr -d ' ')"
+
+"$PY" -I "$HELPER" teardown-stats --words "$words" --duration "$dur" --cuts "$cuts" > "$out" \
+  || die "I couldn't work out the numbers."
+say "Done. Numbers saved to: $out"
+say "Transcript: $dir/$stem.srt"

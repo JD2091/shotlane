@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Numbers for the monthly review, from a YouTube Studio CSV export.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: analytics-stats <export.csv> [--out FILE] [--min N] [--retention FILE --script FILE [--video-seconds N]]
+
+Reads a YouTube Studio content export (CSV) and prints the numbers for the monthly review:
+medians, top and bottom videos by click-through rate, share of the video watched and views,
+views outliers, and a small-sample warning. Column names are matched loosely, and any
+column it can't find is listed under "columns_missing" (nothing is made up).
+
+Needs at least 8 videos, so patterns don't mislead. Stops with a plain message if there are fewer.
+
+Options:
+  --out FILE             Write the numbers to a file (default: print them)
+  --min N                Fewest videos needed (default 8)
+  --retention FILE       One video's audience-retention numbers (CSV: position, percent kept)
+  --script FILE          That video's script.md, to show the drop-off for each beat
+  --video-seconds N      Length of that video (needed when positions are percentages)
+  --demo                 Test data only: skip the 8-video check (used by the self-test)
+  -h, --help             Show this help
+USAGE
+}
+
+csv="" out="" min="" demo=0 ret="" scr="" vsec=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    --min) need_value "$@"; min="$2"; shift 2 ;;
+    --retention) need_value "$@"; ret="$2"; shift 2 ;;
+    --script) need_value "$@"; scr="$2"; shift 2 ;;
+    --video-seconds) need_value "$@"; vsec="$2"; shift 2 ;;
+    --demo) demo=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$csv" ] || usage_error "Only one export file at a time."; csv="$1"; shift ;;
+  esac
+done
+[ -n "$csv" ] || { usage >&2; exit 2; }
+sl_init analytics-stats
+need_tools python
+need_file "$csv"
+args=(--csv "$csv")
+[ -z "$min" ] || args+=(--min "$min")
+[ "$demo" = 0 ] || args+=(--demo)
+[ -z "$ret" ] || { need_file "$ret"; args+=(--retention "$ret"); }
+[ -z "$scr" ] || { need_file "$scr"; args+=(--beats "$scr"); }
+[ -z "$vsec" ] || args+=(--video-seconds "$vsec")
+
+rc=0
+res="$("$PY" -I "$HELPER" analytics-stats "${args[@]}")" || rc=$?
+if [ "$rc" -ne 0 ]; then
+  msg="$(printf '%s' "$res" | "$PY" -I -c 'import json,sys; print(json.load(sys.stdin).get("error",""))' 2>/dev/null || true)"
+  [ -n "$msg" ] || msg="I could not read this export."
+  die "$msg"
+fi
+if [ -n "$out" ]; then
+  refuse_protected_output "$out"
+  printf '%s\n' "$res" > "$out"
+  say "Numbers saved to: $out"
+else
+  printf '%s\n' "$res"
+fi
