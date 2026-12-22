@@ -16,7 +16,7 @@
       "label": "Pexels stock video",
       "key": "pexels-api-key",
       "does": "Lets the editor suggest free stock clips for beats that have no footage. You approve each clip.",
-      "cost": "Free key.",
+      "cost": "Free key. Note: Pexels has paused new key requests (Dec 2026), so this only works if you already have one.",
       "privacy": "Search words from your script beats are sent to Pexels.",
       "get_key": "https://www.pexels.com/api/",
       "skill": "editor"
@@ -26,7 +26,7 @@
       "label": "Pixabay stock video",
       "key": "pixabay-api-key",
       "does": "Same as Pexels, from Pixabay's library.",
-      "cost": "Free key.",
+      "cost": "Free key. Pixabay's signup was rate-limited in Dec 2026, so it may take a few tries.",
       "privacy": "Search words from your script beats are sent to Pixabay.",
       "get_key": "https://pixabay.com/api/docs/",
       "skill": "editor"

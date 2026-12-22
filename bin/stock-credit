@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Record where a stock clip came from (source, link, licence) and check that none is missing a credit.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: stock-credit add <slug> FILE --source NAME --url LINK --licence TEXT [--author NAME] [--attribution TEXT]
+       stock-credit check <slug>
+
+Stock footage that you download yourself (any free site) goes in the project's stock/ folder.
+`add` copies the file there (if it isn't already) and writes a line in the project's credits.md:
+where it came from, the link, the licence, and any credit line you must show.
+`check` lists every file in stock/ that has no credit line yet. It exits 1 if any is missing.
+
+You choose each clip and you read the licence. ShotLane only keeps the record. Never reuse someone
+else's finished video: use clips from stock libraries, or your own.
+
+Options:
+  --source NAME       The site, e.g. "Mixkit"
+  --url LINK          The page the clip came from
+  --licence TEXT      The licence in a few words, e.g. "Mixkit Free License, commercial use OK"
+  --author NAME       The person who made it, if shown
+  --attribution TEXT  The credit line you must show, if the licence asks for one (default: none needed)
+  --workspace DIR     Workspace folder (default: ~/ShotLane/workspace)
+  -h, --help          Show this help
+USAGE
+}
+
+cmd="${1:-}"
+case "$cmd" in -h|--help) usage; exit 0 ;; add|check) shift ;; *) usage >&2; exit 2 ;; esac
+source_=""; url=""; licence=""; author=""; attribution=""; pos=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --source) need_value "$@"; source_="$2"; shift 2 ;;
+    --url) need_value "$@"; url="$2"; shift 2 ;;
+    --licence|--license) need_value "$@"; licence="$2"; shift 2 ;;
+    --author) need_value "$@"; author="$2"; shift 2 ;;
+    --attribution) need_value "$@"; attribution="$2"; shift 2 ;;
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) pos+=("$1"); shift ;;
+  esac
+done
+sl_init stock-credit
+slug="${pos[0]:-}"
+[ -n "$slug" ] || { usage >&2; exit 2; }
+proj="$SHOTLANE_WORKSPACE/projects/$slug"
+[ -d "$proj" ] || die "I can't find a project called '$slug'."
+
+case "$cmd" in
+  add)
+    f="${pos[1]:-}"
+    [ -n "$f" ] || usage_error "Say which file, e.g. stock-credit add $slug ~/Downloads/clip.mp4 --source ..."
+    need_file "$f"
+    [ -n "$source_" ] && [ -n "$url" ] && [ -n "$licence" ] || usage_error "A credit needs --source, --url and --licence, so the record is complete."
+    case "$(printf '%s' "${f##*.}" | tr '[:upper:]' '[:lower:]')" in mp4|mov|m4v|webm|jpg|jpeg|png|gif) : ;; *) die "That doesn't look like a video or picture file." ;; esac
+    mkdir -p "$proj/stock"
+    name="$(basename "$f")"
+    dest="$proj/stock/$name"
+    if [ "$(abspath "$f")" != "$dest" ]; then
+      if [ -e "$dest" ] && ! cmp -s "$f" "$dest"; then die "There is already a different file called '$name' in stock/. Rename yours first."; fi
+      cp "$f" "$dest"
+    fi
+    credit_row "$proj" "$name" stock "$source_" "${author:--}" "$url" "$licence" "${attribution:-none needed}"
+    say "Recorded '$name' in $slug/credits.md. The clip is in $slug/stock/." ;;
+  check)
+    missing=()
+    if [ -d "$proj/stock" ]; then
+      for f in "$proj"/stock/*; do
+        [ -f "$f" ] || continue
+        n="$(basename "$f")"
+        { [ -f "$proj/credits.md" ] && grep -qF "| $n |" "$proj/credits.md"; } || missing+=("$n")
+      done
+    fi
+    if [ "${#missing[@]}" -gt 0 ]; then
+      say "These clips have no credit line yet: ${missing[*]}"
+      say "Add one with: stock-credit add $slug <file> --source ... --url ... --licence ..."
+      exit 1
+    fi
+    say "Every stock clip in '$slug' has a credit line." ;;
+esac

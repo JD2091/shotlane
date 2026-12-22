@@ -14,7 +14,7 @@ import time
 # Other files are included when they exist.
 CARDS = {
     "script": {"title": "Script", "files": ["script.md", "shotlist.md"]},
-    "cut": {"title": "Cut", "files": ["exports/preview.mp4", "qa.md", "script.md"]},
+    "cut": {"title": "Cut", "files": ["exports/preview.mp4", "qa.md", "script.md", "credits.md"]},
 }
 
 _lock = threading.Lock()

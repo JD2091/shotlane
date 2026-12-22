@@ -30,7 +30,8 @@ compliance:
 voice:
   source: own         # own = your own voice | local-model = a voice model on your Mac
                       # | paid-api = a paid voice service (needs a spending cap below).
-music: none           # none | a library you have checked the licence terms of.
+music: none           # none | library. 'library' lets the editor use tracks you added with the music
+                      # command, each with its licence recorded. ShotLane includes no music.
 languages: [en]       # Languages for captions and posts.
 
 addons: []            # Optional extras you turned on.

@@ -1,7 +1,7 @@
 ---
 name: critic
 description: Quality-check a preview cut before the creator sees it, fix what can be fixed, and write qa.md for the approval card. Use after the editor makes exports/preview.mp4, or when the user asks to check, QA or review a video's quality (sound, captions, on-screen text, length, logo, script match).
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/clean-audio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/overlay-logo" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/remove-silence" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/clean-audio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/overlay-logo" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/remove-silence" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/stock-credit" check *)
 ---
 
 # Critic
@@ -13,6 +13,7 @@ Runs after the editor, before the cut goes to the creator. Plain checks come fro
 3. Run the checks, with the format from the project's brief (reel, demo, square or gif):
    `"${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" <project>/exports/preview.mp4 --format <format>`
    Add `--expect-logo` when the profile's `brand.json` has a `logo_path` and the editor was asked to add it. Details of each check: `references/checks.md`.
+   If the project has a `stock/` folder, also run `"${CLAUDE_PLUGIN_ROOT}/bin/stock-credit" check <slug>`. A clip with no credit line is a **Fix first** item in `qa.md`.
 4. Read `<project>/work/critic/checks.txt` (the report) and `ocr.txt` (all on-screen text, with times). Don't read frames or the whole transcript. Search them.
 5. Judge what a script can't:
    - **Compliance list:** read the profile's `compliance.never_show_on_screen` and look through `ocr.txt` for anything that matches in meaning (the script only catches exact words). Anything that might break it is a **Fix first** item, never a guess that it's fine.

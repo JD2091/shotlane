@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Your music library: tracks you chose, each with the licence recorded. No music comes with ShotLane.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: music add FILE --title TEXT --source NAME --url LINK --licence TEXT [--artist NAME] [--attribution TEXT]
+       music list
+
+Keeps tracks in ~/ShotLane/workspace/music/ with a list (tracks.tsv) of where each came from and its licence.
+`duck-music` only uses a track that is on this list. Music is off by default: set `music: library` in your profile.
+You choose the tracks and you read their licences (check that they allow monetised videos if you earn from yours).
+ShotLane includes no music.
+
+Options for add:
+  --title TEXT        The track's name
+  --source NAME       The site or library, e.g. "Mixkit"
+  --url LINK          The page you got it from
+  --licence TEXT      The licence in a few words
+  --artist NAME       The artist, if shown
+  --attribution TEXT  The credit line you must show, if any (default: none needed)
+  --workspace DIR     Workspace folder (default: ~/ShotLane/workspace)
+  -h, --help          Show this help
+USAGE
+}
+
+cmd="${1:-}"
+case "$cmd" in -h|--help) usage; exit 0 ;; add|list) shift ;; *) usage >&2; exit 2 ;; esac
+title=""; source_=""; url=""; licence=""; artist=""; attribution=""; pos=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --title) need_value "$@"; title="$2"; shift 2 ;;
+    --source) need_value "$@"; source_="$2"; shift 2 ;;
+    --url) need_value "$@"; url="$2"; shift 2 ;;
+    --licence|--license) need_value "$@"; licence="$2"; shift 2 ;;
+    --artist) need_value "$@"; artist="$2"; shift 2 ;;
+    --attribution) need_value "$@"; attribution="$2"; shift 2 ;;
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) pos+=("$1"); shift ;;
+  esac
+done
+sl_init music
+dir="$SHOTLANE_WORKSPACE/music"; list="$dir/tracks.tsv"
+tsv() { printf '%s' "$1" | tr '\t\n\r' '   '; }
+
+case "$cmd" in
+  add)
+    f="${pos[0]:-}"
+    [ -n "$f" ] || usage_error "Say which file, e.g. music add ~/Downloads/track.mp3 --title ..."
+    need_file "$f"
+    [ -n "$title" ] && [ -n "$source_" ] && [ -n "$url" ] && [ -n "$licence" ] || usage_error "A track needs --title, --source, --url and --licence, so the record is complete."
+    case "$(printf '%s' "${f##*.}" | tr '[:upper:]' '[:lower:]')" in mp3|wav|m4a|aac|flac|ogg) : ;; *) die "That doesn't look like an audio file." ;; esac
+    mkdir -p "$dir"
+    name="$(basename "$f")"
+    if [ -e "$dir/$name" ] && ! cmp -s "$f" "$dir/$name"; then die "There is already a different track called '$name'. Rename yours first."; fi
+    [ -e "$dir/$name" ] || cp "$f" "$dir/$name"
+    [ -f "$list" ] || printf 'file\ttitle\tartist\tsource\turl\tlicence\tattribution\n' > "$list"
+    if awk -F'\t' -v n="$name" 'NR > 1 && $1 == n { f = 1 } END { exit !f }' "$list"; then
+      say "'$name' is already on your music list."
+    else
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(tsv "$name")" "$(tsv "$title")" "$(tsv "${artist:--}")" "$(tsv "$source_")" "$(tsv "$url")" "$(tsv "$licence")" "$(tsv "${attribution:-none needed}")" >> "$list"
+      say "Added '$title' to your music list."
+    fi ;;
+  list)
+    if [ ! -f "$list" ] || [ "$(wc -l < "$list")" -le 1 ]; then say "Your music list is empty. Add a track with: music add FILE --title ... --licence ..."; exit 0; fi
+    awk -F'\t' 'NR > 1 { printf "%s | %s | %s | licence: %s | credit: %s\n", $1, $2, $3, $6, $7 }' "$list" ;;
+esac

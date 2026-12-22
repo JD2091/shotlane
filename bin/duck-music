@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Put a licensed music track under the speech in a video. The music dips whenever someone talks.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: duck-music VIDEO --track FILE_NAME [--out FILE] [--level LUFS] [--project SLUG]
+
+Mixes a track from your music list (see `music list`) under the speech in VIDEO. The music is quiet,
+dips further while someone talks, comes back in the pauses, repeats if it is shorter than the video,
+and fades out over the last 2 seconds. The picture is copied untouched. Your original is never changed.
+
+Music is off by default. Set `music: library` in your profile first. The track must be on your music list,
+so its licence is recorded. If the video is inside a project (or you give --project), the track is also
+added to that project's credits.md.
+
+Options:
+  --track FILE_NAME  A track from your music list
+  --out FILE         Save here (default: <video name>-music.mp4 next to the video)
+  --level LUFS       How loud the music sits before it dips (default -30; higher = louder)
+  --project SLUG     Add the credit to this project (found automatically for files inside a project)
+  --workspace DIR    Workspace folder (default: ~/ShotLane/workspace)
+  -h, --help         Show this help
+USAGE
+}
+
+video=""; track=""; out=""; level="-30"; slug=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --track) need_value "$@"; track="$2"; shift 2 ;;
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    --level) need_value "$@"; level="$2"; shift 2 ;;
+    --project) need_value "$@"; slug="$2"; shift 2 ;;
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$video" ] || usage_error "Only one video at a time."; video="$1"; shift ;;
+  esac
+done
+[ -n "$video" ] && [ -n "$track" ] || { usage >&2; exit 2; }
+[[ "$level" =~ ^-[0-9]+(\.[0-9]+)?$ ]] || usage_error "--level is a negative number such as -30."
+sl_init duck-music
+need_tools ffmpeg python
+need_file "$video"
+case "$(profile_get music none)" in
+  none|"") die "Music is switched off in your profile. Set 'music: library' there if you want music, and only use tracks whose licence you have checked." ;;
+esac
+list="$SHOTLANE_WORKSPACE/music/tracks.tsv"
+[ -f "$list" ] || die "Your music list is empty. Add a track first with: music add FILE --title ... --licence ..."
+row="$(awk -F'\t' -v n="$track" 'NR > 1 && $1 == n { print; exit }' "$list")"
+[ -n "$row" ] || die "'$track' is not on your music list, so its licence isn't recorded. Add it with the music command first."
+[ -f "$SHOTLANE_WORKSPACE/music/$track" ] || die "The track file '$track' is missing from your music folder."
+has_stream "$video" audio || die "This video has no speech track, so there is nothing to dip the music under."
+dur="$(duration_of "$video")"
+[ -n "$dur" ] || die "I couldn't read the length of this video."
+[ -n "$out" ] || out="${video%.*}-music.mp4"
+out="$(abspath "$out")" || die "The folder for the output doesn't exist."
+refuse_protected_output "$out"
+[ "$out" != "$(abspath "$video")" ] || die "The output can't replace the original video."
+
+fade="$(awk -v d="$dur" 'BEGIN { f = (d < 4 ? d / 2 : 2); printf "%.2f", f }')"
+fstart="$(awk -v d="$dur" -v f="$fade" 'BEGIN { printf "%.2f", d - f }')"
+# Speech is the control signal: while it is loud, the compressor pulls the music down.
+fg="[1:a]aresample=48000,loudnorm=I=${level}:TP=-6:LRA=7[mus];"
+fg+="[0:a]aresample=48000,asplit=2[sc][vox];"
+fg+="[mus][sc]sidechaincompress=threshold=0.02:ratio=12:attack=30:release=500:makeup=1[duck];"
+fg+="[vox][duck]amix=inputs=2:duration=first:normalize=0,afade=t=out:st=${fstart}:d=${fade}[a]"
+say "Mixing '$track' under the speech..."
+run_ff -i "$video" -stream_loop -1 -i "$SHOTLANE_WORKSPACE/music/$track" -filter_complex "$fg" \
+  -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 192k -t "$dur" "$out.part.mp4"
+mv "$out.part.mp4" "$out"
+
+if [ -z "$slug" ]; then
+  case "$(abspath "$video")" in "$SHOTLANE_WORKSPACE"/projects/*) slug="$(abspath "$video")"; slug="${slug#"$SHOTLANE_WORKSPACE"/projects/}"; slug="${slug%%/*}" ;; esac
+fi
+if [ -n "$slug" ] && [ -d "$SHOTLANE_WORKSPACE/projects/$slug" ]; then
+  IFS=$'\t' read -r _f ttl art src lnk lic attr <<<"$row"
+  credit_row "$SHOTLANE_WORKSPACE/projects/$slug" "$track" music "$src" "$art" "$lnk" "$lic" "$attr"
+  say "Added the credit for '$ttl' to $slug/credits.md."
+else
+  say "Remember to credit the track where its licence asks for it (see music list)."
+fi
+say "Saved $out"

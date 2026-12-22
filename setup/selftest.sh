@@ -240,6 +240,33 @@ mkdir -p "$DH/addons/ghost-editor"; : > "$DH/addons/ghost-editor/installed"
 SHOTLANE_KEYCHAIN_SERVICE="ShotLane-selftest-none-$$" "$SCRIPT_DIR/doctor.sh" --home "$DH" --json > "$T/doctor.json" 2>/dev/null || true
 if grep -q '"id":"addon-ghost-editor","status":"ok"' "$T/doctor.json"; then ok "doctor reports an installed add-on as on"; else bad "doctor installed add-on"; fi
 
+# stock-credit, music and duck-music (generated tones: speech = 1000 Hz for 1 to 4 s, music = 220 Hz)
+MW="$T/mws"; mkdir -p "$MW/profile" "$MW/projects/demo"; printf 'music: library\n' > "$MW/profile/profile.yaml"
+"$FF" -nostdin -v error -y -f lavfi -i "testsrc=size=320x240:rate=25:duration=8" -f lavfi -i "sine=f=1000:duration=8" \
+  -af "volume=0.5:enable='between(t,1,4)',volume=0:enable='not(between(t,1,4))'" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$MW/projects/demo/talk.mp4"
+"$FF" -nostdin -v error -y -f lavfi -i "sine=f=220:duration=3" "$T/tone.mp3"
+cp "$T/tone.mp3" "$T/unlisted.mp3"
+if "$BIN/music" add "$T/tone.mp3" --title "Tone" --source Test --workspace "$MW" >/dev/null 2>&1; then bad "music add must need a licence and link"; else ok "music add refuses a track with no licence record"; fi
+check "music add" "$BIN/music" add "$T/tone.mp3" --title "Tone" --source Test --url https://example.com --licence "Public domain (test)" --workspace "$MW"
+if grep -q "Public domain" <<<"$("$BIN/music" list --workspace "$MW")"; then ok "music list shows the licence"; else bad "music list"; fi
+if "$BIN/duck-music" "$MW/projects/demo/talk.mp4" --track unlisted.mp3 --workspace "$MW" >/dev/null 2>&1; then bad "duck-music must refuse an unlisted track"; else ok "duck-music refuses a track that is not on the music list"; fi
+mkdir -p "$T/nomusic/profile"; printf 'music: none\n' > "$T/nomusic/profile/profile.yaml"
+if "$BIN/duck-music" "$MW/projects/demo/talk.mp4" --track tone.mp3 --workspace "$T/nomusic" >/dev/null 2>&1; then bad "duck-music must refuse when music is off"; else ok "duck-music refuses while music is off in the profile"; fi
+check "duck-music mixes the track under the speech" "$BIN/duck-music" "$MW/projects/demo/talk.mp4" --track tone.mp3 --workspace "$MW"
+DM="$MW/projects/demo/talk-music.mp4"
+if [ "$(vinfo "$DM" | cut -d, -f1,2)" = "320,240" ] && near "$(secs "$DM")" 8 0.3; then ok "duck-music keeps the picture and the length"; else bad "duck-music size or length"; fi
+band() { "$FF" -nostdin -hide_banner -ss "$1" -t 0.8 -i "$DM" -af "bandpass=f=220:width_type=h:w=60,volumedetect" -vn -f null - 2>&1 | awk '/mean_volume/ {print $5}'; }
+speech_db="$(band 2.2)"; quiet_db="$(band 5.0)"
+if awk -v a="$speech_db" -v b="$quiet_db" 'BEGIN { exit !(b - a > 5) }'; then ok "the music dips at least 5 dB under speech ($speech_db dB vs $quiet_db dB in the pause)"; else bad "music did not dip: speech $speech_db dB, pause $quiet_db dB"; fi
+if grep -q "tone.mp3 | music |" "$MW/projects/demo/credits.md"; then ok "duck-music writes the track's credit into credits.md"; else bad "duck-music credit"; fi
+cp "$MW/projects/demo/talk.mp4" "$MW/projects/demo/clip.mp4"
+check "stock-credit add" "$BIN/stock-credit" add demo "$MW/projects/demo/clip.mp4" --source Test --url https://example.com/clip --licence "Free licence (test)" --workspace "$MW"
+if "$BIN/stock-credit" add demo "$MW/projects/demo/clip.mp4" --source Test --workspace "$MW" >/dev/null 2>&1; then bad "stock-credit must need url and licence"; else ok "stock-credit refuses a credit with no link or licence"; fi
+check "stock-credit check passes when every clip is credited" "$BIN/stock-credit" check demo --workspace "$MW"
+cp "$MW/projects/demo/clip.mp4" "$MW/projects/demo/stock/uncredited.mp4"
+if "$BIN/stock-credit" check demo --workspace "$MW" >/dev/null 2>&1; then bad "stock-credit check must catch an uncredited clip"; else ok "stock-credit check catches a clip with no credit line"; fi
+rm -f "$MW/projects/demo/stock/uncredited.mp4"
+
 # fetch-reference
 check "fetch-reference copies a file" "$BIN/fetch-reference" "$SAMPLE"
 if "$BIN/fetch-reference" https://example.com/video >/dev/null 2>&1; then bad "fetch-reference link needs --yes"; else ok "fetch-reference won't download a link without --yes"; fi

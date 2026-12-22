@@ -189,6 +189,11 @@ try:
           and not any(k["saved"] for k in jreq(port, "GET", "/api/keys")[1]["keys"]))
     del os.environ["SHOTLANE_KEYCHAIN_SERVICE"]
 
+    with open(os.path.join(proj, "credits.md"), "w") as f:
+        f.write("| clip.mp4 | stock |\n")
+    check("credits.md is part of the cut card", "credits.md" in (approvals.card_files(proj, "cut") or {}))
+    os.remove(os.path.join(proj, "credits.md"))
+
     srv.shutdown()
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

@@ -111,3 +111,18 @@ loudness_filter() {
   printf '%s\n' "$stats" >> "$SL_LOG"
   "$PY" -I "$HELPER" loudnorm-filter "${pre}" <<<"$stats"
 }
+
+# Add one line to <project>/credits.md (stock clips and music). Safe to repeat: a file is listed once.
+# credit_row PROJECT_DIR FILE KIND SOURCE AUTHOR URL LICENCE ATTRIBUTION
+credit_row() {
+  local proj="$1" f c a v
+  c="$proj/credits.md"
+  f="$(printf '%s' "$2" | tr '|\n' '//')"
+  if [ ! -f "$c" ]; then
+    printf '# Credits\n\nStock clips and music used in this video. Show the attribution where one is asked for.\n\n| File | Kind | Source | Author | Link | Licence | Attribution to show |\n|---|---|---|---|---|---|---|\n' > "$c"
+  fi
+  if grep -qF "| $f |" "$c"; then return 0; fi
+  a=()
+  for v in "$3" "$4" "$5" "$6" "$7" "$8"; do a+=("$(printf '%s' "$v" | tr '|\n' '//')"); done
+  printf '| %s | %s | %s | %s | %s | %s | %s |\n' "$f" "${a[@]}" >> "$c"
+}
