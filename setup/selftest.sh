@@ -165,7 +165,7 @@ PY
 SCR="$T/assets/screen.mp4"
 check "render-short makes a vertical Short" "$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --face-box 1090,20,400,240 --hook "Selftest hook" --brand "$T/ws/profile/brand.json" --plan-out "$T/rs-plan.json" --out "$T/short.mp4"
 if [ "$(vinfo "$T/short.mp4")" = "1080,1920,30/1" ]; then ok "render-short output is 1080x1920 at 30 fps"; else bad "render-short size: $(vinfo "$T/short.mp4")"; fi
-if "$FP" -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$T/short.mp4" | grep -q aac && near "$(secs "$T/short.mp4")" "$(secs "$SCR")" 0.3; then ok "render-short keeps the audio and the length"; else bad "render-short audio or length"; fi
+if grep -q aac <<<"$("$FP" -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$T/short.mp4")" && near "$(secs "$T/short.mp4")" "$(secs "$SCR")" 0.3; then ok "render-short keeps the audio and the length"; else bad "render-short audio or length"; fi
 if "$PYV" -I - "$T/rs-plan.json" <<'PY'
 import json, sys
 p = json.load(open(sys.argv[1]))
