@@ -120,7 +120,7 @@ Plus `brand.json` (colours, fonts, logo path, lower-third style), `glossary.txt`
 - Whisper and mlx-whisper, FFmpeg Skill, Ghost Editor, Claude Shorts, OpenWhispr, MarkItDown: MIT. Confirm each at the pinned version. FFmpeg builds: LGPL or GPL depending on the build, so document which one we download.
 - Music: default is none. Mixkit or other libraries are used only after checking their terms.
 - Pexels and Pixabay: free to use under their own licences. Record the source and attribution for every clip in the project's `credits.md`.
-- yt-dlp (for reference teardowns): Unlicense. Downloading other people's videos may break the platform's terms. Use it only to **analyse** a video locally, never to reuse its footage, and let the creator upload their own file instead.
+- yt-dlp (optional add-on, for reference teardowns; decision 64): Unlicense, with GPLv3+ parts in the release binary. Downloading other people's videos may break the platform's terms. Use it only to **analyse** a video locally, never to reuse its footage, and let the creator upload their own file instead.
 
 ### 1.6 Competitive review: what we adopted and what we didn't (December 2026)
 
@@ -222,7 +222,7 @@ All scripts read the profile, write logs to `~/ShotLane/logs/` and print plain-E
 6. `remove-silence <in> <out>`: cuts pauses longer than N ms using the word timings (not just volume), keeps natural breaths and shows a before/after duration.
 7. `overlay-logo <in> <out>`: adds the brand logo or watermark from `brand.json` (corner, size and opacity come from the profile).
 8. `translate-subs <srt> <lang>`: translates captions with Claude, keeping the timings and glossary terms. Off unless the profile lists extra languages.
-9. `fetch-reference <url-or-file>`: brings a reference video into `workspace/references/` for analysis only (yt-dlp for links, with a terms-of-service notice and a "use your own file" option). Never copies the video into a project.
+9. `fetch-reference <url-or-file>`: brings a reference video into `workspace/references/` for analysis only (optional yt-dlp add-on for links, with a terms-of-service notice and a "use your own file" option). Never copies the video into a project.
 10. `clean-up`: applies the storage policy (empty `work/` after publishing, move `raw/` older than N days to `archive/`, report the disk space saved). **Always shows what it will do and asks first.**
 7. **Check:** run each script on `examples/sample-assets/`. Add these runs as `setup/selftest.sh`, which `/setup` runs at the end.
 

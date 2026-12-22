@@ -13,9 +13,10 @@ pacing, hooks). It is for analysis only. It is never copied into a project and n
 reused in your videos.
 
   A file on your Mac     copied into references/ (the easiest and safest option)
-  A web link (https)     downloaded with yt-dlp, up to 720p. Downloading may be against the
-                         terms of the site that hosts the video. You are responsible for
-                         using it. Because of that, a link needs --yes to confirm you accept this.
+  A web link (https)     downloaded with the optional yt-dlp add-on, up to 720p. Without the
+                         add-on, nothing is downloaded. Downloading may be against the terms
+                         of the site that hosts the video. You are responsible for using it.
+                         Because of that, a link needs --yes to confirm you accept this.
 
 Options:
   --yes            Confirm you have read the notice for a link
@@ -42,6 +43,7 @@ mkdir -p "$refs"
 case "$src" in
   http://*) die "Only https links are supported." ;;
   https://*)
+    [ -x "$YTDLP" ] && [ -f "$SHOTLANE_HOME/addons/yt-dlp/installed" ] || need_tools yt-dlp
     say "Notice: downloading a video can break the terms of the site it is on."
     say "This copy is for your own study only. It will not be used in any of your videos."
     if [ "$yes" != 1 ]; then
@@ -49,11 +51,11 @@ case "$src" in
       say "Nothing was downloaded. To go ahead, run it again with --yes, or use a file on your Mac instead."
       exit 1
     fi
-    need_tools yt-dlp ffmpeg
+    need_tools ffmpeg node
     say "Downloading (up to 720p)..."
     detail "yt-dlp $src"
     if ! "$YTDLP" --ignore-config --no-playlist --no-mtime --no-update \
-         --cache-dir "$SHOTLANE_HOME/cache/yt-dlp" --ffmpeg-location "$TOOLS/bin" \
+         --js-runtimes "node:$NODE" --cache-dir "$SHOTLANE_HOME/cache/yt-dlp" --ffmpeg-location "$TOOLS/bin" \
          -f 'bv*[height<=720]+ba/b[height<=720]/b' --merge-output-format mp4 \
          --write-info-json --restrict-filenames \
          -o "$refs/%(id)s/%(title).80B.%(ext)s" "$src" >> "$SL_LOG" 2>&1; then

@@ -1,7 +1,7 @@
 ---
 name: teardown
 description: Study a video the creator admires and write a teardown note. Use when the user types /teardown or shares a reference video to learn from.
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/fetch-reference" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/teardown-stats" *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/fetch-reference" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/teardown-stats" *), Bash("${CLAUDE_PLUGIN_ROOT}/setup/addons/yt-dlp.sh" *)
 ---
 
 # /teardown

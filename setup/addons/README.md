@@ -7,7 +7,7 @@ Two kinds:
 - **Providers** are online services with a key (YouTube data, Pexels, Pixabay). They are listed in `../providers.json`.
   The key is saved on the Studio's **Keys** page (macOS Keychain, never a file). The profile's `providers:` list switches each one on.
   Every paid provider must call `bin/spend-check` first (the default monthly cap is $0).
-- **Apps** (Ghost Editor, Cap, OpenWhispr, VoiceStudio) get one script each here: `setup/addons/<name>.sh`.
+- **Apps** (yt-dlp, Ghost Editor, Cap, OpenWhispr, VoiceStudio) get one script each here: `setup/addons/<name>.sh`.
   The profile's `addons:` list switches each one on.
 
 ## Contract for an app add-on script

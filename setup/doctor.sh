@@ -106,7 +106,6 @@ check_tool ffmpeg  "FFmpeg"  "$TOOLS/bin/ffmpeg"  "version $FFMPEG_VERSION" "$TO
 check_tool ffprobe "ffprobe" "$TOOLS/bin/ffprobe" "version $FFMPEG_VERSION" "$TOOLS/bin/ffprobe" -version
 check_tool uv      "uv"      "$TOOLS/uv/uv"       "$UV_VERSION"            "$TOOLS/uv/uv" --version
 check_tool node    "Node.js" "$TOOLS/node/bin/node" "v$NODE_VERSION"       "$TOOLS/node/bin/node" --version
-check_tool ytdlp   "yt-dlp"  "$TOOLS/bin/yt-dlp"  "$YTDLP_VERSION"         "$TOOLS/bin/yt-dlp" --version
 check_tool python  "Python"  "$H/.venv/bin/python" "Python $PYTHON_VERSION" "$H/.venv/bin/python" --version
 check_tool hyperframes "HyperFrames" "$TOOLS/hyperframes/node_modules/.bin/hyperframes" "$HYPERFRAMES_VERSION" \
   env PATH="$TOOLS/node/bin:/usr/bin:/bin" "$TOOLS/hyperframes/node_modules/.bin/hyperframes" --version

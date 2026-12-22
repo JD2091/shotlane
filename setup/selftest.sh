@@ -271,6 +271,28 @@ rm -f "$MW/projects/demo/stock/uncredited.mp4"
 check "fetch-reference copies a file" "$BIN/fetch-reference" "$SAMPLE"
 if "$BIN/fetch-reference" https://example.com/video >/dev/null 2>&1; then bad "fetch-reference link needs --yes"; else ok "fetch-reference won't download a link without --yes"; fi
 
+# yt-dlp add-on: a fake yt-dlp and a fake home, so nothing goes online.
+FH="$T/fakehome"; mkdir -p "$FH/addons"; ln -s "$SHOTLANE_HOME/tools" "$FH/tools"
+if SHOTLANE_HOME="$FH" "$BIN/fetch-reference" https://example.com/video --yes >"$T/out.txt" 2>&1; then bad "fetch-reference link must stop without the yt-dlp add-on"
+elif grep -qi "add-on" "$T/out.txt"; then ok "fetch-reference link without the add-on stops with a plain message"
+else bad "fetch-reference link without the add-on needs a plain message"; fi
+mkdir -p "$FH/addons/yt-dlp"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "%s/ytdlp-args.txt"\n' "$T" > "$FH/addons/yt-dlp/yt-dlp"
+chmod +x "$FH/addons/yt-dlp/yt-dlp"; : > "$FH/addons/yt-dlp/installed"
+check "fetch-reference runs the add-on yt-dlp" env SHOTLANE_HOME="$FH" "$BIN/fetch-reference" https://example.com/video --yes
+if grep -qx "node:$FH/tools/node/bin/node" "$T/ytdlp-args.txt" 2>/dev/null; then ok "fetch-reference gives yt-dlp our Node"; else bad "fetch-reference must pass --js-runtimes node:<our node>"; fi
+# add-on install/remove, run twice, from a local test file (SHOTLANE_ADDON_TEST=1 allows file:// only for tests)
+printf '#!/usr/bin/env bash\necho 9999.01.01\n' > "$T/yt-dlp_macos"; chmod +x "$T/yt-dlp_macos"
+AH="$T/addonhome"; mkdir -p "$AH"
+ADDON_ENV=(env SHOTLANE_HOME="$AH" SHOTLANE_ADDON_TEST=1 YTDLP_VERSION=9999.01.01 YTDLP_URL="file://$T/yt-dlp_macos" YTDLP_SHA256="$(shasum -a 256 "$T/yt-dlp_macos" | awk '{print $1}')")
+check "yt-dlp add-on info" "${ADDON_ENV[@]}" "$REPO/setup/addons/yt-dlp.sh" info
+check "yt-dlp add-on install" "${ADDON_ENV[@]}" "$REPO/setup/addons/yt-dlp.sh" install
+check "yt-dlp add-on install again (safe to re-run)" "${ADDON_ENV[@]}" "$REPO/setup/addons/yt-dlp.sh" install
+check "yt-dlp add-on check" "${ADDON_ENV[@]}" "$REPO/setup/addons/yt-dlp.sh" check
+check "yt-dlp add-on remove" "${ADDON_ENV[@]}" "$REPO/setup/addons/yt-dlp.sh" remove
+check "yt-dlp add-on remove again (safe to re-run)" "${ADDON_ENV[@]}" "$REPO/setup/addons/yt-dlp.sh" remove
+if "${ADDON_ENV[@]}" "$REPO/setup/addons/yt-dlp.sh" check >/dev/null 2>&1; then bad "yt-dlp add-on check must fail after remove"; else ok "yt-dlp add-on check fails after remove"; fi
+
 # analytics-stats (fixture export with the columns YouTube Studio uses)
 cat > "$T/studio-export.csv" <<'CSV'
 Content,Video title,Video publish time,Duration,Views,Watch time (hours),Subscribers,Impressions,Impressions click-through rate (%),Average view duration,Average percentage viewed (%)

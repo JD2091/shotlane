@@ -23,7 +23,7 @@ NODE_VERSION=22.24.0
 NODE_URL=https://nodejs.org/dist/v22.24.0/node-v22.24.0-darwin-arm64.tar.gz
 NODE_SHA256=3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b
 
-# yt-dlp (Unlicense; standalone macOS release binary, used only by bin/fetch-reference)
+# yt-dlp ADD-ON (Unlicense; standalone macOS release binary, installed only by setup/addons/yt-dlp.sh, used only by bin/fetch-reference)
 YTDLP_VERSION=2026.12.12
 YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos
 YTDLP_SHA256=1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619

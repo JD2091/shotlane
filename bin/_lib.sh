@@ -12,7 +12,9 @@ SHOTLANE_WORKSPACE="${SHOTLANE_WORKSPACE:-$SHOTLANE_HOME/workspace}"
 TOOLS="$SHOTLANE_HOME/tools"
 FFMPEG="$TOOLS/bin/ffmpeg"
 FFPROBE="$TOOLS/bin/ffprobe"
-YTDLP="$TOOLS/bin/yt-dlp"
+NODE="$TOOLS/node/bin/node"
+# yt-dlp is an optional add-on (setup/addons/yt-dlp.sh), not part of the core install.
+YTDLP="$SHOTLANE_HOME/addons/yt-dlp/yt-dlp"
 PY="$SHOTLANE_HOME/.venv/bin/python"
 HELPER="$BIN_DIR/_sl.py"
 LOGDIR="$SHOTLANE_HOME/logs"
@@ -47,7 +49,8 @@ need_tools() { # need_tools ffmpeg python ...
     case "$t" in
       ffmpeg) [ -x "$FFMPEG" ] && [ -x "$FFPROBE" ] || die "FFmpeg is not installed. Run /setup first." ;;
       python) [ -x "$PY" ] || die "The Python environment is missing. Run /setup first." ;;
-      yt-dlp) [ -x "$YTDLP" ] || die "yt-dlp is not installed. Run /setup again to add it." ;;
+      node) [ -x "$NODE" ] || die "Node.js is not installed. Run /setup first." ;;
+      yt-dlp) [ -x "$YTDLP" ] || die "Downloading from a link needs the optional yt-dlp add-on, and it is not installed. Use a video file from your Mac instead, or ask /teardown to install the add-on." ;;
     esac
   done
 }

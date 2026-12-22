@@ -6,7 +6,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/setup/install-core.sh" *), Bash("${CL
 
 # Setup
 
-This version installs the core tools only. The profile wizard arrives in a later phase.
+This version installs the core tools only. The profile wizard arrives in a later phase. Optional add-ons (for example yt-dlp, for downloading a reference video from a link) are not installed here: `/teardown` offers them when needed, and each one needs the creator's own yes.
 
 1. Tell the creator in two sentences what will happen: ShotLane installs its tools into a `ShotLane` folder in their home folder, needs no admin password, downloads about 2 GB (the speech model is the biggest part) and takes several minutes.
 2. Ask for a go-ahead before running anything.
