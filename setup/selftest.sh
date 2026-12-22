@@ -230,6 +230,9 @@ w = json.load(open(sys.argv[1]))["words"]
 assert len(w) >= 8 and all("start" in x and "end" in x for x in w)
 PY
   then ok "word timings are in the .json"; else bad "word timings missing"; fi
+  # the critic finds the project's captions when it checks preview.mp4
+  "$BIN/critic-checks" "$P" --format reel --out "$T/critic-caps" >"$T/critic-caps.txt" 2>&1 || true
+  if grep -q "caption spelling" "$T/critic-caps.txt" && ! grep -q "no caption file found" "$T/critic-caps.txt"; then ok "critic finds the project's captions for preview.mp4"; else bad "critic did not find the project's captions"; fi
   # glossary 'wrong => Right' rule and word merging
   if "$PYV" -I - "$BIN" <<'PY'
 import sys

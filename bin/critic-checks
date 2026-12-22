@@ -68,6 +68,15 @@ rm -rf "$out/frames"; mkdir -p "$out/frames"
 base="$(basename "${in%.*}")"
 if [ -z "$caps" ] && [ -n "$proj" ]; then
   for c in "$proj/captions/$base.srt" "$proj/captions/$base"*.srt; do [ -f "$c" ] && { caps="$c"; break; }; done
+  # A preview.mp4 has no captions of its own: use the project's main captions (not a translation like name.es.srt)
+  if [ -z "$caps" ]; then
+    for c in "$proj"/captions/*.srt; do
+      [ -f "$c" ] || continue
+      stem="$(basename "${c%.srt}")"
+      case "$stem" in *.*) continue ;; esac
+      caps="$c"; break
+    done
+  fi
 fi
 
 REPORT="$out/checks.txt"
