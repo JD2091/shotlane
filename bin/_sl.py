@@ -555,12 +555,12 @@ def cmd_teardown_stats(args):
 # ---------------------------------------------------------------- analytics-stats
 _COLS = {
     "title": ["video title", "title", "content"],
-    "id": ["video id", "content id", "video"],
+    "id": ["video id", "content id", "content"],
     "published": ["video publish time", "publish time", "published", "date"],
     "duration": ["duration"],
     "views": ["views"],
-    "impressions": ["impressions"],
-    "ctr": ["impressions click-through rate", "click-through rate", "ctr"],
+    "impressions": ["impressions", "thumbnail impressions"],
+    "ctr": ["impressions click-through rate", "thumbnail click-through rate", "click-through rate", "ctr"],
     "avd": ["average view duration"],
     "avp": ["average percentage viewed", "average view percentage"],
     "watch_hours": ["watch time (hours)", "watch time"],
@@ -628,6 +628,9 @@ def cmd_analytics_stats(args):
     ap.add_argument("--csv", required=True)
     ap.add_argument("--min", type=int, default=8, help="fewest videos needed (default 8)")
     ap.add_argument("--demo", action="store_true", help="test data: skip the minimum-videos check")
+    ap.add_argument("--short-seconds", type=float, default=60, help="videos this long or shorter are Shorts (default 60)")
+    ap.add_argument("--min-impressions", type=float, default=1000,
+                    help="videos with fewer impressions are left out of the CTR and percent-viewed rankings (default 1000)")
     ap.add_argument("--retention", help="CSV with columns position (seconds or percent) and retention percent")
     ap.add_argument("--beats", help="script.md, to map the retention curve onto its beats")
     ap.add_argument("--video-seconds", type=float, help="length of the video the retention file belongs to")
@@ -643,7 +646,8 @@ def cmd_analytics_stats(args):
         print(json.dumps({"error": "I couldn't find the Views and title columns.", "columns_seen": list(rows[0].keys())}))
         sys.exit(1)
 
-    vids = []
+    allv = []
+    undated = 0
     for r in rows:
         title = (r.get(cols.get("title", ""), "") or r.get(cols.get("id", ""), "") or "").strip()
         if not title or _norm(title) == "total":
@@ -657,7 +661,12 @@ def cmd_analytics_stats(args):
         if v["avp"] is None and v["avd"] and v["duration"]:
             v["avp"] = round(100.0 * v["avd"] / v["duration"], 1)
         v["published"] = (r.get(cols.get("published", ""), "") or "").strip()
-        vids.append(v)
+        if "published" in cols and not v["published"]:
+            undated += 1  # draft, private or unlisted: no public numbers to learn from
+            continue
+        allv.append(v)
+    vids = [v for v in allv if not (v["duration"] is not None and v["duration"] <= a.short_seconds)]
+    shorts = [v for v in allv if v not in vids]
 
     n = len(vids)
     if n < a.min and not a.demo:
@@ -669,18 +678,21 @@ def cmd_analytics_stats(args):
         xs = [v[key] for v in vids if v[key] is not None]
         return round(statistics.median(xs), 2) if xs else None
 
-    def ranked(key, rev=True, k=3):
-        xs = [v for v in vids if v[key] is not None]
+    def ranked(key, rev=True, k=3, pool=None, floor=False):
+        xs = [v for v in (vids if pool is None else pool) if v[key] is not None]
+        if floor and "impressions" in cols:
+            xs = [v for v in xs if (v["impressions"] or 0) >= a.min_impressions]
         xs.sort(key=lambda v: v[key], reverse=rev)
         return [{"title": v["title"], key: v[key], "views": v["views"]} for v in xs[:k]]
 
     out = {"videos": n, "demo_data": bool(a.demo), "columns_found": cols,
-           "columns_missing": [k for k in ("ctr", "avp", "avd", "impressions", "duration") if k not in cols],
+           "columns_missing": [k for k in ("ctr", "avp", "avd", "impressions", "duration")
+                               if k not in cols and not (k == "avp" and "avd" in cols and "duration" in cols)],
            "medians": {k: med(k) for k in ("views", "impressions", "ctr", "avp", "avd", "duration")}}
-    out["top_by_ctr"] = ranked("ctr")
-    out["bottom_by_ctr"] = ranked("ctr", rev=False)
-    out["top_by_avg_percent_viewed"] = ranked("avp")
-    out["bottom_by_avg_percent_viewed"] = ranked("avp", rev=False)
+    out["top_by_ctr"] = ranked("ctr", floor=True)
+    out["bottom_by_ctr"] = ranked("ctr", rev=False, floor=True)
+    out["top_by_avg_percent_viewed"] = ranked("avp", floor=True)
+    out["bottom_by_avg_percent_viewed"] = ranked("avp", rev=False, floor=True)
     out["top_by_views"] = ranked("views")
     out["bottom_by_views"] = ranked("views", rev=False)
     mv = out["medians"]["views"]
@@ -695,6 +707,17 @@ def cmd_analytics_stats(args):
         sy = sum((y - my) ** 2 for y in ys) ** 0.5
         if sx and sy:
             out["length_vs_percent_viewed_correlation"] = round(sum((x - mx) * (y - my) for x, y in pairs) / (sx * sy), 2)
+    out["notes"] = {"counted_as": "long-form videos only (Shorts are reported separately)",
+                    "skipped_no_publish_date": undated,
+                    "ranking_floor": "CTR and percent-viewed rankings ignore videos under %d impressions" % a.min_impressions}
+    if shorts:
+        def smed(key):
+            xs = [v[key] for v in shorts if v[key] is not None]
+            return round(statistics.median(xs), 2) if xs else None
+        out["shorts"] = {"videos": len(shorts), "max_seconds": a.short_seconds,
+                         "medians": {k: smed(k) for k in ("views", "impressions", "ctr", "avd")},
+                         "top_by_views": ranked("views", pool=shorts),
+                         "top_by_ctr": ranked("ctr", pool=shorts, floor=True)}
     out["caveat"] = "With %d videos, treat patterns as hints, not proof." % n
 
     if a.retention:

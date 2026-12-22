@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Turn a clip into a finished vertical Short: your face on top, the screen zoomed in below (the zoom
+# follows the action), word-by-word captions and a progress bar. One FFmpeg pass, nothing uploaded.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: render-short <clip> --words FILE [options]
+
+Makes a 1080x1920 vertical video (30 fps) from a screen recording or a talking-head clip.
+Your original file is never changed. Get the word timings with: transcribe <clip>
+
+Required:
+  --words FILE      word timings from transcribe (the .json file)
+
+Options:
+  --out FILE        where to save (default: <clip name>-short.mp4 in the current folder)
+  --layout NAME     screen-face (default when --face-box is given): face on top, zoomed screen below
+                    screen: the zoomed screen fills the picture
+                    center: a plain centre crop (talking head), no zoom
+  --face-box X,Y,W,H  where your camera bubble sits inside the recording, in pixels
+                    (QuickTime puts it in a corner). It is cut out for the top panel and hidden
+                    in the screen panel.
+  --zoom N          how far to zoom into the screen, 1.4 by default (higher = closer)
+  --hook "TEXT"     a short title shown for the first few seconds
+  --cursor FILE     cursor positions from a recorder (JSON list of {"t","x","y"} in pixels).
+                    Without it the zoom follows whatever is changing on screen.
+  --brand FILE      brand.json for colours and font (default: your profile's)
+  --plan-out FILE   also save what was decided (a small JSON file)
+  -h, --help        Show this help
+
+Captions use your brand's heading font when it is installed; otherwise Arial Black.
+USAGE
+}
+
+in="" words="" out="" layout="" facebox="" zoom="1.4" hook="" cursor="" brand="" planout=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --words) need_value "$@"; words="$2"; shift 2 ;;
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    --layout) need_value "$@"; layout="$2"; shift 2 ;;
+    --face-box) need_value "$@"; facebox="$2"; shift 2 ;;
+    --zoom) need_value "$@"; zoom="$2"; shift 2 ;;
+    --hook) need_value "$@"; hook="$2"; shift 2 ;;
+    --cursor) need_value "$@"; cursor="$2"; shift 2 ;;
+    --brand) need_value "$@"; brand="$2"; shift 2 ;;
+    --plan-out) need_value "$@"; planout="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$in" ] || usage_error "Only one clip is allowed."; in="$1"; shift ;;
+  esac
+done
+[ -n "$in" ] && [ -n "$words" ] || { usage >&2; exit 2; }
+sl_init render-short
+need_tools ffmpeg python
+need_file "$in"; need_file "$words"
+[ -z "$cursor" ] || need_file "$cursor"
+case "${layout:-screen-face}" in screen-face|screen|center) ;; *) usage_error "--layout must be screen-face, screen or center." ;; esac
+[ -n "$layout" ] || { if [ -n "$facebox" ]; then layout="screen-face"; else layout="screen"; fi; }
+[ "$layout" != "screen-face" ] || [ -n "$facebox" ] || usage_error "The screen-face layout needs --face-box X,Y,W,H (where your camera bubble is)."
+has_stream "$in" video || die "This file has no picture: $in"
+
+if [ -z "$out" ]; then out="$(basename "${in%.*}")-short.mp4"; fi
+[ -d "$(dirname "$out")" ] || die "The folder for $out does not exist."
+refuse_protected_output "$out"
+in="$(abspath "$in")"; words="$(abspath "$words")"; out="$(abspath "$out")"
+[ -z "$cursor" ] || cursor="$(abspath "$cursor")"
+
+if [ -z "$brand" ]; then
+  d="$(profile_dir)"; [ -z "$d" ] || [ ! -f "$d/brand.json" ] || brand="$d/brand.json"
+fi
+[ -z "$brand" ] || { need_file "$brand"; brand="$(abspath "$brand")"; }
+
+size="$("$FFPROBE" -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "$in" | head -n 1)"
+dur="$(duration_of "$in")"
+[ -n "$size" ] && [ -n "$dur" ] || die "I couldn't read the size or length of this video."
+
+work="$(mktemp -d "$SHOTLANE_HOME/tmp/render-short.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+say "Planning the Short (captions and zoom path)..."
+args=(plan --video "$in" --words "$words" --work "$work" --ffmpeg "$FFMPEG" --src-size "$size" --duration "$dur" --layout "$layout" --zoom "$zoom")
+[ -z "$facebox" ] || args+=(--face-box "$facebox")
+[ -z "$hook" ] || args+=(--hook "$hook")
+[ -z "$cursor" ] || args+=(--cursor "$cursor")
+[ -z "$brand" ] || args+=(--brand "$brand")
+[ -z "$planout" ] || args+=(--plan-out "$(abspath "$planout")")
+[ ! -d "$SHOTLANE_HOME/fonts" ] || args+=(--fonts-dir "$SHOTLANE_HOME/fonts")
+"$PY" -I "$BIN_DIR/_shorts.py" "${args[@]}" 2>&1 | tee -a "$SL_LOG" | sed 's/^/  /' || true
+[ -f "$work/graph.txt" ] || die "I couldn't plan this Short. See the log for details."
+
+say "Rendering (about as long as the clip, or less)..."
+audio=(-an); has_stream "$in" audio && audio=(-map 0:a -c:a aac -b:a 160k)
+( cd "$work" && run_ff -i "$in" -/filter_complex graph.txt -map "[out]" "${audio[@]}" \
+    -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p -movflags +faststart -t "$dur" "$out" )
+[ -s "$out" ] || die "The Short was not created."
+say "Done: $out ($(fmt_secs "$dur"))"

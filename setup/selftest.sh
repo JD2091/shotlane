@@ -78,7 +78,7 @@ json.dump({"before_image": f"{t}/assets/logo.png", "after_image": f"{t}/assets/l
 PY
 
 # Every script answers --help
-for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats; do
+for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short; do
   check "$s --help" "$BIN/$s" --help
 done
 
@@ -155,6 +155,30 @@ printf '1\n00:00:01,000 --> 00:00:03,000\nToday we use hyper frames and Hyperfra
 "$PYV" -I "$BIN/_sl.py" critic-text --captions "$T/c.srt" --glossary "$T/ws/profile/glossary.txt" > "$T/ct.txt" 2>&1 || true
 if grep -q "^FAIL|caption spelling" "$T/ct.txt" && grep -q "^WARN|caption spelling" "$T/ct.txt"; then ok "critic flags a wrong caption spelling (FAIL) and wrong capitals (WARN)"; else bad "caption spelling check"; cat "$T/ct.txt"; fi
 
+# render-short (vertical Short: face panel, zoom that follows the action, captions)
+"$PYV" -I - "$T" <<'PY'
+import json, sys
+t = sys.argv[1]
+ws = ["Here", "is", "the", "moving", "white", "square", "on", "screen"]
+json.dump({"words": [{"word": " " + w, "start": round(0.2 + i * 0.7, 2), "end": round(0.8 + i * 0.7, 2)} for i, w in enumerate(ws)]}, open(f"{t}/assets/screen-words.json", "w"))
+PY
+SCR="$T/assets/screen.mp4"
+check "render-short makes a vertical Short" "$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --face-box 1090,20,400,240 --hook "Selftest hook" --brand "$T/ws/profile/brand.json" --plan-out "$T/rs-plan.json" --out "$T/short.mp4"
+if [ "$(vinfo "$T/short.mp4")" = "1080,1920,30/1" ]; then ok "render-short output is 1080x1920 at 30 fps"; else bad "render-short size: $(vinfo "$T/short.mp4")"; fi
+if "$FP" -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$T/short.mp4" | grep -q aac && near "$(secs "$T/short.mp4")" "$(secs "$SCR")" 0.3; then ok "render-short keeps the audio and the length"; else bad "render-short audio or length"; fi
+if "$PYV" -I - "$T/rs-plan.json" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1]))
+k = p["crop_keyframes"]
+assert k[-1]["x"] - k[0]["x"] > 150, "crop did not move right"
+assert p["caption_events"] == 8 and p["hook"] is True, "caption count"
+PY
+then ok "render-short: the zoom window follows the moving square"; else bad "render-short plan: zoom did not follow / caption count"; fi
+# the white square must be visible in the zoomed panel at the end (a fixed crop would have lost it)
+white() { "$FF" -nostdin -hide_banner -loglevel error -ss "$1" -i "$T/short.mp4" -frames:v 1 -vf "crop=1080:900:0:700,format=gray" -f rawvideo - | "$PYV" -I -c "import sys; d=sys.stdin.buffer.read(); print(sum(1 for b in d if b>235))"; }
+if [ "$(white 5.4)" -gt 400 ] && [ "$(white 0.6)" -gt 400 ]; then ok "render-short keeps the moving square in view (start and end)"; else bad "render-short lost the square: start $(white 0.6), end $(white 5.4)"; fi
+if "$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --out "$T/ws/projects/selftest-demo/raw/x.mp4" >/dev/null 2>&1; then bad "render-short must not write into raw/"; else ok "render-short refuses to write into raw/"; fi
+
 # fetch-reference
 check "fetch-reference copies a file" "$BIN/fetch-reference" "$SAMPLE"
 if "$BIN/fetch-reference" https://example.com/video >/dev/null 2>&1; then bad "fetch-reference link needs --yes"; else ok "fetch-reference won't download a link without --yes"; fi
@@ -165,7 +189,7 @@ Content,Video title,Video publish time,Duration,Views,Watch time (hours),Subscri
 Total,,,,1350,38,4,17500,4.9,0:48,
 a1,Video A,"Dec 1, 2026",180,100,5,0,2000,3.5,1:10,38
 a2,Video B,"Dec 2, 2026",200,150,6,1,2500,5.2,1:30,45
-a3,Video C,"Dec 3, 2026",60,900,20,3,9000,8.1,0:45,75
+a3,Video C,"Dec 3, 2026",90,900,20,3,9000,8.1,0:45,75
 a4,Video D,"Dec 4, 2026",300,80,3,0,1800,2.9,0:50,17
 a5,Video E,"Dec 5, 2026",240,120,4,0,2200,4.4,1:20,33
 CSV
@@ -180,6 +204,36 @@ assert d["views_outliers"][0]["title"] == "Video C" and d["columns_missing"] == 
 assert "hints" in d["caveat"]
 PY2
 then ok "analytics-stats gets medians, top and bottom videos and outliers right"; else bad "analytics-stats numbers"; fi
+# analytics-stats with the real YouTube Studio headers (made-up numbers): Shorts split out, undated and low-impression rows left out
+cat > "$T/studio-real.csv" <<'CSV'
+Content,Video title,Video publish time,Duration,Views,Watch time (hours),Subscribers,Average view duration,Thumbnail impressions,Thumbnail click-through rate (%)
+Total,,,,9000,100,5,0:02:00,60000,5.0
+ r1,Long A,"Jan 1, 2026",300,500,10,1,0:02:00,5000,6.0
+r2,Long B,"Jan 2, 2026",400,700,12,-2,0:02:30,6000,4.0
+r3,Long C,"Jan 3, 2026",500,900,14,0,0:03:00,7000,8.0
+r4,Long D,"Jan 4, 2026",600,300,6,0,0:01:30,4000,2.0
+r5,Tiny D,"Jan 5, 2026",350,5,0,0,0:00:10,20,100
+r6,Long E,"Jan 6, 2026",420,400,8,0,0:02:00,4500,5.0
+r7,Long F,"Jan 7, 2026",380,450,9,0,0:02:10,4800,5.5
+r8,Long G,"Jan 8, 2026",360,350,7,0,0:01:50,3900,4.5
+r9,Long H,"Jan 9, 2026",330,600,11,0,0:02:20,5500,6.5
+s1,Short A,"Jan 10, 2026",30,5000,3,1,0:00:20,9000,1.0
+s2,Short B,"Jan 11, 2026",45,3000,2,0,0:00:25,8000,2.0
+d1,Draft,,320,0,0,0,0:00:00,0,
+CSV
+check "analytics-stats real headers" "$BIN/analytics-stats" "$T/studio-real.csv" --out "$T/stats-real.json"
+if "$PYV" -I - "$T/stats-real.json" <<'PY3'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["columns_missing"] == [], d["columns_missing"]
+assert d["videos"] == 9, d["videos"]
+assert d["top_by_ctr"][0]["title"] == "Long C" and d["bottom_by_ctr"][0]["title"] == "Long D", (d["top_by_ctr"], d["bottom_by_ctr"])
+assert all(v["title"] != "Tiny D" for v in d["top_by_ctr"] + d["bottom_by_ctr"])
+assert d["shorts"]["videos"] == 2 and d["shorts"]["top_by_views"][0]["title"] == "Short A"
+assert d["notes"]["skipped_no_publish_date"] == 1
+assert d["medians"]["views"] == 450, d["medians"]
+PY3
+then ok "analytics-stats handles the real Studio layout (Shorts split, undated and tiny rows left out)"; else bad "analytics-stats real layout"; fi
 cat > "$T/ret.csv" <<'CSV'
 position,percent
 0,100

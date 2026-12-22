@@ -115,7 +115,7 @@ Plus `brand.json` (colours, fonts, logo path, lower-third style), `glossary.txt`
 
 - Cap and VoiceStudio: **AGPL-3.0**. Fine to use as separate apps. We never copy their code.
 - VoiceStudio's default voice model (OmniVoice): **non-commercial (CC-BY-NC)**. Creators who earn money must pick a commercially licensed model.
-- **Remotion:** free for individuals and small companies, **paid company licence above a certain size**. Claude Shorts uses Remotion internally.
+- **Remotion:** free for individuals and for-profit organisations of up to 3 people (and non-profits); **paid Company License for 4 or more**. Claude Shorts used Remotion for its final render step; ShotLane replaces that step with `bin/render-short` (FFmpeg + libass, Decision 57), so add-on 2 no longer depends on Remotion.
 - HyperFrames: Apache-2.0 (the default for motion graphics, for that reason).
 - Whisper and mlx-whisper, FFmpeg Skill, Ghost Editor, Claude Shorts, OpenWhispr, MarkItDown: MIT. Confirm each at the pinned version. FFmpeg builds: LGPL or GPL depending on the build, so document which one we download.
 - Music: default is none. Mixkit or other libraries are used only after checking their terms.
@@ -260,7 +260,7 @@ Turn the stage rules in Appendix A into skills (`skills/<stage>/SKILL.md`, plus 
 For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with screenshots, a `LICENSES.md` entry and a profile switch. **Read each add-on's skill files and scripts before first use** (they run with Claude Code's permissions), and pin the version.
 
 1. **Ghost Editor:** Apple silicon, about 4 GB. Install via its `docs/INSTALL.md`, reusing our core tools where possible. Optional Gemini and ElevenLabs keys stay off by default (the Gemini B-roll check sends video frames to Google; say so).
-2. **Claude Shorts:** check its Linux and CUDA assumptions on macOS and propose any patches (keep them as a documented fork or patch file, not silent edits). Note that it uses Remotion, and show the licence notice when it's enabled.
+2. **Claude Shorts (changed, Decision 57):** the Remotion render step is replaced by ShotLane's own `bin/render-short`. Claude Shorts itself is **not installed** (Decision 58). We reuse its ideas (clip scoring, reframing, its JSON hand-off between stages) in our own skills and scripts.
 3. **Cap:** guided `.dmg` install. Set its save or export location to `workspace/inbox/` if that's possible, otherwise use a copy-to-inbox helper. Studio Mode, Cap Cloud off.
 4. **OpenWhispr:** guided `.dmg` install, local models only, the glossary imported as its custom word list if supported.
 5. **VoiceStudio:** guided install. Check the licence before every model download, clone only the creator's own voice, and save audio to `projects/<slug>/work/voice/`.
