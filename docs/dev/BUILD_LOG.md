@@ -21,6 +21,32 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-28: Phase 6c: Small fixes (allowed-tools, /setup add-ons, glossary-export), 6c split into 6c, 6d, 6e
+**Done:**
+- Phase 6c split, Jeet's call (Decision 71): **6c** small fixes (this session), **6d** VoiceStudio plus the Remotion skills decision, **6e** the talking-head-to-reel flow (stages A, B, C). Build plan Phase 6 section notes the split.
+- All recommendations of the reel research report accepted (Decision 72). Open Q #36 and #40 updated.
+- `docs/dev/real-clips.md`: six real clips for the 6e step-0 test (about 6 minutes of footage, about 45 minutes in all), with iPhone settings, a reading text and a retake script.
+- `editor` skill may now run `bin/render-short`, `review` may run `bin/export`. Selftest check: every `bin/` script a skill names must be in its `allowed-tools` (it found both gaps and failed before the fix).
+- `/setup` offers, installs and removes the app add-ons (Cap, OpenWhispr, yt-dlp): `info` first, install only after a yes, optional `addons:` line in the profile after asking (Decision 73). Selftest check: every `setup/addons/*.sh` is in the setup skill's `allowed-tools`. Terminal debt 10 fixed.
+- `bin/glossary-export` (and `_sl.py glossary-words`): `glossary-words.txt` with one correct spelling per line for OpenWhispr's import. OpenWhispr guide points to it.
+- Full `setup/selftest.sh`: 238 passed, 0 failed (10 new checks). Shellcheck clean. `claude plugin validate` passes (README install-line warning only). Commits `2c75594`, `2e2c45f`, `07dbed5`. Nothing pushed.
+- VoiceStudio researched for 6d (no download yet): AGPL-3.0, stable v0.6.3 (2026-12-24, publishes `SHA256SUMS.txt`; betas almost daily), arm64 zip 195 MB. First launch downloads its own Python, FFmpeg and models (about 10 GB, not pinnable by us) and links `voicestudio` into `~/.local/bin` while editing `~/.zshrc` and `~/.profile`. Analytics asks for consent, error reports and network sharing are off by default. Default OmniVoice weights are CC-BY-NC. Notarization unknown until the file is checked.
+**Not done / carried over:**
+- `/setup` add-on steps not tried as a real conversation (wiring checked by selftest only). `glossary-export` not run on the real workspace (it has no `profile/` yet).
+- Terminal debt 5 remainder: no skill runs `bin/new-workspace`, `spend-check` has no caller (Phase 7).
+- Add-on screenshots (Open Q #39), fresh-account test (Open Q #20), Cap and OpenWhispr network check (Open Q #37).
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 71 split 6c into 6c, 6d, 6e. 72 reel report recommendations accepted. 73 `/setup` installs app add-ons, `glossary-export`, allowed-tools selftest checks.
+**Problems / workarounds:**
+- Two commits from another session (`21cbfd7`, `3d02f54`) landed during planning and changed Open Q #36 (research done). The plan was redone on top of them.
+- First run of the allowed-tools check flagged `idea-discovery` for a plain mention of `yt-signals`. The rule now counts only explicit `bin/<name>` paths.
+- zsh aborted a test loop on an empty glob; ran it with bash (test only).
+**Next step:** Start 6d: Jeet confirms Open Q #41 (accept VoiceStudio's shell-file edit). Then download the pinned VoiceStudio v0.6.3 arm64 zip to the scratchpad, check its SHA-256 against GitHub and `SHA256SUMS.txt`, and check signature, Team ID and notarization before writing `setup/addons/voicestudio.sh`. Jeet records the clips in `docs/dev/real-clips.md` whenever convenient (needed for 6e).
+
+---
+
 ## 2026-12-28: Templates load GSAP from a pinned local copy
 **Done:**
 - GSAP 3.15.0 added to `setup/hyperframes/package.json` and `package-lock.json` (npm integrity hash). `install-core.sh` installs it with HyperFrames, `doctor.sh` checks it, `render-template` copies it into the temporary render folder and stops with a plain message if it is missing.
