@@ -17,7 +17,7 @@ import urllib.request
 
 API = "https://www.googleapis.com/youtube/v3/"
 HANDLE = re.compile(r"^@?[A-Za-z0-9._-]{3,30}$")
-SHORT_SECONDS = 60
+SHORT_SECONDS = 180  # YouTube counts vertical or square videos up to 3 minutes as Shorts. The API gives no shape.
 MIN_GROUP = 5
 FIELDS = ["channel", "handle", "is_own", "title", "video_id", "url", "published", "age_days", "duration_s",
           "is_short", "views", "channel_median_views", "multiple", "outlier"]

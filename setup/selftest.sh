@@ -263,6 +263,17 @@ assert [r["is_short"] for r in rows if r["title"] == "Demo video 11"] == ["yes"]
 assert all(r["outlier"] == "no" for r in rows if r["views"] == "40")
 PY3
 then ok "yt-signals flags the one outlier per channel, marks Shorts and your own channel"; else bad "yt-signals outliers"; fi
+if "$PYV" -I - "$BIN" <<'PYLEN'
+import datetime as dt, sys
+sys.path.insert(0, sys.argv[1])
+import _yt
+vids = [{"video_id": str(s), "title": "t", "published": "2026-11-01T00:00:00Z", "duration_s": s, "views": 100}
+        for s in (61, 180, 181)]
+rows = _yt.build_rows([("c", "@c", False, vids)], dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc), 3.0, 3)
+got = {r["duration_s"]: r["is_short"] for r in rows}
+assert got == {61: "yes", 180: "yes", 181: "no"}, got
+PYLEN
+then ok "yt-signals counts videos up to 3 minutes as Shorts"; else bad "yt-signals Shorts length"; fi
 if "$PYV" -I - "$BIN" <<'PY5'
 import datetime as dt, sys
 sys.path.insert(0, sys.argv[1])
