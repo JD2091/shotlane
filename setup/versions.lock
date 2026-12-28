@@ -35,6 +35,14 @@ OPENWHISPR_URL=https://github.com/OpenWhispr/openwhispr/releases/download/v1.12.
 OPENWHISPR_SHA256=1554c5a67a616a4bf16c8e57a4a63fab3a3bfb8947c7a94daf2d59885f83ea28
 OPENWHISPR_TEAM_ID=T832773L2J
 
+# Cap ADD-ON (AGPL-3.0 app, separate program; signed and notarized Mac app, installed only by setup/addons/cap.sh)
+# Cap publishes no checksum, so this SHA-256 is one we computed ourselves on the first download (2026-12-28).
+# It guards against a changed file, not against a bad release by Cap.
+CAP_VERSION=0.7.1
+CAP_URL=https://cdn.crabnebula.app/asset/01M9QZSYVXN6PZ162JPBVM2QBE?from=%7B%22orgSlug%22%3A%22cap%22%2C%22appSlug%22%3A%22cap%22%2C%22publicPlatform%22%3A%22dmg-aarch64%22%7D
+CAP_SHA256=aceaec9f1fdcda7ab1a16574b58db0ce29ab90c64481c09263cd8c4fb9a07366
+CAP_TEAM_ID=47B7FCLL43
+
 # HyperFrames CLI (Apache-2.0), installed from setup/hyperframes/package-lock.json
 HYPERFRAMES_VERSION=0.10.56
 

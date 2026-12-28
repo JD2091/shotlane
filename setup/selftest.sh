@@ -315,6 +315,34 @@ check "openwhispr add-on remove" "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.s
 check "openwhispr add-on remove again (safe to re-run)" "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" remove
 if "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" check >/dev/null 2>&1; then bad "openwhispr add-on check must fail after remove"; else ok "openwhispr add-on check fails after remove"; fi
 
+# Cap add-on: a fake disk image with a fake app, a fake home and Applications folder, so nothing goes online.
+CAPSRC="$T/cap-src/Cap.app/Contents"; mkdir -p "$CAPSRC"
+printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>9999.2.2</string></dict></plist>\n' > "$CAPSRC/Info.plist"
+hdiutil create -quiet -fs HFS+ -volname CapTest -srcfolder "$T/cap-src" -format UDZO "$T/Cap-test.dmg" >/dev/null 2>&1 || true
+if [ -f "$T/Cap-test.dmg" ]; then
+  CAPH="$T/caphome"; CAPA="$T/capapps"; mkdir -p "$CAPH"
+  CAP_ENV=(env SHOTLANE_HOME="$CAPH" SHOTLANE_APPS_DIR="$CAPA" SHOTLANE_ADDON_TEST=1 CAP_VERSION=9999.2.2 CAP_URL="file://$T/Cap-test.dmg" CAP_SHA256="$(shasum -a 256 "$T/Cap-test.dmg" | awk '{print $1}')")
+  check "cap add-on info" "${CAP_ENV[@]}" "$REPO/setup/addons/cap.sh" info
+  check "cap add-on install" "${CAP_ENV[@]}" "$REPO/setup/addons/cap.sh" install
+  check "cap add-on install again (safe to re-run)" "${CAP_ENV[@]}" "$REPO/setup/addons/cap.sh" install
+  check "cap add-on check" "${CAP_ENV[@]}" "$REPO/setup/addons/cap.sh" check
+  if [ -d "$CAPA/Cap.app" ]; then ok "cap app lands in the Applications folder in the home folder"; else bad "cap app missing after install"; fi
+  MOUNTS="$(mount)"
+  if [[ "$MOUNTS" == *"$CAPH/tmp/cap-mnt"* ]]; then bad "cap install must unmount the disk image"; else ok "cap install unmounts the disk image"; fi
+  check "cap add-on remove before the checksum test" "${CAP_ENV[@]}" "$REPO/setup/addons/cap.sh" remove
+  if "${CAP_ENV[@]}" CAP_SHA256=0000000000000000000000000000000000000000000000000000000000000000 "$REPO/setup/addons/cap.sh" install >/dev/null 2>&1; then bad "cap add-on must reject a wrong checksum"; else ok "cap add-on rejects a wrong checksum"; fi
+  if [ -d "$CAPA/Cap.app" ]; then bad "cap app must not be installed after a checksum failure"; else ok "cap leaves nothing behind after a checksum failure"; fi
+  mkdir -p "$CAPA/Cap.app"
+  if "${CAP_ENV[@]}" "$REPO/setup/addons/cap.sh" install >/dev/null 2>&1; then bad "cap must not overwrite an app it did not install"; else ok "cap will not overwrite an app it did not install"; fi
+  rm -rf "$CAPA/Cap.app"
+  check "cap add-on install after clean-up" "${CAP_ENV[@]}" "$REPO/setup/addons/cap.sh" install
+  check "cap add-on remove" "${CAP_ENV[@]}" "$REPO/setup/addons/cap.sh" remove
+  check "cap add-on remove again (safe to re-run)" "${CAP_ENV[@]}" "$REPO/setup/addons/cap.sh" remove
+  if "${CAP_ENV[@]}" "$REPO/setup/addons/cap.sh" check >/dev/null 2>&1; then bad "cap add-on check must fail after remove"; else ok "cap add-on check fails after remove"; fi
+else
+  bad "could not make a test disk image for the cap add-on"
+fi
+
 # analytics-stats (fixture export with the columns YouTube Studio uses)
 cat > "$T/studio-export.csv" <<'CSV'
 Content,Video title,Video publish time,Duration,Views,Watch time (hours),Subscribers,Impressions,Impressions click-through rate (%),Average view duration,Average percentage viewed (%)
