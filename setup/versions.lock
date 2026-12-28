@@ -28,6 +28,13 @@ YTDLP_VERSION=2026.12.12
 YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos
 YTDLP_SHA256=1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619
 
+# OpenWhispr ADD-ON (MIT; signed and notarized Mac app by Gizmo Labs Inc., installed only by setup/addons/openwhispr.sh)
+# SHA-256 is the digest GitHub shows for the release file (checked again by hand on the first real download).
+OPENWHISPR_VERSION=1.12.8
+OPENWHISPR_URL=https://github.com/OpenWhispr/openwhispr/releases/download/v1.12.8/OpenWhispr-1.12.8-arm64-mac.zip
+OPENWHISPR_SHA256=1554c5a67a616a4bf16c8e57a4a63fab3a3bfb8947c7a94daf2d59885f83ea28
+OPENWHISPR_TEAM_ID=T832773L2J
+
 # HyperFrames CLI (Apache-2.0), installed from setup/hyperframes/package-lock.json
 HYPERFRAMES_VERSION=0.10.56
 

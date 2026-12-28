@@ -293,6 +293,28 @@ check "yt-dlp add-on remove" "${ADDON_ENV[@]}" "$REPO/setup/addons/yt-dlp.sh" re
 check "yt-dlp add-on remove again (safe to re-run)" "${ADDON_ENV[@]}" "$REPO/setup/addons/yt-dlp.sh" remove
 if "${ADDON_ENV[@]}" "$REPO/setup/addons/yt-dlp.sh" check >/dev/null 2>&1; then bad "yt-dlp add-on check must fail after remove"; else ok "yt-dlp add-on check fails after remove"; fi
 
+# OpenWhispr add-on: a fake app zip and a fake home and Applications folder, so nothing goes online.
+OWSRC="$T/ow-src/OpenWhispr.app/Contents"; mkdir -p "$OWSRC"
+printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>9999.1.1</string></dict></plist>\n' > "$OWSRC/Info.plist"
+ditto -c -k --keepParent "$T/ow-src/OpenWhispr.app" "$T/OpenWhispr-test.zip"
+OWH="$T/owhome"; OWA="$T/owapps"; mkdir -p "$OWH"
+OW_ENV=(env SHOTLANE_HOME="$OWH" SHOTLANE_APPS_DIR="$OWA" SHOTLANE_ADDON_TEST=1 OPENWHISPR_VERSION=9999.1.1 OPENWHISPR_URL="file://$T/OpenWhispr-test.zip" OPENWHISPR_SHA256="$(shasum -a 256 "$T/OpenWhispr-test.zip" | awk '{print $1}')")
+check "openwhispr add-on info" "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" info
+check "openwhispr add-on install" "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" install
+check "openwhispr add-on install again (safe to re-run)" "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" install
+check "openwhispr add-on check" "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" check
+if [ -d "$OWA/OpenWhispr.app" ]; then ok "openwhispr app lands in the Applications folder in the home folder"; else bad "openwhispr app missing after install"; fi
+check "openwhispr add-on remove before the checksum test" "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" remove
+if "${OW_ENV[@]}" OPENWHISPR_SHA256=0000000000000000000000000000000000000000000000000000000000000000 "$REPO/setup/addons/openwhispr.sh" install >/dev/null 2>&1; then bad "openwhispr add-on must reject a wrong checksum"; else ok "openwhispr add-on rejects a wrong checksum"; fi
+if [ -d "$OWA/OpenWhispr.app" ]; then bad "openwhispr app must not be installed after a checksum failure"; else ok "openwhispr leaves nothing behind after a checksum failure"; fi
+mkdir -p "$OWA/OpenWhispr.app"
+if "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" install >/dev/null 2>&1; then bad "openwhispr must not overwrite an app it did not install"; else ok "openwhispr will not overwrite an app it did not install"; fi
+rm -rf "$OWA/OpenWhispr.app"
+check "openwhispr add-on install after clean-up" "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" install
+check "openwhispr add-on remove" "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" remove
+check "openwhispr add-on remove again (safe to re-run)" "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" remove
+if "${OW_ENV[@]}" "$REPO/setup/addons/openwhispr.sh" check >/dev/null 2>&1; then bad "openwhispr add-on check must fail after remove"; else ok "openwhispr add-on check fails after remove"; fi
+
 # analytics-stats (fixture export with the columns YouTube Studio uses)
 cat > "$T/studio-export.csv" <<'CSV'
 Content,Video title,Video publish time,Duration,Views,Watch time (hours),Subscribers,Impressions,Impressions click-through rate (%),Average view duration,Average percentage viewed (%)
