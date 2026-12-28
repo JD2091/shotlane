@@ -16,6 +16,9 @@ Which files are moved:
   --match TEXT   files whose name contains TEXT
   --all          every file in inbox/
 
+If nothing matches, the files left in inbox/ are listed. Recordings from Cap, for example, are named by date,
+so use --all or --match for those.
+
 Safe to run again: files already in raw/ are never overwritten.
 Options:
   --workspace DIR   Workspace folder (default: ~/ShotLane/workspace, or SHOTLANE_WORKSPACE)
@@ -47,12 +50,12 @@ for d in raw work captions exports thumbnails; do mkdir -p "$proj/$d"; done
 say "Project folder ready: $proj"
 
 [ "$all" = 1 ] || match="${match:-$slug}"
-moved=0 kept=0 skipped=0
+moved=0 kept=0 skipped=0 unmatched=()
 while IFS= read -r -d '' f; do
   name="$(basename "$f")"
   case "$name" in .*) continue ;; esac
   if [ "$all" = 0 ]; then
-    case "$name" in *"$match"*) : ;; *) skipped=$((skipped + 1)); continue ;; esac
+    case "$name" in *"$match"*) : ;; *) skipped=$((skipped + 1)); unmatched+=("$name"); continue ;; esac
   fi
   dest="$proj/raw/$name"
   if [ -e "$dest" ]; then
@@ -71,4 +74,12 @@ done < <(find "$inbox" -maxdepth 1 -type f -print0 | sort -z)
 
 say ""
 say "Done: $moved file(s) moved, $kept already there, $skipped in inbox/ not matching."
-[ "$moved" -gt 0 ] || [ "$kept" -gt 0 ] || say "Tip: put your recordings in $inbox and run this again."
+if [ "$moved" -eq 0 ] && [ "$kept" -eq 0 ]; then
+  if [ "$skipped" -gt 0 ]; then
+    say "Nothing was moved: none of these files in inbox/ has \"$match\" in its name:"
+    for n in "${unmatched[@]}"; do say "  $n"; done
+    say "To bring them in, run this again with --all (every file in inbox/) or with --match and some text from the file name."
+  else
+    say "Tip: put your recordings in $inbox and run this again."
+  fi
+fi

@@ -9,7 +9,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/new-video" *), Bash("${CLAUDE_PLU
 1. Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pipeline-rules.md` first.
 2. If `~/ShotLane/workspace/profile/` doesn't exist, ask the creator to run `/setup` first and stop.
 3. Ask for a short name for the video (lowercase letters, numbers and dashes, like `my-first-reel`) and what it's about, in their own words.
-4. Tell them recordings go in the `inbox` folder of their ShotLane workspace (offer to open it). Then run `"${CLAUDE_PLUGIN_ROOT}/bin/new-video" <name>` (or `--all` if they say every file is for this video). It copies, checks and only then removes from the inbox.
+4. Tell them recordings go in the `inbox` folder of their ShotLane workspace (offer to open it). Then run `"${CLAUDE_PLUGIN_ROOT}/bin/new-video" <name>` (or `--all` if they say every file is for this video). It copies, checks and only then removes from the inbox. Recordings from Cap are named by date, not by video, so a plain run may report "Nothing was moved" and list the files: show the creator that list, ask which belong to this video, then re-run with `--all` or `--match <text from the name>`.
 5. Decide the starting stage:
    - no recording yet → director (brief and shot checklist), then writer, then the teleprompter (`/studio`)
    - a recording and no script → director, then writer (script from what was said)

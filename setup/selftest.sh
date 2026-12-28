@@ -88,6 +88,13 @@ check "new-video moves the recording into raw/" "$BIN/new-video" selftest-demo
 RAW="$T/ws/projects/selftest-demo/raw/selftest-demo.mp4"
 if [ -f "$RAW" ] && [ ! -e "$T/ws/inbox/selftest-demo.mp4" ]; then ok "inbox is emptied only after the copy is checked"; else bad "inbox/raw state after new-video"; fi
 check "new-video is safe to run again" "$BIN/new-video" selftest-demo
+# new-video: a recording whose name does not contain the project name (for example a Cap recording) must be reported, not ignored
+cp "$SAMPLE" "$T/ws/inbox/Built-in Retina Display (Display) 2026-12-28 04.22 PM.mp4"
+"$BIN/new-video" selftest-other >"$T/nv-other.txt" 2>&1 || true
+if [ -f "$T/ws/inbox/Built-in Retina Display (Display) 2026-12-28 04.22 PM.mp4" ]; then ok "new-video leaves a non-matching recording in inbox/"; else bad "new-video must not move a non-matching recording"; fi
+if grep -q "Built-in Retina Display" "$T/nv-other.txt" && grep -q -e "--all" "$T/nv-other.txt" && ! grep -q "put your recordings in" "$T/nv-other.txt"; then ok "new-video names the non-matching files and says how to bring them in"; else bad "new-video must list non-matching inbox files and mention --all"; fi
+"$BIN/new-video" selftest-other --all >/dev/null 2>&1 || true
+if [ -f "$T/ws/projects/selftest-other/raw/Built-in Retina Display (Display) 2026-12-28 04.22 PM.mp4" ]; then ok "new-video --all brings a Cap-named recording in"; else bad "new-video --all with a name that has spaces and brackets"; fi
 
 # export presets
 "$BIN/export" "$RAW" reel >/dev/null && R="$T/ws/projects/selftest-demo/exports/selftest-demo-reel.mp4"
