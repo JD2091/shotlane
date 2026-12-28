@@ -21,6 +21,37 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-28: Phase 6b: Ghost Editor dropped, OpenWhispr and Cap added as add-ons
+Phase 6 is now 6a (plumbing and providers, done), 6b (this entry) and 6c (VoiceStudio, the native Shorts and talking-head flows, Remotion skills add-on, add-on docs).
+**Done:**
+- Read Ghost Editor v0.5.0 (commit `3f0fd7d`, MIT). Jeet chose to **drop it** (Decision 65): it needs Homebrew and the system pip, installs outside `~/ShotLane/`, tells Claude to spawn a subagent per reel, has a social-posting path and run-time downloads. Removed from the `tech-demo` profile add-ons, the plan, the tool tables and the editor skill. Reuse of its ideas is Open Q #36 (a separate research and planning session).
+- `setup/addons/openwhispr.sh` (`info`, `install`, `check`, `remove`): pinned release `.zip`, SHA-256 from GitHub, `codesign` and Team ID check, installs to `~/Applications/OpenWhispr.app`, never overwrites an app it did not install. Installed for real on Jeet's Mac. Jeet did the in-app setup (local model Ribbon 1, no sign-in, analytics and model-list updates off, auto-update off in System). Glossary import tested: Settings, System, Import Hub, Dragon NaturallySpeaking `.txt` (one word per line). Dictation spelled FFmpeg and HyperFrames correctly. Doc page `docs/addons/openwhispr.md`.
+- `setup/addons/cap.sh`: pinned `.dmg` with a SHA-256 we computed ourselves (Cap publishes none), opened read-only and hidden, signature and Team ID checked, copied to `~/Applications/Cap.app`, unmounted. Installed for real. Jeet set recordings to `workspace/inbox/`, Studio Mode, telemetry off, updates off. A test recording exported as an `.mp4` into `inbox/`, next to Cap's own `.cap` project folder. Doc page `docs/addons/cap.md`.
+- `bin/new-video`: when nothing in `inbox/` matches the project name it now lists the files and says to use `--all` or `--match` (before: "put your recordings in inbox", which was wrong). The `new-video` skill says so too. Test written first, seen failing, then fixed.
+- Selftest: 28 new add-on checks (OpenWhispr 13, Cap 15) and 3 for `new-video`, all with fake apps and no network. Full `selftest.sh` 222 passed, 0 failed. Shellcheck clean.
+- LICENSES.md rows for OpenWhispr and Cap. Decisions 65, 66, 67. Open Q #36 to #39. Commits `2d25f10`, `f59b79b`, `3074d6c`, `5e2df0f`, `12d5e10`, `3b2d3f7`, `972f10d`, `121ed6e`. Nothing pushed. Diff scanned: no personal data, keys or media.
+**Not done / carried over:**
+- Add-on doc pages have no screenshots (Open Q #39). `/doctor` reporting of the two add-ons is untested against a real profile (the real workspace has no `profile/`).
+- Cap and OpenWhispr network traffic not observed, and the OpenWhispr model licences not checked (Open Q #37). Cap pin and signer name (Open Q #38).
+- Plan item 8 (enable and disable add-ons through `/setup`) waits for Phase 7.
+- A `bin/glossary-export` helper (profile glossary to a one-word-per-line file for OpenWhispr's import) was not built. Held back because `setup/selftest.sh` held another session's uncommitted edits.
+- Full 6b check on a fresh account is still deferred (Open Q #20).
+**Versions installed / pinned:**
+- OpenWhispr 1.12.8 (MIT, arm64 zip about 374 MB, about 930 MB installed, team T832773L2J), plus Ribbon 1 model (509 MB, picked in the app).
+- Cap 0.7.1 (AGPL-3.0, arm64 dmg about 110 MB, about 230 MB installed, team 47B7FCLL43). Both are in `~/Applications/`, pins in `setup/versions.lock`.
+**Decisions:** (also added to DECISIONS.md)
+- 65 Ghost Editor dropped, ideas reused later. 66 OpenWhispr from the zip, local-only guide. 67 Cap from the dmg, self-computed pin, saves to inbox.
+**Problems / workarounds:**
+- I typed the OpenWhispr SHA-256 from memory and it was wrong. Caught before any download and replaced with the exact digest from the GitHub API. Copy hashes by script, never by hand.
+- The OpenWhispr model download first failed with HTTP 502 (server side). Retry worked.
+- My first guide said "Model list updates" was on by default. The real app showed it off, so the guide was corrected. Likewise the auto-update switch was in System, not Privacy.
+- Six files (`bin/_lib.sh`, `_shorts.py`, `remove-silence`, `render-short`, `make-samples.sh`, and some of `setup/selftest.sh`) were changed by another session and are still **uncommitted and not reviewed by me**. I committed `selftest.sh` changes by building the staged file from HEAD plus my own block.
+- I read only part of Ghost Editor (docs, helper scripts, keyword searches), not every file. I used `gh` for the reading, no subagents.
+- Used the system `python3` for doc edits (fine on the builder's Mac, never in shipped scripts).
+**Next step:** First, look at the six uncommitted files (`git diff`), run the full selftest on them and commit or set them aside (they are the Shorts and silence-removal work). Then start Phase 6c with VoiceStudio: read its current install docs, licence and latest release (one tool at a time), and propose the plan for Jeet's OK. Research of the native talking-head and long-video-to-Shorts flows is Open Q #36, a separate session.
+
+---
+
 ## 2026-12-22: yt-dlp becomes an optional add-on (first app add-on)
 **Done:**
 - `setup/addons/yt-dlp.sh` (`info`, `install`, `check`, `remove`): installs the pinned, checksummed binary into `~/ShotLane/addons/yt-dlp/`. Safe to run twice.
