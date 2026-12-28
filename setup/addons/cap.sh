@@ -29,9 +29,10 @@ Set it up (this is done inside Cap, ShotLane can't click for you):
   2. Allow Screen Recording and Microphone when macOS asks (Camera only if you want your face on screen).
      macOS may ask you to quit and reopen Cap after you allow Screen Recording.
   3. Do not sign in. Choose Studio Mode (it records on your Mac). Do not use Instant Mode: it uploads while you record.
-  4. In Cap's settings, switch off automatic updates if you find that switch (ShotLane pins version $CAP_VERSION).
-  5. After a recording, export it from Cap and tell Claude where it is, or drag it into
-     ~/ShotLane/workspace/inbox/ in Finder.
+  4. In Cap's settings: set the recordings location to ~/ShotLane/workspace/inbox/, switch off automatic
+     updates (ShotLane pins version $CAP_VERSION) and switch off telemetry in the privacy settings.
+  5. After a recording, export it from Cap (the Save box should open in inbox). Tell Claude the .mp4 is there.
+     Cap also keeps its own editable project, a folder ending in .cap, next to it. Leave that folder alone.
 TXT
 }
 
@@ -43,8 +44,8 @@ Cap (screen recorder)
   Licence: AGPL-3.0 (some parts MIT). Fine to use as a separate app. ShotLane never copies or bundles its code.
   Signed and notarized by Apple's check. The signing name is an individual's name, not a company name.
   What leaves your Mac: nothing in Studio Mode when you are not signed in. Instant Mode and Cap Cloud upload your
-        recording, so do not use them. The app may check for updates and send usage data, which we have not
-        checked yet (see docs/addons/cap.md).
+        recording, so do not use them. Its settings have switches for
+        automatic updates and telemetry. Switch both off (see docs/addons/cap.md).
   Where it goes: ~/Applications/Cap.app (no admin password). Remove it with the remove command.
   Version: $CAP_VERSION. Cap publishes no checksum, so ShotLane checks the download against a fingerprint it
         computed itself. That catches a changed file, not a bad release.
