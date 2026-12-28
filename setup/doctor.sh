@@ -110,6 +110,17 @@ check_tool python  "Python"  "$H/.venv/bin/python" "Python $PYTHON_VERSION" "$H/
 check_tool hyperframes "HyperFrames" "$TOOLS/hyperframes/node_modules/.bin/hyperframes" "$HYPERFRAMES_VERSION" \
   env PATH="$TOOLS/node/bin:/usr/bin:/bin" "$TOOLS/hyperframes/node_modules/.bin/hyperframes" --version
 
+# GSAP is a script file, not a program, so read its version from its package file.
+gsap_dir="$TOOLS/hyperframes/node_modules/gsap"
+gsap_ver="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$gsap_dir/package.json" 2>/dev/null | head -n 1 || true)"
+if [ ! -s "$gsap_dir/dist/gsap.min.js" ]; then
+  add gsap fail "GSAP (animations)" "Not installed." "$FIX_INSTALL"
+elif [ "$gsap_ver" != "$GSAP_VERSION" ]; then
+  add gsap warn "GSAP (animations)" "Version is \"$gsap_ver\", expected $GSAP_VERSION." "$FIX_INSTALL"
+else
+  add gsap ok "GSAP (animations)" "$gsap_ver" ""
+fi
+
 # --- browser for motion graphics ---------------------------------------------
 # HyperFrames draws templates in a Chrome-type browser. We use one already on the Mac.
 br=""

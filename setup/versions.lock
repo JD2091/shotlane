@@ -38,6 +38,10 @@ OPENWHISPR_TEAM_ID=T832773L2J
 # HyperFrames CLI (Apache-2.0), installed from setup/hyperframes/package-lock.json
 HYPERFRAMES_VERSION=0.10.56
 
+# GSAP (Webflow's Standard "No Charge" licence, not open source; never bundled), the animation library the
+# templates use. Installed from the same package-lock.json: keep this version and that file in step.
+GSAP_VERSION=3.15.0
+
 # Whisper model (MLX conversion of large-v3-turbo, Hugging Face, pinned commit)
 WHISPER_MODEL_NAME=whisper-large-v3-turbo
 WHISPER_MODEL_REPO=mlx-community/whisper-large-v3-turbo

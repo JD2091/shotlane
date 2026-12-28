@@ -35,7 +35,7 @@ Fonts: Inter (SIL Open Font License, files and licence in `_shared/fonts/`) is b
 
 ## How it works
 
-`render-template` copies a template and `_shared/` into a temporary folder, fills in the size, brand and text, and calls the HyperFrames CLI. It uses a Chrome-type browser that is already installed, and HyperFrames' own usage reporting is switched off. Nothing is uploaded.
+`render-template` copies a template and `_shared/` into a temporary folder, fills in the size, brand and text, copies in the animation library (GSAP, installed by `/setup`, not part of this repo), and calls the HyperFrames CLI. Templates must not load anything from the web: the selftest fails if one does. It uses a Chrome-type browser that is already installed, and HyperFrames' own usage reporting is switched off. Nothing is uploaded.
 
 ## Previews
 

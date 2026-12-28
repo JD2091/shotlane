@@ -6,6 +6,7 @@ set -euo pipefail
 
 TEMPLATES="$REPO_DIR/templates/hyperframes"
 HF="$TOOLS/hyperframes/node_modules/.bin/hyperframes"
+GSAP="$TOOLS/hyperframes/node_modules/gsap/dist/gsap.min.js"
 
 usage() {
   cat <<'USAGE'
@@ -59,6 +60,7 @@ case "$tpl" in title-card|lower-third|step-callout|before-after|outro-cta|thumbn
   usage_error "I don't know a template called '$tpl'. Choose one of: title-card, lower-third, step-callout, before-after, outro-cta, thumbnail, word-captions." ;; esac
 need_tools python
 [ -x "$HF" ] || die "HyperFrames is not installed. Run /setup first."
+[ -s "$GSAP" ] || die "The animation library (GSAP) is not installed. Run /setup to add it."
 [ -x "$TOOLS/node/bin/node" ] || die "Node is not installed. Run /setup first."
 [ "$brand" = "-" ] || need_file "$brand"
 [ "$inputs" = "-" ] || need_file "$inputs"
@@ -105,6 +107,8 @@ if [ -n "$words" ]; then
 fi
 "$PY" -I "$HELPER" stage-template "$TEMPLATES/$tpl" "$work/project" "$brand" "$inputs" "$w" "$h" "$dur" >> "$SL_LOG" 2>&1 \
   || die "I could not prepare the $tpl template. Check that your brand and inputs files are valid JSON."
+# The templates load GSAP from this local copy, never from the web. It is not part of the repo.
+cp "$GSAP" "$work/project/_shared/gsap.min.js" || die "I could not copy the animation library (GSAP)."
 
 # Use a browser that is already on this Mac. HyperFrames only downloads one if none is found.
 if [ -z "${HYPERFRAMES_BROWSER_PATH:-}" ]; then

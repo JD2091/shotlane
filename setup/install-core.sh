@@ -12,7 +12,7 @@ Usage: install-core.sh [--home DIR] [--skip-model] [--help]
 
 Installs the ShotLane core tools into DIR (default: ~/ShotLane):
   FFmpeg + ffprobe, uv, Python 3.12 environment (mlx-whisper, MarkItDown),
-  Node.js, the HyperFrames CLI and the Whisper speech model.
+  Node.js, the HyperFrames CLI, GSAP and the Whisper speech model.
 
 Every download is checked against setup/versions.lock. Anything that does
 not match is thrown away and the install stops.
@@ -165,10 +165,10 @@ fi
 # --- HyperFrames CLI --------------------------------------------------------
 HF_DIR="$TOOLS/hyperframes"
 KEY="hf$HYPERFRAMES_VERSION+$(sha_of "$SCRIPT_DIR/hyperframes/package-lock.json")"
-if stamp_ok hyperframes "$KEY" && [ -e "$HF_DIR/node_modules/.bin/hyperframes" ]; then
-  say "[5/7] HyperFrames $HYPERFRAMES_VERSION: already installed"
+if stamp_ok hyperframes "$KEY" && [ -e "$HF_DIR/node_modules/.bin/hyperframes" ] && [ -s "$HF_DIR/node_modules/gsap/dist/gsap.min.js" ]; then
+  say "[5/7] HyperFrames $HYPERFRAMES_VERSION and GSAP $GSAP_VERSION: already installed"
 else
-  say "[5/7] Installing HyperFrames $HYPERFRAMES_VERSION (motion graphics, about 100 MB)..."
+  say "[5/7] Installing HyperFrames $HYPERFRAMES_VERSION and GSAP $GSAP_VERSION (motion graphics, about 100 MB)..."
   rm -rf "$HF_DIR"; mkdir -p "$HF_DIR"
   cp "$SCRIPT_DIR/hyperframes/package.json" "$SCRIPT_DIR/hyperframes/package-lock.json" "$HF_DIR/"
   (
@@ -176,6 +176,7 @@ else
     PATH="$TOOLS/node/bin:/usr/bin:/bin" npm_config_cache="$H/cache/npm" npm_config_update_notifier=false \
       npm ci --ignore-scripts --no-audit --no-fund
   ) >>"$LOGFILE" 2>&1 || fail "HyperFrames could not be installed."
+  [ -s "$HF_DIR/node_modules/gsap/dist/gsap.min.js" ] || fail "GSAP (the animation library) did not install as expected."
   stamp_set hyperframes "$KEY"
 fi
 
