@@ -95,6 +95,10 @@ if [ -f "$T/ws/inbox/Built-in Retina Display (Display) 2026-12-28 04.22 PM.mp4" 
 if grep -q "Built-in Retina Display" "$T/nv-other.txt" && grep -q -e "--all" "$T/nv-other.txt" && ! grep -q "put your recordings in" "$T/nv-other.txt"; then ok "new-video names the non-matching files and says how to bring them in"; else bad "new-video must list non-matching inbox files and mention --all"; fi
 "$BIN/new-video" selftest-other --all >/dev/null 2>&1 || true
 if [ -f "$T/ws/projects/selftest-other/raw/Built-in Retina Display (Display) 2026-12-28 04.22 PM.mp4" ]; then ok "new-video --all brings a Cap-named recording in"; else bad "new-video --all with a name that has spaces and brackets"; fi
+# new-video: Cap's editable project folder (.cap) stays in inbox/; only the exported .mp4 is a recording (Decision 67)
+mkdir -p "$T/ws/inbox/selftest-cap.cap/content"; : > "$T/ws/inbox/selftest-cap.cap/project-config.json"
+"$BIN/new-video" selftest-cap --all >/dev/null 2>&1 || true
+if [ -d "$T/ws/inbox/selftest-cap.cap" ] && [ ! -e "$T/ws/projects/selftest-cap/raw/selftest-cap.cap" ]; then ok "new-video leaves Cap's .cap project folder in inbox/"; else bad "new-video must not move a .cap folder"; fi
 
 # export presets
 "$BIN/export" "$RAW" reel >/dev/null && R="$T/ws/projects/selftest-demo/exports/selftest-demo-reel.mp4"
@@ -292,19 +296,19 @@ if SHOTLANE_KEYCHAIN_SERVICE="ShotLane-selftest-none-$$" "$BIN/yt-signals" --cha
 
 # doctor: optional services and add-ons (a temporary home that borrows the real Python environment)
 DH="$T/doctor-home"; mkdir -p "$DH/workspace/profile" "$DH/addons"; ln -s "$SHOTLANE_HOME/.venv" "$DH/.venv"
-printf 'providers: [youtube]\naddons: [ghost-editor]\n' > "$DH/workspace/profile/profile.yaml"
+printf 'providers: [youtube]\naddons: [cap]\n' > "$DH/workspace/profile/profile.yaml"
 SHOTLANE_KEYCHAIN_SERVICE="ShotLane-selftest-none-$$" "$SCRIPT_DIR/doctor.sh" --home "$DH" --json > "$T/doctor.json" 2>/dev/null || true
 if "$PYV" -I - "$T/doctor.json" <<'PY4'
 import json, sys
 c = {x["id"]: x for x in json.load(open(sys.argv[1]))["checks"]}
 assert c["provider-youtube"]["status"] == "warn" and "no key" in c["provider-youtube"]["detail"]
 assert c["provider-pexels"]["status"] == "ok" and c["provider-pexels"]["detail"] == "Off"
-assert c["addon-ghost-editor"]["status"] == "warn"
+assert c["addon-cap"]["status"] == "warn"
 PY4
 then ok "doctor warns about a service switched on with no key, and an add-on that isn't installed"; else bad "doctor provider and add-on checks"; fi
-mkdir -p "$DH/addons/ghost-editor"; : > "$DH/addons/ghost-editor/installed"
+mkdir -p "$DH/addons/cap"; : > "$DH/addons/cap/installed"
 SHOTLANE_KEYCHAIN_SERVICE="ShotLane-selftest-none-$$" "$SCRIPT_DIR/doctor.sh" --home "$DH" --json > "$T/doctor.json" 2>/dev/null || true
-if grep -q '"id":"addon-ghost-editor","status":"ok"' "$T/doctor.json"; then ok "doctor reports an installed add-on as on"; else bad "doctor installed add-on"; fi
+if grep -q '"id":"addon-cap","status":"ok"' "$T/doctor.json"; then ok "doctor reports an installed add-on as on"; else bad "doctor installed add-on"; fi
 
 # stock-credit, music and duck-music (generated tones: speech = 1000 Hz for 1 to 4 s, music = 220 Hz)
 MW="$T/mws"; mkdir -p "$MW/profile" "$MW/projects/demo"; printf 'music: library\n' > "$MW/profile/profile.yaml"
@@ -413,9 +417,9 @@ fi
 cat > "$T/studio-export.csv" <<'CSV'
 Content,Video title,Video publish time,Duration,Views,Watch time (hours),Subscribers,Impressions,Impressions click-through rate (%),Average view duration,Average percentage viewed (%)
 Total,,,,1350,38,4,17500,4.9,0:48,
-a1,Video A,"Dec 1, 2026",180,100,5,0,2000,3.5,1:10,38
+a1,Video A,"Dec 1, 2026",380,100,5,0,2000,3.5,1:10,38
 a2,Video B,"Dec 2, 2026",200,150,6,1,2500,5.2,1:30,45
-a3,Video C,"Dec 3, 2026",90,900,20,3,9000,8.1,0:45,75
+a3,Video C,"Dec 3, 2026",290,900,20,3,9000,8.1,0:45,75
 a4,Video D,"Dec 4, 2026",300,80,3,0,1800,2.9,0:50,17
 a5,Video E,"Dec 5, 2026",240,120,4,0,2200,4.4,1:20,33
 CSV
@@ -445,6 +449,7 @@ r8,Long G,"Jan 8, 2026",360,350,7,0,0:01:50,3900,4.5
 r9,Long H,"Jan 9, 2026",330,600,11,0,0:02:20,5500,6.5
 s1,Short A,"Jan 10, 2026",30,5000,3,1,0:00:20,9000,1.0
 s2,Short B,"Jan 11, 2026",45,3000,2,0,0:00:25,8000,2.0
+s3,Short C,"Jan 12, 2026",150,2000,1,0,0:01:00,7000,1.5
 d1,Draft,,320,0,0,0,0:00:00,0,
 CSV
 check "analytics-stats real headers" "$BIN/analytics-stats" "$T/studio-real.csv" --out "$T/stats-real.json"
@@ -455,7 +460,8 @@ assert d["columns_missing"] == [], d["columns_missing"]
 assert d["videos"] == 9, d["videos"]
 assert d["top_by_ctr"][0]["title"] == "Long C" and d["bottom_by_ctr"][0]["title"] == "Long D", (d["top_by_ctr"], d["bottom_by_ctr"])
 assert all(v["title"] != "Tiny D" for v in d["top_by_ctr"] + d["bottom_by_ctr"])
-assert d["shorts"]["videos"] == 2 and d["shorts"]["top_by_views"][0]["title"] == "Short A"
+assert d["shorts"]["videos"] == 3 and d["shorts"]["top_by_views"][0]["title"] == "Short A"  # Short C is 150 s: Shorts go up to 3 minutes (Decision 70)
+assert d["shorts"]["max_seconds"] == 180
 assert d["notes"]["skipped_no_publish_date"] == 1
 assert d["medians"]["views"] == 450, d["medians"]
 PY3

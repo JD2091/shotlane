@@ -628,7 +628,8 @@ def cmd_analytics_stats(args):
     ap.add_argument("--csv", required=True)
     ap.add_argument("--min", type=int, default=8, help="fewest videos needed (default 8)")
     ap.add_argument("--demo", action="store_true", help="test data: skip the minimum-videos check")
-    ap.add_argument("--short-seconds", type=float, default=60, help="videos this long or shorter are Shorts (default 60)")
+    # Same rule as bin/_yt.py (Decision 70): YouTube counts vertical or square videos up to 3 minutes as Shorts.
+    ap.add_argument("--short-seconds", type=float, default=180, help="videos this long or shorter are Shorts (default 180)")
     ap.add_argument("--min-impressions", type=float, default=1000,
                     help="videos with fewer impressions are left out of the CTR and percent-viewed rankings (default 1000)")
     ap.add_argument("--retention", help="CSV with columns position (seconds or percent) and retention percent")
