@@ -48,7 +48,7 @@ Zero-terminal rules (every component must follow these):
 | Tier | Components | Default |
 |---|---|---|
 | **Core** | FFmpeg (static arm64 build), FFmpeg Skill, mlx-whisper (fast captions on Apple silicon), HyperFrames (motion graphics), MarkItDown, the pipeline skills and scripts | Always installed |
-| **Add-ons** | Ghost Editor (talking-head reels), Claude Shorts (long video → Shorts), Cap (screen recording), OpenWhispr (dictation), VoiceStudio (local voiceover) | Off. Chosen in `/setup` |
+| **Add-ons** | Cap (screen recording), OpenWhispr (dictation), VoiceStudio (local voiceover) | Off. Chosen in `/setup` |
 | **Optional providers** | YouTube Data API (real trend and competitor data, free tier), Pexels / Pixabay stock B-roll (free key), a royalty-free music library, AI image or video generation (bring your own API key), paid voice APIs | Off, behind an explicit opt-in that shows the cost. Paid providers respect a **monthly spending cap** set in the profile (default $0, so nothing paid until the creator raises it) |
 
 ### 1.3 Repo layout
@@ -117,7 +117,7 @@ Plus `brand.json` (colours, fonts, logo path, lower-third style), `glossary.txt`
 - VoiceStudio's default voice model (OmniVoice): **non-commercial (CC-BY-NC)**. Creators who earn money must pick a commercially licensed model.
 - **Remotion:** free for individuals and for-profit organisations of up to 3 people (and non-profits); **paid Company License for 4 or more**. Claude Shorts used Remotion for its final render step; ShotLane replaces that step with `bin/render-short` (FFmpeg + libass, Decision 57), so add-on 2 no longer depends on Remotion.
 - HyperFrames: Apache-2.0 (the default for motion graphics, for that reason).
-- Whisper and mlx-whisper, FFmpeg Skill, Ghost Editor, Claude Shorts, OpenWhispr, MarkItDown: MIT. Confirm each at the pinned version. FFmpeg builds: LGPL or GPL depending on the build, so document which one we download.
+- Whisper and mlx-whisper, FFmpeg Skill, OpenWhispr, MarkItDown: MIT. Confirm each at the pinned version. FFmpeg builds: LGPL or GPL depending on the build, so document which one we download.
 - Music: default is none. Mixkit or other libraries are used only after checking their terms.
 - Pexels and Pixabay: free to use under their own licences. Record the source and attribution for every clip in the project's `credits.md`.
 - yt-dlp (optional add-on, for reference teardowns; decision 64): Unlicense, with GPLv3+ parts in the release binary. Downloading other people's videos may break the platform's terms. Use it only to **analyse** a video locally, never to reuse its footage, and let the creator upload their own file instead.
@@ -259,7 +259,7 @@ Turn the stage rules in Appendix A into skills (`skills/<stage>/SKILL.md`, plus 
 
 For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with screenshots, a `LICENSES.md` entry and a profile switch. **Read each add-on's skill files and scripts before first use** (they run with Claude Code's permissions), and pin the version.
 
-1. **Ghost Editor:** Apple silicon, about 4 GB. Install via its `docs/INSTALL.md`, reusing our core tools where possible. Optional Gemini and ElevenLabs keys stay off by default (the Gemini B-roll check sends video frames to Google; say so).
+1. **Ghost Editor (changed, Decision 65):** not installed and not an add-on. It needs Homebrew and the system Python, installs outside `~/ShotLane/`, tells Claude to spawn a subagent per reel, and has a social-posting path. We reuse its ideas in a ShotLane-native talking-head-to-reel flow, planned in a later session (Open Q #36). Its Gemini and ElevenLabs keys are left out.
 2. **Claude Shorts (changed, Decision 57):** the Remotion render step is replaced by ShotLane's own `bin/render-short`. Claude Shorts itself is **not installed** (Decision 58). We reuse its ideas (clip scoring, reframing, its JSON hand-off between stages) in our own skills and scripts.
 3. **Cap:** guided `.dmg` install. Set its save or export location to `workspace/inbox/` if that's possible, otherwise use a copy-to-inbox helper. Studio Mode, Cap Cloud off.
 4. **OpenWhispr:** guided `.dmg` install, local models only, the glossary imported as its custom word list if supported.
@@ -345,8 +345,8 @@ IDEA DISCOVERY (+ reference teardowns, YouTube signals) → [creator picks a top
 | Job | Tool |
 |---|---|
 | Trim, crop, merge, reframe, loudness, export | FFmpeg Skill plus `bin/export` |
-| Talking-head take → reel | Ghost Editor (add-on) |
-| Long video → Shorts | Claude Shorts (add-on) |
+| Talking-head take → reel | ShotLane-native flow (planned; ideas from Ghost Editor, Decision 65) |
+| Long video → Shorts | ShotLane-native flow with `bin/render-short` (Decisions 57, 58) |
 | Titles, lower-thirds, callouts, intro and outro, thumbnails | HyperFrames templates |
 | Captions | `bin/transcribe` (glossary applied). Add-ons' captions are also corrected with the glossary |
 | Audio | `bin/clean-audio` |
@@ -390,7 +390,7 @@ Do Not Disturb on, notifications hidden, a clean browser profile, bookmarks bar 
 - **Glossary:** Claude Code, HyperFrames, agent, workflow, Jeet.
 - **Idea signals:** community forum questions, community event questions, questions from peers (anonymised), YouTube suggestions for "AI agent / coding agent / automation", product release notes.
 - **Compliance rules:** no customer names or data, no third-party internal material, no unreleased or preview features without approval, demo accounts only, no Remotion-based features until the licence is confirmed. Co-speakers and organisers agree before talk clips are published, and audience faces are avoided.
-- **Voice:** own voice. **Music:** none. **Add-ons:** Ghost Editor, Claude Shorts (community content only), Cap, OpenWhispr. VoiceStudio is optional.
+- **Voice:** own voice. **Music:** none. **Add-ons:** Cap, OpenWhispr. VoiceStudio is optional.
 - **Brand:** to be supplied by Jeet in Phase 1.
 
 ---
