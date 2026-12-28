@@ -38,7 +38,7 @@ music: none
 languages: [en]
 
 addons: [cap, openwhispr]
-# Claude Shorts: community content only. VoiceStudio is optional.
+# VoiceStudio is optional.
 providers: []
 
 spending:
