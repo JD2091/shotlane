@@ -22,7 +22,7 @@ Options:
                     center: a plain centre crop (talking head), no zoom
   --face-box X,Y,W,H  where your camera bubble sits inside the recording, in pixels
                     (QuickTime puts it in a corner). It is cut out for the top panel and hidden
-                    in the screen panel.
+                    in the screen panel. It must be inside the picture, and not taller than it is wide.
   --zoom N          how far to zoom into the screen, 1.4 by default (higher = closer)
   --hook "TEXT"     a short title shown for the first few seconds
   --cursor FILE     cursor positions from a recorder (JSON list of {"t","x","y"} in pixels).
@@ -73,7 +73,7 @@ if [ -z "$brand" ]; then
 fi
 [ -z "$brand" ] || { need_file "$brand"; brand="$(abspath "$brand")"; }
 
-size="$("$FFPROBE" -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "$in" | head -n 1)"
+size="$(display_size "$in")"
 dur="$(duration_of "$in")"
 [ -n "$size" ] && [ -n "$dur" ] || die "I couldn't read the size or length of this video."
 
@@ -89,7 +89,7 @@ args=(plan --video "$in" --words "$words" --work "$work" --ffmpeg "$FFMPEG" --sr
 [ -z "$planout" ] || args+=(--plan-out "$(abspath "$planout")")
 [ ! -d "$SHOTLANE_HOME/fonts" ] || args+=(--fonts-dir "$SHOTLANE_HOME/fonts")
 "$PY" -I "$BIN_DIR/_shorts.py" "${args[@]}" 2>&1 | tee -a "$SL_LOG" | sed 's/^/  /' || true
-[ -f "$work/graph.txt" ] || die "I couldn't plan this Short. See the log for details."
+[ -f "$work/graph.txt" ] || die "I couldn't plan this Short. The reason is in the message above."
 
 say "Rendering (about as long as the clip, or less)..."
 audio=(-an); has_stream "$in" audio && audio=(-map 0:a -c:a aac -b:a 160k)

@@ -182,9 +182,42 @@ assert p["caption_events"] == 8 and p["hook"] is True, "caption count"
 PY
 then ok "render-short: the zoom window follows the moving square"; else bad "render-short plan: zoom did not follow / caption count"; fi
 # the white square must be visible in the zoomed panel at the end (a fixed crop would have lost it)
-white() { "$FF" -nostdin -hide_banner -loglevel error -ss "$1" -i "$T/short.mp4" -frames:v 1 -vf "crop=1080:900:0:700,format=gray" -f rawvideo - | "$PYV" -I -c "import sys; d=sys.stdin.buffer.read(); print(sum(1 for b in d if b>235))"; }
+white() { "$FF" -nostdin -hide_banner -loglevel error -ss "$1" -i "$T/short.mp4" -frames:v 1 -vf "crop=1080:590:0:800,format=gray" -f rawvideo - | "$PYV" -I -c "import sys; d=sys.stdin.buffer.read(); print(sum(1 for b in d if b>235))"; }
 if [ "$(white 5.4)" -gt 400 ] && [ "$(white 0.6)" -gt 400 ]; then ok "render-short keeps the moving square in view (start and end)"; else bad "render-short lost the square: start $(white 0.6), end $(white 5.4)"; fi
 if "$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --out "$T/ws/projects/selftest-demo/raw/x.mp4" >/dev/null 2>&1; then bad "render-short must not write into raw/"; else ok "render-short refuses to write into raw/"; fi
+# a portrait phone clip is stored sideways with a rotation flag: it must look the same as the upright clip
+for v in upright rotated; do
+  check "render-short on the $v portrait clip" "$BIN/render-short" "$T/assets/$v.mp4" --words "$T/assets/words.json" --layout center --out "$T/rs-$v.mp4"
+done
+sim="$("$FF" -nostdin -hide_banner -i "$T/rs-rotated.mp4" -i "$T/rs-upright.mp4" -lavfi ssim -f null - 2>&1 | sed -nE 's/.*All:([0-9.]+).*/\1/p' | tail -n 1)"
+if awk -v s="${sim:-0}" 'BEGIN { exit !(s > 0.95) }'; then ok "render-short respects the rotation flag of phone video"; else bad "render-short crops rotated phone video wrongly (match ${sim:-none})"; fi
+# captions and a long hook must stay inside the critic's safe area in every layout
+for l in screen-face screen center; do
+  fb=(); [ "$l" != screen-face ] || fb=(--face-box "1090,20,400,240")
+  "$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --layout "$l" ${fb[@]+"${fb[@]}"} --hook "Three shortcuts that save an hour every day" --out "$T/safe-$l.mp4" >/dev/null 2>&1 || true
+  "$BIN/critic-checks" "$T/safe-$l.mp4" --format reel --out "$T/critic-$l" >"$T/critic-$l.txt" 2>&1 || true
+  if grep -q "^PASS  safe area" "$T/critic-$l.txt" && grep -qi "shortcuts" "$T/critic-$l/ocr.txt" && grep -q "HERE IS" "$T/critic-$l/ocr.txt"; then ok "render-short $l: captions and hook stay in the safe area"; else bad "render-short $l: text outside the safe area"; grep "safe area" "$T/critic-$l.txt" | sed 's/^/        /' || true; fi
+done
+# a face box that can't work gets a plain explanation, not "the file may be damaged"
+boxmsg() { # boxmsg "label" BOX "expected words"
+  if "$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --face-box "$2" --out "$T/box.mp4" >"$T/box.txt" 2>&1; then bad "$1: should have been refused"
+  elif grep -qi "$3" "$T/box.txt" && ! grep -qi "damaged" "$T/box.txt"; then ok "$1"; else bad "$1"; tail -n 4 "$T/box.txt" | sed 's/^/        /'; fi
+}
+boxmsg "render-short explains a face box that is too tall" 1090,20,300,600 "too tall"
+boxmsg "render-short explains a face box outside the picture" 1400,20,400,240 "outside the picture"
+check "render-short accepts a square face box" "$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --face-box 1090,20,240,240 --out "$T/box-sq.mp4"
+
+# remove-silence on a clip whose frame rate changes: sound and picture must stay together
+"$PYV" -I - "$T" <<'PY'
+import json, sys
+json.dump({"words": [{"word": " w", "start": s, "end": s + 0.5} for s in (0.5, 3.0, 9.0, 11.0)]}, open(f"{sys.argv[1]}/assets/vfr-words.json", "w"))
+PY
+check "remove-silence on a variable-frame-rate clip" "$BIN/remove-silence" "$T/assets/vfr.mp4" "$T/vfr-tight.mp4" --words "$T/assets/vfr-words.json"
+slen() { "$FP" -v error -select_streams "$2:0" -show_entries stream=duration -of csv=p=0 "$1" | head -n 1; }
+if near "$(slen "$T/vfr-tight.mp4" v)" "$(slen "$T/vfr-tight.mp4" a)" 0.15; then ok "remove-silence keeps sound and picture the same length"; else bad "remove-silence: picture $(slen "$T/vfr-tight.mp4" v) s, sound $(slen "$T/vfr-tight.mp4" a) s"; fi
+# the picture turns white at 9.0 s, which is 2.1 s after the cuts
+luma() { "$FF" -nostdin -hide_banner -ss "$2" -i "$1" -frames:v 1 -vf "signalstats,metadata=print:key=lavfi.signalstats.YAVG" -f null - 2>&1 | grep -o 'YAVG=[0-9.]*' | head -n 1 | cut -d= -f2; }
+if awk -v a="$(luma "$T/vfr-tight.mp4" 1.8)" -v b="$(luma "$T/vfr-tight.mp4" 2.4)" 'BEGIN { exit !(a != "" && a < 60 && b > 200) }'; then ok "remove-silence cuts the picture at the right moments"; else bad "remove-silence: the picture has drifted from the sound"; fi
 
 # spend-check (monthly cap) and keychain (throwaway service name, removed at the end)
 SPEND="$T/spend.csv"

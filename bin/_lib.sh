@@ -70,6 +70,26 @@ has_stream() { # has_stream FILE video|audio
   [ -n "$("$FFPROBE" -v error -select_streams "${2:0:1}" -show_entries stream=index -of csv=p=0 "$1" 2>/dev/null)" ]
 }
 duration_of() { "$FFPROBE" -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null | head -n 1; }
+# Picture size as WIDTHxHEIGHT the way it is shown. Phones store portrait video sideways with a rotation
+# flag, and FFmpeg turns it upright when it reads it, so the stored size would be the wrong way round.
+display_size() {
+  "$FFPROBE" -v error -select_streams v:0 -show_entries stream=width,height:stream_side_data=rotation -of default=nw=1 "$1" 2>/dev/null \
+    | awk -F= '$1=="width" && !w { w=$2 } $1=="height" && !h { h=$2 } $1=="rotation" && r=="" { r=$2 }
+        END { if (!w || !h) exit; if (r<0) r=-r; if (r%180==90) print h "x" w; else print w "x" h }'
+}
+# A steady frame rate for this video. Steady files keep their own rate. When the rate changes part-way
+# (phone and screen recordings), pick the nearest common rate that doesn't drop below the average.
+steady_fps() {
+  "$FFPROBE" -v error -select_streams v:0 -show_entries stream=r_frame_rate,avg_frame_rate -of default=nw=1 "$1" 2>/dev/null \
+    | awk -F= 'function val(x, p) { split(x, p, "/"); return p[2]+0 ? p[1]/p[2] : p[1]+0 }
+        $1=="r_frame_rate" && r=="" { r=$2 } $1=="avg_frame_rate" && a=="" { a=$2 }
+        END { rv=val(r); av=val(a); d=rv-av; if (d<0) d=-d
+          if (rv>0 && av>0 && d<0.01) { print r; exit }
+          if (av<=0) av=30
+          n=split("24 25 30 50 60 120 240", c, " ")
+          for (i=1; i<=n; i++) if (c[i] >= av-0.5) { print c[i]; exit }
+          print 240 }'
+}
 fmt_secs() { awk -v s="${1:-0}" 'BEGIN { m=int(s/60); printf "%d:%04.1f", m, s-m*60 }'; }
 
 abspath() { # abspath PATH (the parent folder must exist)

@@ -19,7 +19,12 @@ import sys
 from pathlib import Path
 
 OUT_W, OUT_H, FPS = 1080, 1920, 30
-CAP_STRIP = 330          # free strip under the picture for captions (screen-face and screen layouts)
+# Phone apps cover the bottom 20% and top 8% of a vertical video with buttons and names, and critic-checks
+# warns about text there. Text must stay between y=154 and y=1536.
+CAP_MARGIN = 390         # captions end this far above the bottom edge (screen-face and screen layouts)
+CAP_STRIP = 510          # free strip under the picture, so those captions never cover the screen
+HOOK_TOP = 165           # highest place the hook text may start
+MIN_PANEL_H = 300        # the screen panel needs at least this much height to be readable
 BAR_H = 10               # progress bar height
 FALLBACK_FONT = ("Arial Black", "/System/Library/Fonts/Supplemental/Arial Black.ttf")
 
@@ -94,7 +99,7 @@ def ass_escape(t):
     return t.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
-def build_ass(words, hook, duration, font, bold, colors, cap_margin_v, fs=92):
+def build_ass(words, hook, duration, font, bold, colors, cap_margin_v, hook_top, fs=92):
     base, hi = hex_to_ass(colors.get("text"), "FFFFFF"), hex_to_ass(colors.get("accent"), "FFE500")
     b = -1 if bold else 0
     head = f"""[Script Info]
@@ -107,7 +112,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
 Style: Cap,{font},{fs},{base},{base},&H00000000&,&H80000000&,{b},0,0,0,100,100,0,0,1,7,3,2,60,60,{cap_margin_v},1
-Style: Hook,{font},84,{base},{base},&H00000000&,&H80000000&,{b},0,0,0,100,100,0,0,1,7,3,8,60,60,40,1
+Style: Hook,{font},84,{base},{base},&H00000000&,&H80000000&,{b},0,0,0,100,100,0,0,1,7,3,8,60,60,{hook_top},1
 
 [Events]
 Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
@@ -136,7 +141,7 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
             n += 1
     if hook:
         ev.append(f"Dialogue: 2,{ass_time(0.3)},{ass_time(min(3.5, duration or 3.5))},Hook,,0,0,0,,"
-                  f"{{\\fad(250,400)\\fscx70\\fscy70\\t(0,250,\\fscx100\\fscy100)}}{ass_escape(hook)}")
+                  f"{{\\q0\\fad(250,400)\\fscx70\\fscy70\\t(0,250,\\fscx100\\fscy100)}}{ass_escape(hook)}")
     return head + "\n".join(ev) + "\n", n
 
 
@@ -214,6 +219,16 @@ def parse_box(s):
         die(f"'{s}' is not a box. Use x,y,width,height in pixels, for example 2230,70,790,474")
 
 
+def check_face_box(box, src_w, src_h, layout):
+    """Stop with a plain message when the box can't be used, instead of letting FFmpeg fail later."""
+    x, y, w, h = box
+    if x < 0 or y < 0 or x + w > src_w or y + h > src_h:
+        die(f"the face box {x},{y},{w},{h} is partly outside the picture, which is {src_w}x{src_h} pixels")
+    if layout == "screen-face" and OUT_H - even(OUT_W * h / w) - CAP_STRIP < MIN_PANEL_H:
+        die(f"the face box is too tall ({w} wide, {h} high), so there is no room left for the screen. "
+            "Choose a box that is at least as wide as it is high")
+
+
 def even(n):
     return int(n) // 2 * 2
 
@@ -231,6 +246,8 @@ def plan(a):
     layout = a.layout
     if layout == "screen-face" and not face:
         layout = "screen"
+    if face and layout != "center":                        # center doesn't use the box
+        check_face_box(face, src_w, src_h, layout)
 
     font, fontsdir, bold, font_note = pick_font(brand, [a.fonts_dir] if a.fonts_dir else [])
     bg = (colors.get("background") or "#101014").lstrip("#")
@@ -239,12 +256,13 @@ def plan(a):
     notes = [font_note]
     keys, crop_line, panel_h, face_h = [], "", 0, 0
     g = ["[0:v]fps=30" + (",split=2[a][b];" if layout == "screen-face" else "[b];")]
-    cap_margin = 100
+    cap_margin, hook_top = CAP_MARGIN, HOOK_TOP
     if layout in ("screen-face", "screen"):
         if layout == "screen-face":
             fx, fy, fw, fh = face
             face_h = even(OUT_W * fh / fw)
             g.append(f"[a]crop={fw}:{fh}:{fx}:{fy},scale={OUT_W}:{face_h}:flags=lanczos,setsar=1[face];")
+            hook_top = max(HOOK_TOP, face_h + 30)          # just under the face, not over the eyes
         panel_h = OUT_H - face_h - CAP_STRIP
         ratio = panel_h / OUT_W
         zmin = src_w * ratio / src_h                       # the window must fit inside the picture
@@ -290,7 +308,7 @@ def plan(a):
             link.unlink()
         link.symlink_to(fontsdir)
 
-    ass, n_events = build_ass(words, a.hook, duration, font, bold, colors, cap_margin)
+    ass, n_events = build_ass(words, a.hook, duration, font, bold, colors, cap_margin, hook_top)
     (work / "cap.ass").write_text(ass, encoding="utf-8")
     result = {"layout": layout, "font": font, "caption_events": n_events, "hook": bool(a.hook),
               "crop_keyframes": keys[::3] if keys else [], "notes": notes}

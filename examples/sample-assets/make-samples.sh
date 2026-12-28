@@ -15,6 +15,10 @@ Creates in <output-folder>:
                a loud clipping tone, and the made-up words "Call Acme Corp now" near the bottom
   screen.mp4   6 s fake screen recording (1512x982): a white square "cursor" that moves left to right,
                and a grey "camera bubble" box in the top-right corner, with a quiet tone
+  upright.mp4  2 s portrait test pattern (540x960)
+  rotated.mp4  the same picture stored sideways with a rotation flag, the way phones save portrait video
+  vfr.mp4      12 s clip whose frame rate changes part-way (like a phone or screen recording). The
+               picture is black and turns white at 9 s, so a test can see if sound and picture drift
 USAGE
 }
 
@@ -57,5 +61,18 @@ dur="$("$(dirname "$ffmpeg")/ffprobe" -v error -show_entries format=duration -of
   -f lavfi -i "sine=frequency=330:duration=6" \
   -filter_complex "[0:v]drawbox=x=1090:y=20:w=400:h=240:color=0x888888:t=fill[bg];[bg][1:v]overlay=x='100+200*t':y=700:eval=frame[v];[2:a]volume=0.2[a]" \
   -map "[v]" -map "[a]" -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 128k -shortest "$out/screen.mp4"
-rm -f "$out/voice.aiff"
+
+"$ffmpeg" -nostdin -hide_banner -loglevel error -y \
+  -f lavfi -i "testsrc2=size=540x960:rate=30:duration=2" -c:v libx264 -crf 12 -pix_fmt yuv420p "$out/upright.mp4"
+"$ffmpeg" -nostdin -hide_banner -loglevel error -y \
+  -i "$out/upright.mp4" -vf "transpose=clock" -c:v libx264 -crf 12 -pix_fmt yuv420p "$out/sideways.mp4"
+"$ffmpeg" -nostdin -hide_banner -loglevel error -y \
+  -display_rotation 90 -i "$out/sideways.mp4" -c copy "$out/rotated.mp4"
+
+"$ffmpeg" -nostdin -hide_banner -loglevel error -y \
+  -f lavfi -i "color=c=black:s=640x360:r=30:d=12" \
+  -f lavfi -i "sine=frequency=330:duration=12" \
+  -vf "drawbox=x=0:y=0:w=iw:h=ih:color=white:t=fill:enable='gte(t,9)',select='lt(t,4)+not(mod(n,6))'" -fps_mode vfr \
+  -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 128k "$out/vfr.mp4"
+rm -f "$out/voice.aiff" "$out/sideways.mp4"
 echo "Sample files are in: $out"

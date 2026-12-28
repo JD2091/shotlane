@@ -70,7 +70,10 @@ trap 'rm -f "$plan" "$vf" "$af"' EXIT
 segs="$(wc -l < "$plan" | tr -d ' ')"
 after="$(awk '{ s += $2 - $1 } END { printf "%.2f", s }' "$plan")"
 expr="$(awk '{ printf "%sbetween(t,%s,%s)", (NR>1 ? "+" : ""), $1, $2 }' "$plan")"
-printf "select='%s',setpts=N/FRAME_RATE/TB\n" "$expr" > "$vf"
+# The picture gets a steady frame rate first: the cut frames are re-timed by counting them, which only
+# matches the sound when every frame lasts equally long.
+fps=30; has_stream "$in" video && fps="$(steady_fps "$in")"
+printf "fps=%s:start_time=0,select='%s',setpts=N/FRAME_RATE/TB\n" "$fps" "$expr" > "$vf"
 printf "aselect='%s',asetpts=N/SR/TB\n" "$expr" > "$af"
 detail "segments kept: $segs"
 
