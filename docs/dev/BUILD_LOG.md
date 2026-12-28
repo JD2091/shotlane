@@ -62,10 +62,10 @@ Phase 6 is now 6a (plumbing and providers, done), 6b (this entry) and 6c (VoiceS
 - I typed the OpenWhispr SHA-256 from memory and it was wrong. Caught before any download and replaced with the exact digest from the GitHub API. Copy hashes by script, never by hand.
 - The OpenWhispr model download first failed with HTTP 502 (server side). Retry worked.
 - My first guide said "Model list updates" was on by default. The real app showed it off, so the guide was corrected. Likewise the auto-update switch was in System, not Privacy.
-- Six files (`bin/_lib.sh`, `_shorts.py`, `remove-silence`, `render-short`, `make-samples.sh`, and some of `setup/selftest.sh`) were changed by another session and are still **uncommitted and not reviewed by me**. I committed `selftest.sh` changes by building the staged file from HEAD plus my own block.
+- Six files (`bin/_lib.sh`, `_shorts.py`, `remove-silence`, `render-short`, `make-samples.sh`, and some of `setup/selftest.sh`) were changed by another session. They were committed later by that session (`59c9a04` and others), after my wrap-up. I did not review them. I committed my own `selftest.sh` changes by building the staged file from HEAD plus my own block.
 - I read only part of Ghost Editor (docs, helper scripts, keyword searches), not every file. I used `gh` for the reading, no subagents.
 - Used the system `python3` for doc edits (fine on the builder's Mac, never in shipped scripts).
-**Next step:** First, look at the six uncommitted files (`git diff`), run the full selftest on them and commit or set them aside (they are the Shorts and silence-removal work). Then start Phase 6c with VoiceStudio: read its current install docs, licence and latest release (one tool at a time), and propose the plan for Jeet's OK. Research of the native talking-head and long-video-to-Shorts flows is Open Q #36, a separate session.
+**Next step:** First, run `/setup` (or the core installer) so the pinned GSAP copy from the newer commits is installed in `~/ShotLane/`. The full selftest currently fails 12 template and thumbnail checks with "GSAP is not installed" until then (not caused by the 6b work). Then re-run the full selftest. Then start Phase 6c with VoiceStudio: read its current install docs, licence and latest release (one tool at a time), and propose the plan for Jeet's OK. Research of the native talking-head and long-video-to-Shorts flows is Open Q #36, a separate session.
 
 ---
 
