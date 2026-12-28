@@ -21,6 +21,23 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-28: Templates load GSAP from a pinned local copy
+**Done:**
+- GSAP 3.15.0 added to `setup/hyperframes/package.json` and `package-lock.json` (npm integrity hash). `install-core.sh` installs it with HyperFrames, `doctor.sh` checks it, `render-template` copies it into the temporary render folder and stops with a plain message if it is missing.
+- All seven templates load `_shared/gsap.min.js` instead of jsDelivr. Mid-animation stills are identical to before, and stills and video render with the internet blocked.
+- Selftest: 4 new checks (nothing loads from the web, animations really run, missing GSAP gives a plain message). All 197 checks pass, run in two halves side by side against a scratch install. Shellcheck clean.
+- Docs: LICENSES.md, DECISIONS.md (68), templates README.
+**Not done / carried over:**
+- Existing installs, Jeet's included, must run `/setup` once after this is merged. Until then `render-template` stops and `/doctor` reports GSAP as not installed.
+**Versions installed / pinned:**
+- GSAP 3.15.0 (1.7 MB download, 6.3 MB on disk).
+**Decisions:** 68.
+**Problems / workarounds:**
+- HyperFrames already swapped the jsDelivr link for its own copy, so nothing was being fetched. A still rendered without GSAP reports success and just looks finished, so the selftest compares a mid-animation still with a finished one.
+**Next step:** Jeet merges the branch, then runs `/setup`.
+
+---
+
 ## 2026-12-28: Phase 6b: Ghost Editor dropped, OpenWhispr and Cap added as add-ons
 Phase 6 is now 6a (plumbing and providers, done), 6b (this entry) and 6c (VoiceStudio, the native Shorts and talking-head flows, Remotion skills add-on, add-on docs).
 **Done:**

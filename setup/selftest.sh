@@ -118,6 +118,9 @@ if [ "$(vinfo "$T/logo.mp4" | cut -d, -f1,2)" = "1280,720" ]; then ok "overlay-l
 
 # motion-graphics templates (each rendered as a still with the tech-demo brand)
 TPLIN="$REPO/templates/hyperframes/samples/sample-inputs.json"
+# Nothing in a template may load from the web: every script, style, font and picture is a local file
+remote="$(grep -rnEi --include='*.html' --include='*.css' --include='*.js' "(src|href)[[:space:]]*=[[:space:]]*[\"']?(https?:)?//|(url\(|@import|import\()[[:space:]]*[\"']?(https?:)?//" "$REPO/templates/hyperframes" || true)"
+if [ -z "$remote" ]; then ok "templates load nothing from the web"; else bad "templates load files from the web"; printf '%s\n' "$remote" | cut -c1-200 | sed 's/^/        /'; fi
 for t in title-card lower-third step-callout before-after outro-cta word-captions; do
   check "template $t (16:9 still)" "$BIN/render-template" "$t" "$T/tpl-$t.png" --brand "$T/ws/profile/brand.json" --inputs "$TPLIN"
 done
@@ -141,6 +144,18 @@ if [ "$(wc -c < "$T/cap-alpha.png")" -gt 8000 ]; then ok "captions are visible i
 # the brand really changes the colours: the same template with an empty brand must differ
 check "template with the neutral brand" "$BIN/render-template" title-card "$T/tpl-neutral.png"
 if ! cmp -s "$T/tpl-title-card.png" "$T/tpl-neutral.png"; then ok "brand colours change the result"; else bad "brand had no effect"; fi
+
+# GSAP really runs: a still taken mid-animation must differ from the finished one. (A still rendered
+# without GSAP looks finished at every moment and reports no error.)
+check "template still taken mid-animation" "$BIN/render-template" title-card "$T/tpl-early.png" --brand "$T/ws/profile/brand.json" --inputs "$TPLIN" --at 0.2
+if [ -s "$T/tpl-early.png" ] && ! cmp -s "$T/tpl-title-card.png" "$T/tpl-early.png"; then ok "template animations run"; else bad "template animations do not run"; fi
+# Without the pinned GSAP, render-template must stop with a plain message
+mkdir -p "$T/nogsap/tools/hyperframes/node_modules"
+ln -s "$SHOTLANE_HOME/.venv" "$T/nogsap/.venv"
+ln -s "$SHOTLANE_HOME/tools/node" "$T/nogsap/tools/node"
+ln -s "$SHOTLANE_HOME/tools/hyperframes/node_modules/.bin" "$T/nogsap/tools/hyperframes/node_modules/.bin"
+if SHOTLANE_HOME="$T/nogsap" "$BIN/render-template" title-card "$T/nogsap.png" >"$T/out.txt" 2>&1; then bad "render-template ran without GSAP"
+elif grep -q 'GSAP.*Run /setup' "$T/out.txt"; then ok "render-template says what to do when GSAP is missing"; else bad "missing GSAP message"; fi
 
 # export --preview
 "$BIN/export" "$RAW" reel --preview >/dev/null
