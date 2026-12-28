@@ -257,6 +257,8 @@ Turn the stage rules in Appendix A into skills (`skills/<stage>/SKILL.md`, plus 
 
 ## Phase 6: Add-ons (optional, one installer each)
 
+**Split (Decisions 71 and 72):** 6a plumbing and providers, 6b Cap and OpenWhispr (done). **6c** small fixes: scripts a skill names but may not run, `/setup` offers the app add-ons, `bin/glossary-export`. **6d** VoiceStudio (item 5) and the Remotion skills decision (item 6). **6e** the talking-head-to-reel flow from the research report (stage A one clean take, B many takes, C long video to Shorts with the face-box step), after the real-clip test in `docs/dev/real-clips.md`.
+
 For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with screenshots, a `LICENSES.md` entry and a profile switch. **Read each add-on's skill files and scripts before first use** (they run with Claude Code's permissions), and pin the version.
 
 1. **Ghost Editor (changed, Decision 65):** not installed and not an add-on. It needs Homebrew and the system Python, installs outside `~/ShotLane/`, tells Claude to spawn a subagent per reel, and has a social-posting path. We reuse its ideas in a ShotLane-native talking-head-to-reel flow, planned in a later session (Open Q #36). Its Gemini and ElevenLabs keys are left out.
