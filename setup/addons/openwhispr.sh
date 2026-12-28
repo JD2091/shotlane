@@ -33,8 +33,9 @@ Set it up (this is done inside OpenWhispr, ShotLane can't click for you):
   4. Settings > Privacy & Data: check that Sync, Leaderboard, Usage analytics and Model list updates are OFF
      (they were off by default in version 1.12.8). Data Retention only keeps history on your Mac.
   5. If you see an automatic-update option, switch it off. ShotLane pins version $OPENWHISPR_VERSION.
-  6. Custom dictionary: add the words from your ShotLane glossary
-     (~/ShotLane/workspace/profile/glossary.txt) so names are spelled right.
+  6. Custom dictionary: Settings > System > Import Hub > "Dragon NaturallySpeaking" > Choose file, with a text
+     file of your glossary words (one per line, correct spellings only). Do not use the macOS Text Replacements
+     "Quick import": it pulls in your personal Mac shortcuts.
 TXT
 }
 
