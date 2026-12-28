@@ -62,8 +62,9 @@ VoiceStudio (local voiceover)
         and error reports are off unless you say yes, so say no. Sign-in and its Cloud service are optional;
         don't use them.
   Not pinned: ShotLane checks the app download, but not the tools and models the app downloads itself.
-  Where it goes: ~/Applications/VoiceStudio.app (no admin password). Its data and models go to
-        ~/Library/Application Support/VoiceStudio. It also adds a 'voicestudio' shortcut to ~/.local/bin.
+  Where it goes: ~/Applications/VoiceStudio.app (no admin password). Its data goes to
+        ~/Library/Application Support/VoiceStudio and its voice models to ~/.cache/huggingface.
+        It also adds a 'voicestudio' shortcut to ~/.local/bin.
         ShotLane stops it from changing your shell settings files.
   Version: $VOICESTUDIO_VERSION (checked against a pinned fingerprint)
 TXT
@@ -161,8 +162,9 @@ remove_fn() {
   rm -f "$ADDON_DIR/installed"
   rmdir "$ADDON_DIR" 2>/dev/null || true
   say "The VoiceStudio add-on was removed. Your videos and voiceovers were not touched."
-  say "Its tools, voice models and saved voices stay in ~/Library/Application Support/VoiceStudio (often about 10 GB)."
-  say "To free that space, delete that folder in Finder (this also deletes your saved voice)."
+  say "Its tools and saved voices stay in ~/Library/Application Support/VoiceStudio."
+  say "Its voice models stay in ~/.cache/huggingface (shared with other AI apps, so check before deleting it). Together often 5 to 10 GB."
+  say "To free that space, delete those folders in Finder (the first one also deletes your saved voice)."
 }
 
 addon_main voicestudio info_fn install_fn check_fn remove_fn "$@"
