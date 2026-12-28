@@ -12,14 +12,14 @@ It is optional and off by default. ShotLane installs it for you after you agree.
 **What leaves your Mac**
 - With a local speech model and no sign-in: nothing about your voice.
 - OpenWhispr's default is its own cloud service, which sends your voice to its servers. Do not choose it.
-- By default the app also checks GitHub for app updates and for a list of models, and downloads a model from Hugging Face when you pick one.
+- The app checks GitHub for app updates (we have not yet found a switch for this) and downloads a model when you pick one. In version 1.12.8 the Privacy page shows usage analytics and model-list updates off by default.
 
 ## Set it up (inside OpenWhispr)
 ShotLane can't click inside another app, so these steps are yours:
 1. Open OpenWhispr from the Applications folder in your home folder.
 2. Allow the **Microphone** and **Accessibility** permissions when macOS asks. Accessibility is what lets it type for you.
 3. Pick a **local** speech model (for example Whisper or Parakeet) and let it download. Do not sign in.
-4. In Settings, Privacy, switch off **Model list updates** if you want no background contact for that.
+4. In Settings, **Privacy & Data**, check that Sync, Leaderboard, Usage analytics and Model list updates are all **off**. In version 1.12.8 they are off by default. Data Retention keeps your dictation history on your Mac only. Shorten Transcript Retention, or switch Data Retention off, if you don't want that history kept.
 5. If there is an automatic-update option, switch it off, because ShotLane pins a tested version.
 6. Add your glossary words to its **Custom dictionary** (`~/ShotLane/workspace/profile/glossary.txt`) so your names and product terms are spelled right.
 

@@ -30,7 +30,8 @@ Set it up (this is done inside OpenWhispr, ShotLane can't click for you):
      (Accessibility lets it type the words where your cursor is.)
   3. Choose a LOCAL speech model (for example Whisper or Parakeet) and let it download.
      Do not sign in and do not pick a cloud option: cloud dictation sends your voice to a server.
-  4. Settings > Privacy: turn OFF "Model list updates" if you want it to contact nobody for that.
+  4. Settings > Privacy & Data: check that Sync, Leaderboard, Usage analytics and Model list updates are OFF
+     (they were off by default in version 1.12.8). Data Retention only keeps history on your Mac.
   5. If you see an automatic-update option, switch it off. ShotLane pins version $OPENWHISPR_VERSION.
   6. Custom dictionary: add the words from your ShotLane glossary
      (~/ShotLane/workspace/profile/glossary.txt) so names are spelled right.
@@ -44,8 +45,9 @@ OpenWhispr (voice dictation)
   Size: about 375 MB to download, about 800 MB installed, plus 0.1 to 1.6 GB for each speech model you choose.
   Licence: MIT. ShotLane does not bundle it. The Mac app is signed and notarized by Gizmo Labs Inc.
   What leaves your Mac: nothing if you choose a local model and do not sign in. Its default is
-        "OpenWhispr Cloud", which sends your voice to its servers, so follow the setup steps. By default it also
-        checks GitHub for app updates and for a model list, and downloads models from Hugging Face when you ask.
+        "OpenWhispr Cloud", which sends your voice to its servers, so follow the setup steps. It also
+        checks GitHub for app updates and downloads models when you ask. Its Privacy page shows analytics and
+        model-list checks off by default.
   Where it goes: ~/Applications/OpenWhispr.app (no admin password). Remove it with the remove command.
   Version: $OPENWHISPR_VERSION (checked against a pinned fingerprint)
 TXT
