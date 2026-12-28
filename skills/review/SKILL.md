@@ -1,7 +1,7 @@
 ---
 name: review
 description: Open the Studio on a video that needs the creator's approval, and read back their decisions and notes. Use when the user types /review, says they approved or left notes in the Studio, or asks what is waiting on them.
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/studio" *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/studio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *)
 ---
 
 # Review
