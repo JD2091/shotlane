@@ -115,7 +115,7 @@ Plus `brand.json` (colours, fonts, logo path, lower-third style), `glossary.txt`
 
 - Cap and VoiceStudio: **AGPL-3.0**. Fine to use as separate apps. We never copy their code.
 - VoiceStudio's default voice model (OmniVoice): **non-commercial (CC-BY-NC)**. Creators who earn money must pick a commercially licensed model.
-- **Remotion:** free for individuals and for-profit organisations of up to 3 people (and non-profits); **paid Company License for 4 or more**. Claude Shorts used Remotion for its final render step; ShotLane replaces that step with `bin/render-short` (FFmpeg + libass, Decision 57), so add-on 2 no longer depends on Remotion.
+- **Remotion:** free for individuals and for-profit organisations of up to 3 people (and non-profits); **paid Company License for 4 or more**. Claude Shorts used Remotion for its final render step; ShotLane replaces that step with `bin/render-short` (FFmpeg + libass, Decision 57), so add-on 2 no longer depends on Remotion. The Remotion skills add-on was dropped too (Decision 75), so ShotLane uses no Remotion at all.
 - HyperFrames: Apache-2.0 (the default for motion graphics, for that reason).
 - Whisper and mlx-whisper, FFmpeg Skill, OpenWhispr, MarkItDown: MIT. Confirm each at the pinned version. FFmpeg builds: LGPL or GPL depending on the build, so document which one we download.
 - Music: default is none. Mixkit or other libraries are used only after checking their terms.
@@ -265,8 +265,8 @@ For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with scre
 2. **Claude Shorts (changed, Decision 57):** the Remotion render step is replaced by ShotLane's own `bin/render-short`. Claude Shorts itself is **not installed** (Decision 58). We reuse its ideas (clip scoring, reframing, its JSON hand-off between stages) in our own skills and scripts.
 3. **Cap:** guided `.dmg` install. Set its save or export location to `workspace/inbox/` if that's possible, otherwise use a copy-to-inbox helper. Studio Mode, Cap Cloud off.
 4. **OpenWhispr:** guided `.dmg` install, local models only, the glossary imported as its custom word list if supported.
-5. **VoiceStudio:** guided install. Check the licence before every model download, clone only the creator's own voice, and save audio to `projects/<slug>/work/voice/`.
-6. The **Remotion skills** add-on is available but off, with a licence notice.
+5. **VoiceStudio (Decision 74):** guided install (`setup/addons/voicestudio.sh`, pinned 0.6.3 zip, notarized). Check the licence before every model download, clone only the creator's own voice, and save audio to `projects/<slug>/work/voice/` with `bin/voiceover` (VoiceStudio's local API on 127.0.0.1). The installer stops the app editing shell files. Its own first-launch downloads (about 10 GB) are not pinned.
+6. **Remotion skills (dropped, Decision 75):** not an add-on. HyperFrames (motion graphics) and `bin/render-short` (Shorts) already cover it, and Remotion needs a paid company licence for teams of 4 or more. ShotLane uses no Remotion code.
 7. **Optional providers** (each off by default; keys go in the macOS Keychain, never in files):
    - **YouTube Data API** (`bin/yt-signals`, free tier, the creator's own Google Cloud key): pulls competitors' recent videos (title, views, publish date, length) and the creator's own channel stats, then flags **outliers** (views well above that channel's median). Results go to `ideas/signals/youtube-YYYY-MM-DD.csv` so idea discovery works from real data. The setup guide walks the creator through creating the key, with screenshots. Optionally, Claude in Chrome can help if they have it.
    - **Stock B-roll** (Pexels or Pixabay, free key): the editor can suggest B-roll for beats with no footage. The creator approves each clip on a card, and attribution goes into `credits.md`. Never used by default.
@@ -403,7 +403,7 @@ Do Not Disturb on, notifications hidden, a clean browser profile, bookmarks bar 
 |---|---|---|
 | 1 | ~~Project name~~ **Decided: ShotLane** (2026-12-20). Domain **shotlane.in** registered. Trademark search (2026-12-20): no SHOTLANE mark at USPTO or in the WIPO Global Brand Database. **Still to do:** IP India search (classes 9 and 42), claim the npm name and social handles. **Known overlap:** shotlane.app is an unrelated, active AI storyboard product (unregistered use), so keep "ShotLane" plus our tagline and description distinct and watch for confusion | Now |
 | 2 | ~~Rules on publishing demos~~ Dropped (personal project) | n/a |
-| 3 | Remotion licence decision (affects Claude Shorts and the Remotion add-on for commercial creators) | Phase 6 |
+| 3 | ~~Remotion licence decision~~ **Decided: no Remotion in ShotLane** (Decisions 57, 58, 75) | n/a |
 | 4 | Exact no-terminal plugin install path in the Claude desktop app | Phase 9 |
 | 5 | Apple Developer account for notarising any helper app (if needed) | Phase 9 |
 | 6 | Brand kit for the tech-demo profile (colours, font, logo) | Phase 1 |

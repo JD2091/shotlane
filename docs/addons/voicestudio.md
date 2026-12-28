@@ -1,0 +1,63 @@
+# VoiceStudio (local voiceover in your own voice)
+
+VoiceStudio reads your approved script aloud in a copy of **your own** voice, on your Mac. Use it to narrate a screen recording you made without talking, or to fix one fumbled line without recording again.
+It is optional and off by default. ShotLane installs it for you after you agree.
+
+**Good to know**
+- Size: about 195 MB to download, about 465 MB installed. On first start VoiceStudio downloads its own tools, and each voice model is 1 to 5 GB. Plan for about **10 GB**. ShotLane checks for 15 GB free before installing.
+- Licence: the app is **AGPL-3.0** (a separate program; ShotLane copies none of its code). Each voice model has **its own licence** (see below). Signed and notarized by YUPCHA SOFTWARES PRIVATE LIMITED.
+- Installs to `Applications` inside your home folder. No admin password. Its data and models go to `~/Library/Application Support/VoiceStudio`.
+- ShotLane pins version 0.6.3 and checks the app download against a fingerprint. It **cannot** check the tools and models VoiceStudio downloads for itself.
+
+**What leaves your Mac**
+- No voice and no script text. ShotLane talks to VoiceStudio only on your Mac (127.0.0.1).
+- VoiceStudio downloads its tools on first start, and each model when you choose it.
+- Usage analytics and automatic error reports are off unless you say yes. Say no.
+- Sign-in, VoiceStudio Pro and VoiceStudio Cloud are optional. ShotLane doesn't need them; don't use them.
+
+## Pick a model you're allowed to use
+VoiceStudio's default model, **OmniVoice, is non-commercial (CC-BY-NC)**. If your videos earn money (ads, sponsors, client work), don't use it.
+VoiceStudio itself has not cleared any model for commercial use, so the choice and the check are yours. Models that copy a voice on a Mac and whose model page says **Apache-2.0** (checked 2026-12-28):
+
+| Model in VoiceStudio | Licence on its model page | Notes |
+|---|---|---|
+| **VoxCPM2** (install it from the Model Catalogue) | Apache-2.0, "free for commercial use" | ShotLane's first suggestion. About 5 GB. Speed on your Mac still to be measured |
+| **Qwen3-TTS 0.6B Base** (through the MLX-Audio engine) | Apache-2.0 | Smaller and built for Apple silicon |
+
+Always read the licence VoiceStudio's **Model Manager** shows before you download, because licences can change. Then tell Claude what it said, so it goes in your profile.
+
+## Set it up (inside VoiceStudio)
+ShotLane can't click inside another app, so these steps are yours:
+1. Open VoiceStudio from the Applications folder in your home folder. The first start downloads its tools (a few GB). Wait until it says it is ready.
+2. When it asks **"Help improve VoiceStudio?"** or about automatic error reports, choose **No**. Don't sign in.
+3. Pick and download a model from the table above, after reading its licence in the Model Manager.
+4. **Voice cloning:** add a clean recording of **your own** voice (10 to 30 seconds, quiet room, normal speaking pace) and give the voice a short name.
+5. On that voice, **record the consent statement**. It confirms the voice is yours. ShotLane refuses to use a voice without it.
+6. Tell Claude the model, your voice's name and the licence you read. With your OK it puts them in your profile:
+   ```yaml
+   voice:
+     source: local-model
+     local_model: voxcpm2
+     local_voice: My voice
+     model_licence: Apache-2.0
+   ```
+
+> Screenshots for each step are still to be added.
+
+## Making a voiceover
+Keep VoiceStudio open. The editor runs `voiceover <project>`, which turns each `##` beat of `script.md` into `work/voice/beat-01.wav`, `beat-02.wav` and so on. Lines for the editor (`On-screen:`, `Visual:`, `Note:`, quotes, comments) are not read, the same as the teleprompter. Beats that haven't changed are kept, so after a script edit only the changed beats are made again.
+Listen to every beat before it goes into your video. It is a synthetic copy of your voice.
+
+**Only your own voice.** Never clone anyone else's voice, even with their permission: ShotLane won't help with it.
+
+## Shell settings
+VoiceStudio normally adds a line to `~/.zshrc` and `~/.profile` on its first start, so its `voicestudio` command works in Terminal. ShotLane records VoiceStudio's own "already set up" note before the first start, so it **skips that step**. VoiceStudio still puts a `voicestudio` shortcut in `~/.local/bin` each time it starts. That changes nothing else and you can ignore it. If VoiceStudio's Settings ever offers "Add to terminal", you don't need it.
+
+## Check and remove
+- `/doctor` lists VoiceStudio as on when your profile has `voicestudio` in `addons:` and it is installed. The add-on check also tells you if VoiceStudio ever added lines to your shell files (marked `# VoiceStudio terminal command`; safe to delete).
+- To remove it, ask Claude to remove the VoiceStudio add-on. It deletes the app and its `~/.local/bin` shortcut. Your videos and voiceovers are never touched. VoiceStudio's tools, models and saved voices stay in `~/Library/Application Support/VoiceStudio` (often about 10 GB): delete that folder in Finder to free the space. That also deletes your saved voice.
+
+## Notes for builders
+- Scripts: `setup/addons/voicestudio.sh` (`info`, `install`, `check`, `remove`), `bin/voiceover` with `bin/_voice.py`. Pin: `setup/versions.lock`. Decision 74.
+- `voiceover` uses VoiceStudio's local API (0.6.3): `GET /.well-known/voicestudio-speech`, `GET /profiles`, `POST /v1/audio/speech` (OpenAI-compatible, `response_format: wav`). An unknown voice name is silently read as a stock voice by VoiceStudio, so the script looks the voice up first and needs `kind: clone` and `verified_own_voice: 1`.
+- The shell-file step is skipped by writing `terminal-command.json` (`{"schema":1,"configured":true}`) in the app's data folder before first launch (VoiceStudio's `electron/src/main/terminal-command.ts`). Re-check this on every version bump.
