@@ -21,6 +21,35 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-28: Phase 6d: VoiceStudio add-on and `bin/voiceover`, Remotion skills add-on dropped
+**Done:**
+- Remotion skills add-on dropped (Decision 75, Open Q #3 closed). Build plan item 6-6, Part 1.5 and Appendix C #3 updated.
+- VoiceStudio researched at v0.6.3 (source read in the scratchpad, not every file): local API on 127.0.0.1:3900 (OpenAI-compatible `/v1/audio/speech`, `/profiles`), analytics and error reports opt-in, the first-launch shell-file edit is skipped when the app's own `terminal-command.json` note exists, VoiceStudio has cleared no model for commercial use. Zip SHA-256 matches GitHub and `SHA256SUMS.txt`, Developer ID notarized and stapled (team CR8M2NTH2K, matches the repo's build files).
+- `setup/addons/voicestudio.sh` (`info`, `install`, `check`, `remove`): pinned zip, signature and team check, 15 GB free-space check, writes the terminal-command note before first launch, never overwrites an app it did not install, `remove` deletes only its own `~/.local/bin` link, `check` reports any shell lines the app added. `/setup` offers it (with licence and own-voice rules).
+- `bin/voiceover` and `bin/_voice.py`: script beats (the teleprompter's parser) to `work/voice/beat-NN.wav` plus `voiceover.tsv` through the local API, keeps unchanged beats. Refuses unless the profile says `local-model` with model, voice and licence, the add-on is installed, and the voice is a clone with VoiceStudio's own-voice consent (an unknown voice name would otherwise be read silently as a stock voice). Warns on a non-commercial licence. Editor skill may run it.
+- Model check: VoxCPM2 (full engine, "free for commercial use" on its model page) is the guide's first suggestion, Qwen3-TTS 0.6B Base (MLX) the second. The MLX VoxCPM2 build can't clone on a Mac.
+- **Real install on Jeet's Mac:** installed, re-run is a no-op, shell files byte-identical after first launch and no `.profile` created, all listeners on 127.0.0.1. Jeet did the in-app setup (skipped model packs, privacy off, kept local, watermark on, VoxCPM2, own voice plus consent). `voiceover` on a throwaway workspace: two beats, 28 s cold, about 10 s per 4 s of speech warm; Jeet: "sounds like me".
+- Guide `docs/addons/voicestudio.md` rewritten from the real screens. LICENSES.md row, profile template `voice:` keys, pipeline rule (own cloned voice only).
+- Selftest: 41 new checks (fake app zip, fake home, fake VoiceStudio API on 127.0.0.1). Full `selftest.sh` 279 passed, 0 failed (run twice, the second after the last script change). Shellcheck clean. Commits `0f4034e`, `b799cb1`, `acd0210`. Nothing pushed.
+**Not done / carried over:**
+- Nothing places the voice beats in a cut yet: `bin/lay-voice` is specified (Decision 77, build plan 6-5a) and is the next session.
+- Watermark A/B listen and runtime install time (Open Q #43). Screenshots for the guide (Open Q #39).
+- `claude plugin validate` not run: the `claude` command isn't on PATH in this shell.
+- The real workspace still has no `profile/`, so `voicestudio` is not in any real `addons:` list and `/doctor` was not seen reporting it.
+**Versions installed / pinned:**
+- VoiceStudio 0.6.3 (AGPL-3.0, arm64 zip 195 MB, about 465 MB installed, team CR8M2NTH2K) in `~/Applications/`, pin in `setup/versions.lock`. Its own runtime (about 0.5 GB, unpinned) in `~/Library/Application Support/VoiceStudio` (3.7 GB after setup) and VoxCPM2 (Apache-2.0, 4.6 GB, unpinned) in `~/.cache/huggingface`.
+**Decisions:** (also added to DECISIONS.md)
+- 74 VoiceStudio add-on, shell-note approach, unpinned first-launch downloads accepted, `bin/voiceover`. 75 Remotion skills add-on dropped. 76 VoiceStudio guide settings (skip model packs, keep local, watermark on). 77 build `bin/lay-voice` next session (spec in build plan item 6-5a).
+**Problems / workarounds:**
+- I first suggested deferring VoiceStudio because the `tech-demo` profile uses its own voice. Jeet: that profile is only a demo; real users need it. Saved as feedback.
+- My first selftest test for "no writes into raw/" used a symlink, which `refuse_protected_output` doesn't resolve (`abspath` uses logical `pwd`). Not changed (shared helper, and `voiceover`'s output folder is fixed). Replaced with a plain check that `raw/` stays empty. Worth knowing for any script that takes an output path.
+- Shellcheck caught `grep -q` in pipes under pipefail (SC2337) in the new tests; rewritten with `<<<`.
+- The wizard's privacy switches looked on before they were answered, and the watermark looked off despite "on by default". The guide now says what to check.
+- The models landed in `~/.cache/huggingface`, which the first guide and `remove` text didn't mention. Fixed after the real install.
+**Next step:** Build `bin/lay-voice` (Decision 77): read build plan Phase 6 item 5a, check the shot list's timing format against a real cut, give Jeet a short plan, then write the selftest first. After that, 6e step 0: Jeet records the clips in `docs/dev/real-clips.md`.
+
+---
+
 ## 2026-12-28: Phase 6c: Small fixes (allowed-tools, /setup add-ons, glossary-export), 6c split into 6c, 6d, 6e
 **Done:**
 - Phase 6c split, Jeet's call (Decision 71): **6c** small fixes (this session), **6d** VoiceStudio plus the Remotion skills decision, **6e** the talking-head-to-reel flow (stages A, B, C). Build plan Phase 6 section notes the split.
