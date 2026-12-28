@@ -82,6 +82,40 @@ for s in new-video transcribe clean-audio export thumbnail remove-silence overla
   check "$s --help" "$BIN/$s" --help
 done
 
+# Skills may run every script they name (otherwise the creator gets a permission prompt, TERMINAL_DEBT 5 and 10)
+missing=""
+for sd in "$REPO"/skills/*/; do
+  [ -f "$sd/SKILL.md" ] || continue
+  allowed="$(sed -n 's/^allowed-tools: //p' "$sd/SKILL.md")"
+  named="$(cat "$sd/SKILL.md" "$sd"references/*.md 2>/dev/null | grep -oE 'bin/[a-z][a-z-]*' | sort -u || true)"
+  for n in $named; do
+    [ -f "$REPO/$n" ] || continue
+    case "$allowed" in *"/$n\""*) : ;; *) missing="$missing $(basename "$sd"):$n" ;; esac
+  done
+done
+if [ -z "$missing" ]; then ok "every script a skill names is in its allowed-tools"; else bad "skills name scripts they may not run:$missing"; fi
+missing=""
+setup_allowed="$(sed -n 's/^allowed-tools: //p' "$REPO/skills/setup/SKILL.md")"
+for a in "$REPO"/setup/addons/*.sh; do
+  n="setup/addons/$(basename "$a")"
+  case "$n" in */_*) continue ;; esac
+  case "$setup_allowed" in *"/$n\""*) : ;; *) missing="$missing $n" ;; esac
+done
+if [ -z "$missing" ]; then ok "/setup may run every app add-on installer"; else bad "/setup cannot run:$missing"; fi
+
+# glossary-export (one correct spelling per line, for OpenWhispr's word-list import)
+printf '# comment\n\nClaude Code\nhyper frames => HyperFrames\nFFmpeg\nFFM peg => FFmpeg\n  Claude Code  \n' > "$T/ws/profile/glossary.txt"
+check "glossary-export --help" "$BIN/glossary-export" --help
+check "glossary-export from the profile glossary" "$BIN/glossary-export"
+if [ "$(cat "$T/ws/profile/glossary-words.txt" 2>/dev/null)" = "$(printf 'Claude Code\nHyperFrames\nFFmpeg')" ]; then ok "glossary-export keeps correct spellings once each, in order"; else bad "glossary-export output: $(tr '\n' '|' < "$T/ws/profile/glossary-words.txt" 2>/dev/null)"; fi
+check "glossary-export is safe to run again" "$BIN/glossary-export"
+check "glossary-export --out" "$BIN/glossary-export" --out "$T/gw.txt"
+if [ -s "$T/gw.txt" ]; then ok "glossary-export wrote the --out file"; else bad "glossary-export --out file missing"; fi
+mkdir -p "$T/ws/projects/gx/raw"
+if "$BIN/glossary-export" --out "$T/ws/projects/gx/raw/w.txt" >/dev/null 2>&1; then bad "glossary-export must refuse raw/"; else ok "glossary-export refuses to write into raw/"; fi
+if "$BIN/glossary-export" --glossary "$T/no-such-glossary.txt" >/dev/null 2>&1; then bad "glossary-export must fail without a glossary"; else ok "glossary-export fails plainly without a glossary"; fi
+cp "$REPO/profiles/tech-demo/glossary.txt" "$T/ws/profile/glossary.txt"
+
 # new-video
 cp "$SAMPLE" "$T/ws/inbox/selftest-demo.mp4"
 check "new-video moves the recording into raw/" "$BIN/new-video" selftest-demo

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Turn the profile glossary into a plain word list (one correct spelling per line).
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: glossary-export [--out FILE] [--glossary FILE] [--workspace DIR]
+
+Writes the correct spelling of every name and term in your glossary.txt, once each,
+one per line. Lines like "wrong => Right" give only "Right". Comments are left out.
+Made for apps that import a plain word list, such as OpenWhispr's custom dictionary
+(Settings, System, Import Hub, Dragon NaturallySpeaking, Choose file).
+
+Safe to run again: it replaces its own output file. Never writes into raw/ or inbox/.
+
+Options:
+  --out FILE        Where to write (default: glossary-words.txt next to your glossary)
+  --glossary FILE   Use a different glossary file (default: your profile's glossary.txt)
+  --workspace DIR   Workspace folder (default: ~/ShotLane/workspace, or SHOTLANE_WORKSPACE)
+  -h, --help        Show this help
+USAGE
+}
+
+out="" glossary=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    --glossary) need_value "$@"; glossary="$2"; shift 2 ;;
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage_error "Unknown option: $1" ;;
+  esac
+done
+sl_init glossary-export
+need_tools python
+if [ -z "$glossary" ]; then
+  d="$(profile_dir)"
+  [ -n "$d" ] || die "I can't find your profile folder in $SHOTLANE_WORKSPACE. Run /setup first."
+  glossary="$d/glossary.txt"
+fi
+[ -f "$glossary" ] || die "I can't find a glossary file at $glossary."
+[ -n "$out" ] || out="$(dirname "$glossary")/glossary-words.txt"
+refuse_protected_output "$out"
+detail "glossary=$glossary out=$out"
+n="$("$PY" -I "$HELPER" glossary-words "$glossary" "$out")" || die "I couldn't write the word list. Details are in $SL_LOG"
+say "Wrote $n word(s) to $out"

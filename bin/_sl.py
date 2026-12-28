@@ -13,6 +13,7 @@ Commands:
   critic-text ...                    text checks for the critic (captions, banned words, safe areas)
   teardown-stats ...                 pacing numbers for a reference video (see teardown-stats)
   analytics-stats ...                numbers for the monthly review (see analytics-stats)
+  glossary-words GLOSSARY OUT        one correct spelling per line (see glossary-export)
 """
 import json
 import re
@@ -135,6 +136,20 @@ def load_glossary(path):
             terms.append(line)
             fixes[_squash(line)] = line
     return terms, fixes
+
+
+def cmd_glossary_words(args):
+    """glossary-words GLOSSARY OUT: write each correct spelling once, in file order, one per line."""
+    glossary, out = args
+    terms, _ = load_glossary(glossary)
+    seen, words = set(), []
+    for t in terms:
+        t = t.strip()
+        if t and t not in seen:
+            seen.add(t)
+            words.append(t)
+    Path(out).write_text("".join(w + "\n" for w in words), encoding="utf-8")
+    print(len(words))
 
 
 def _squash(s):
@@ -765,6 +780,7 @@ COMMANDS = {
     "critic-text": cmd_critic_text,
     "teardown-stats": cmd_teardown_stats,
     "analytics-stats": cmd_analytics_stats,
+    "glossary-words": cmd_glossary_words,
 }
 
 if __name__ == "__main__":
