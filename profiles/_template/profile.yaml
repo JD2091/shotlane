@@ -30,6 +30,11 @@ compliance:
 voice:
   source: own         # own = your own voice | local-model = a voice model on your Mac
                       # | paid-api = a paid voice service (needs a spending cap below).
+  # Only for local-model (the VoiceStudio add-on, see docs/addons/voicestudio.md):
+  # local_model: voxcpm2      # the VoiceStudio model to use
+  # local_voice: My voice     # the name of YOUR OWN voice saved in VoiceStudio. Never anyone else's.
+  # model_licence: Apache-2.0 # the licence you read for that model in VoiceStudio's Model Manager.
+  #                           # The default model (OmniVoice) is non-commercial: not for videos that earn money.
 music: none           # none | library. 'library' lets the editor use tracks you added with the music
                       # command, each with its licence recorded. ShotLane includes no music.
 languages: [en]       # Languages for captions and posts.

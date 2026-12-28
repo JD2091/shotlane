@@ -57,3 +57,12 @@ WHISPER_MODEL_COMMIT=a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb
 WHISPER_WEIGHTS_SHA256=951ed3fc1203e6a62467abb2144a96ce7eafca8fa77e3704fdb8635ff3e7f8a6
 WHISPER_CONFIG_SHA256=b34fc29e4e11e0a25e812775dd67f4dd16fc2c8eb43d28ae25ff7d660ecb6379
 WHISPER_WEIGHTS_BYTES=1613977612
+
+# VoiceStudio ADD-ON (AGPL-3.0 app, separate program; signed and notarized Mac app by YUPCHA SOFTWARES PRIVATE LIMITED,
+# installed only by setup/addons/voicestudio.sh). SHA-256 matches GitHub's digest and the release's SHA256SUMS.txt
+# (checked 2026-12-28). On first launch the app downloads its own Python runtime and, after asking, voice models:
+# those downloads are NOT pinned by ShotLane (Decision 74).
+VOICESTUDIO_VERSION=0.6.3
+VOICESTUDIO_URL=https://github.com/debpalash/VoiceStudio/releases/download/v0.6.3/VoiceStudio-0.6.3-mac-arm64.zip
+VOICESTUDIO_SHA256=5a8c7717642db77ce039be9cbba0c682411fe2d97b4763931a50b58e0388e95c
+VOICESTUDIO_TEAM_ID=CR8M2NTH2K

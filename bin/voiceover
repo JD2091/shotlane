@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Read the approved script aloud in the creator's own cloned voice, with the VoiceStudio add-on.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: voiceover <slug> [--beat N]... [--force] [--list] [--workspace DIR]
+
+Turns each beat of the project's script.md into a voiceover file, in your own voice, using the
+VoiceStudio app on this Mac. Files go to projects/<slug>/work/voice/ (beat-01.wav, beat-02.wav, ...)
+with a list in voiceover.tsv. Lines for the editor (On-screen:, Visual:, Note:, quotes, comments)
+are not read, exactly like the teleprompter.
+
+Nothing leaves your Mac: it talks only to VoiceStudio on 127.0.0.1. VoiceStudio must be open.
+
+It stops unless your profile says all of this:
+  voice:
+    source: local-model
+    local_model: <VoiceStudio model id, for example voxcpm2>
+    local_voice: <the name of YOUR OWN voice in VoiceStudio>
+    model_licence: <the licence you read for that model, for example Apache-2.0>
+and the voice is a clone with VoiceStudio's "own voice" consent recorded.
+
+Safe to run again: a beat whose text, model and voice haven't changed is kept, not made again.
+Never writes into raw/ or inbox/.
+
+Options:
+  --beat N          Only this beat (1 = the first ## heading). Repeat for more beats.
+  --force           Make the chosen beats again even if nothing changed
+  --list            Only show the beats that would be read, and how long each is
+  --workspace DIR   Workspace folder (default: ~/ShotLane/workspace, or SHOTLANE_WORKSPACE)
+  -h, --help        Show this help
+USAGE
+}
+
+slug="" force=0 list=0 beats=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --beat) need_value "$@"; [[ "$2" =~ ^[0-9]+$ ]] || usage_error "--beat needs a number."; beats+=(--beat "$2"); shift 2 ;;
+    --force) force=1; shift ;;
+    --list) list=1; shift ;;
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$slug" ] || usage_error "Only one project at a time."; slug="$1"; shift ;;
+  esac
+done
+[ -n "$slug" ] || { usage >&2; exit 2; }
+sl_init voiceover
+need_tools python
+
+proj="$SHOTLANE_WORKSPACE/projects/$slug"
+[ -d "$proj" ] || die "There is no project called '$slug' in $SHOTLANE_WORKSPACE/projects."
+script="$proj/script.md"
+[ -f "$script" ] || die "This project has no script.md yet, so there is nothing to read aloud."
+
+args=(--script "$script" --out-dir "$proj/work/voice")
+if [ "$list" = 1 ]; then
+  "$PY" -I "$BIN_DIR/_voice.py" "${args[@]}" "${beats[@]+"${beats[@]}"}" --model - --voice - --list 2>>"$SL_LOG" \
+    || die "$(tail -n 1 "$SL_LOG")"
+  exit 0
+fi
+
+source_="$(profile_get voice.source own)"
+[ "$source_" = local-model ] \
+  || die "Your profile uses your own recorded voice (voice: source: $source_). To make voiceovers with VoiceStudio, set it to local-model first."
+model="$(profile_get voice.local_model "")"
+voice="$(profile_get voice.local_voice "")"
+licence="$(profile_get voice.model_licence "")"
+[ -n "$model" ] || die "Your profile doesn't say which VoiceStudio model to use (voice: local_model)."
+[ -n "$voice" ] || die "Your profile doesn't name your own voice in VoiceStudio (voice: local_voice)."
+[ -n "$licence" ] || die "Your profile doesn't record the licence you checked for model '$model' (voice: model_licence). Read it in VoiceStudio's Model Manager first."
+[ -f "$SHOTLANE_HOME/addons/voicestudio/installed" ] \
+  || die "The VoiceStudio add-on is not installed. Ask /setup to add it."
+
+mkdir -p "$proj/work/voice"
+refuse_protected_output "$proj/work/voice/voiceover.tsv"
+shopt -s nocasematch
+if [[ "$licence" =~ (^|[^a-z])(nc|non-?commercial)([^a-z]|$) ]]; then
+  say "Warning: the licence you recorded for '$model' ($licence) does not allow commercial use."
+  say "Don't use these voiceovers in videos that earn money (ads, sponsors, paid work)."
+fi
+shopt -u nocasematch
+
+say "Making the voiceover with VoiceStudio ($model, voice '$voice'). This can take a while..."
+detail "model=$model voice=$voice licence=$licence force=$force"
+extra=()
+[ "$force" = 1 ] && extra+=(--force)
+if ! res="$("$PY" -I "$BIN_DIR/_voice.py" "${args[@]}" --model "$model" --voice "$voice" \
+      "${beats[@]+"${beats[@]}"}" "${extra[@]+"${extra[@]}"}" 2>>"$SL_LOG")"; then
+  die "$(tail -n 1 "$SL_LOG")"
+fi
+detail "$res"
+say "Saved to $proj/work/voice/"
+say "$res"
+say "This is a synthetic copy of your voice. Listen to every beat before it goes into the cut."

@@ -447,6 +447,109 @@ else
   bad "could not make a test disk image for the cap add-on"
 fi
 
+# VoiceStudio add-on: a fake app zip, a fake home (so ~/.local/bin and shell files are fake too), nothing goes online.
+VSSRC="$T/vs-src/VoiceStudio.app/Contents"; mkdir -p "$VSSRC/Resources/cli"
+printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>9999.3.3</string></dict></plist>\n' > "$VSSRC/Info.plist"
+ditto -c -k --keepParent "$T/vs-src/VoiceStudio.app" "$T/VoiceStudio-test.zip"
+VSH="$T/vshome"; VSA="$VSH/Applications"; VSD="$VSH/Library/Application Support/VoiceStudio"; mkdir -p "$VSH"
+VS_ENV=(env HOME="$VSH" SHOTLANE_HOME="$VSH/ShotLane" SHOTLANE_APPS_DIR="$VSA" SHOTLANE_VS_DATA_DIR="$VSD" SHOTLANE_VS_MIN_FREE_GB=0 SHOTLANE_ADDON_TEST=1 VOICESTUDIO_VERSION=9999.3.3 VOICESTUDIO_URL="file://$T/VoiceStudio-test.zip" VOICESTUDIO_SHA256="$(shasum -a 256 "$T/VoiceStudio-test.zip" | awk '{print $1}')")
+VS="$REPO/setup/addons/voicestudio.sh"
+check "voicestudio add-on info" "${VS_ENV[@]}" "$VS" info
+if "${VS_ENV[@]}" SHOTLANE_VS_MIN_FREE_GB=999999 "$VS" install >/dev/null 2>&1; then bad "voicestudio must refuse to install without enough free space"; else ok "voicestudio refuses to install without enough free space"; fi
+if [ -d "$VSA/VoiceStudio.app" ]; then bad "voicestudio app must not be installed when space is short"; else ok "voicestudio installs nothing when space is short"; fi
+check "voicestudio add-on install" "${VS_ENV[@]}" "$VS" install
+if [ -d "$VSA/VoiceStudio.app" ]; then ok "voicestudio app lands in the Applications folder in the home folder"; else bad "voicestudio app missing after install"; fi
+if grep -q '"configured":true' "$VSD/terminal-command.json" 2>/dev/null; then ok "voicestudio install records the terminal-command note, so the app leaves shell files alone"; else bad "voicestudio terminal-command note missing"; fi
+if [ ! -e "$VSH/.zshrc" ] && [ ! -e "$VSH/.profile" ]; then ok "voicestudio install writes no shell settings files"; else bad "voicestudio install touched shell settings files"; fi
+check "voicestudio add-on install again (safe to re-run)" "${VS_ENV[@]}" "$VS" install
+check "voicestudio add-on check" "${VS_ENV[@]}" "$VS" check
+# shellcheck disable=SC2016  # the PATH line is written literally, as VoiceStudio writes it
+printf '\n# VoiceStudio terminal command\nexport PATH="$HOME/.local/bin:$PATH"\n' > "$VSH/.zshrc"
+if grep -q '.zshrc' <<<"$("${VS_ENV[@]}" "$VS" check 2>&1)"; then ok "voicestudio check reports PATH lines the app added"; else bad "voicestudio check should report the app's .zshrc lines"; fi
+rm -f "$VSH/.zshrc"
+mkdir -p "$VSH/.local/bin"
+ln -s "$VSA/VoiceStudio.app/Contents/Resources/cli/voicestudio" "$VSH/.local/bin/voicestudio"
+check "voicestudio add-on remove before the checksum test" "${VS_ENV[@]}" "$VS" remove
+if [ ! -e "$VSH/.local/bin/voicestudio" ] && [ ! -L "$VSH/.local/bin/voicestudio" ]; then ok "voicestudio remove deletes the app's own ~/.local/bin link"; else bad "voicestudio remove left its ~/.local/bin link"; fi
+if [ -f "$VSD/terminal-command.json" ]; then ok "voicestudio remove keeps the app's data folder"; else bad "voicestudio remove must not delete the app's data"; fi
+ln -s /usr/bin/true "$VSH/.local/bin/voicestudio"
+if "${VS_ENV[@]}" VOICESTUDIO_SHA256=0000000000000000000000000000000000000000000000000000000000000000 "$VS" install >/dev/null 2>&1; then bad "voicestudio add-on must reject a wrong checksum"; else ok "voicestudio add-on rejects a wrong checksum"; fi
+if [ -d "$VSA/VoiceStudio.app" ]; then bad "voicestudio app must not be installed after a checksum failure"; else ok "voicestudio leaves nothing behind after a checksum failure"; fi
+mkdir -p "$VSA/VoiceStudio.app"
+if "${VS_ENV[@]}" "$VS" install >/dev/null 2>&1; then bad "voicestudio must not overwrite an app it did not install"; else ok "voicestudio will not overwrite an app it did not install"; fi
+rm -rf "$VSA/VoiceStudio.app"
+check "voicestudio add-on install after clean-up" "${VS_ENV[@]}" "$VS" install
+check "voicestudio add-on remove" "${VS_ENV[@]}" "$VS" remove
+if [ "$(readlink "$VSH/.local/bin/voicestudio")" = /usr/bin/true ]; then ok "voicestudio remove leaves a voicestudio command it did not make"; else bad "voicestudio remove deleted someone else's command"; fi
+check "voicestudio add-on remove again (safe to re-run)" "${VS_ENV[@]}" "$VS" remove
+if "${VS_ENV[@]}" "$VS" check >/dev/null 2>&1; then bad "voicestudio add-on check must fail after remove"; else ok "voicestudio add-on check fails after remove"; fi
+
+# voiceover: a fake VoiceStudio API on 127.0.0.1 and a separate workspace and home (the real install is never touched).
+VOH="$T/vohome"; VOW="$T/vows"; mkdir -p "$VOH/addons" "$VOW/profile" "$VOW/projects/vo/raw"
+ln -s "$SHOTLANE_HOME/.venv" "$VOH/.venv"; ln -s "$SHOTLANE_HOME/tools" "$VOH/tools"
+printf '# Demo\n## Hook\nHello from the first beat.\nOn-screen: not read\n## Close\nThanks for watching.\n<!-- a note -->\n' > "$VOW/projects/vo/script.md"
+printf 'voice:\n  source: own\n' > "$VOW/profile/profile.yaml"
+cat > "$T/fake-vs.py" <<'PY'
+import http.server, json, sys, wave, io
+port_file, count_file = sys.argv[1], sys.argv[2]
+PROFILES = [{"id": "p-own", "name": "My Voice", "kind": "clone", "verified_own_voice": 1},
+            {"id": "p-unverified", "name": "Unchecked", "kind": "clone", "verified_own_voice": 0},
+            {"id": "p-design", "name": "Robot", "kind": "design", "verified_own_voice": 0}]
+def wav():
+    b = io.BytesIO(); w = wave.open(b, "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
+    w.writeframes(b"\0\0" * 2400); w.close(); return b.getvalue()
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, code, body, ctype="application/json"):
+        self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        if self.path == "/.well-known/voicestudio-speech": self.send(200, b'{"protocol":"voicestudio.speech.v1"}')
+        elif self.path == "/profiles": self.send(200, json.dumps(PROFILES).encode())
+        else: self.send(404, b"{}")
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path != "/v1/audio/speech" or req.get("voice") != "p-own" or req.get("response_format") != "wav":
+            return self.send(400, b'{"error":{"message":"bad request"}}')
+        with open(count_file, "a") as f: f.write(req["input"].replace("\n", " ") + "\n")
+        self.send(200, wav(), "audio/wav")
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(port_file, "w").write(str(s.server_port))
+s.serve_forever()
+PY
+VO_ENV=(env SHOTLANE_HOME="$VOH" SHOTLANE_WORKSPACE="$VOW")
+check "voiceover --help" "$BIN/voiceover" --help
+if grep -q "beat 2  Close" <<<"$("${VO_ENV[@]}" "$BIN/voiceover" vo --list 2>/dev/null)"; then ok "voiceover --list shows the script's beats"; else bad "voiceover --list"; fi
+if "${VO_ENV[@]}" "$BIN/voiceover" vo >/dev/null 2>&1; then bad "voiceover must refuse when the profile uses the creator's own recorded voice"; else ok "voiceover refuses unless the profile says local-model"; fi
+printf 'voice:\n  source: local-model\n  local_model: voxcpm2\n  local_voice: My Voice\n' > "$VOW/profile/profile.yaml"
+if grep -q "licence" <<<"$("${VO_ENV[@]}" "$BIN/voiceover" vo 2>&1)"; then ok "voiceover refuses until the model licence is recorded"; else bad "voiceover must ask for the model licence"; fi
+printf '  model_licence: Apache-2.0\n' >> "$VOW/profile/profile.yaml"
+if grep -q "not installed" <<<"$("${VO_ENV[@]}" "$BIN/voiceover" vo 2>&1)"; then ok "voiceover refuses without the VoiceStudio add-on"; else bad "voiceover must need the add-on"; fi
+mkdir -p "$VOH/addons/voicestudio"; echo 9999.3.3 > "$VOH/addons/voicestudio/installed"
+if grep -q "Open the VoiceStudio app" <<<"$("${VO_ENV[@]}" SHOTLANE_VOICESTUDIO_URL=http://127.0.0.1:9 "$BIN/voiceover" vo 2>&1)"; then ok "voiceover says plainly when VoiceStudio isn't open"; else bad "voiceover message when VoiceStudio is closed"; fi
+if grep -q "only talks to VoiceStudio on this Mac" <<<"$("${VO_ENV[@]}" SHOTLANE_VOICESTUDIO_URL=http://192.0.2.1:3900 "$BIN/voiceover" vo 2>&1)"; then ok "voiceover refuses a VoiceStudio address off this Mac"; else bad "voiceover must stay on 127.0.0.1"; fi
+"$PYV" -I "$T/fake-vs.py" "$T/vs-port" "$T/vs-calls" & VS_PID=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$T/vs-port" ] && break; sleep 0.3; done
+VO_ENV+=(SHOTLANE_VOICESTUDIO_URL="http://127.0.0.1:$(cat "$T/vs-port" 2>/dev/null)")
+check "voiceover makes one file per beat" "${VO_ENV[@]}" "$BIN/voiceover" vo
+if [ "$(head -c 4 "$VOW/projects/vo/work/voice/beat-01.wav" 2>/dev/null)" = RIFF ] && [ -f "$VOW/projects/vo/work/voice/beat-02.wav" ]; then ok "voiceover writes beat-01.wav and beat-02.wav into work/voice/"; else bad "voiceover files missing"; fi
+if [ "$(grep -c . "$VOW/projects/vo/work/voice/voiceover.tsv" 2>/dev/null)" = 3 ]; then ok "voiceover lists each beat in voiceover.tsv"; else bad "voiceover.tsv rows"; fi
+if grep -q "not read" "$T/vs-calls" || grep -q "a note" "$T/vs-calls"; then bad "voiceover must not read editor-only lines"; else ok "voiceover skips On-screen lines and comments, like the teleprompter"; fi
+check "voiceover is safe to run again" "${VO_ENV[@]}" "$BIN/voiceover" vo
+if [ "$(wc -l < "$T/vs-calls" | tr -d ' ')" = 2 ]; then ok "voiceover keeps unchanged beats instead of making them again"; else bad "voiceover remade unchanged beats ($(wc -l < "$T/vs-calls") calls)"; fi
+check "voiceover --force --beat 2" "${VO_ENV[@]}" "$BIN/voiceover" vo --force --beat 2
+if [ "$(wc -l < "$T/vs-calls" | tr -d ' ')" = 3 ]; then ok "voiceover --force --beat remakes only that beat"; else bad "voiceover --force --beat call count"; fi
+sed -i '' 's/local_voice: My Voice/local_voice: Somebody/' "$VOW/profile/profile.yaml"
+if grep -q "no saved voice" <<<"$("${VO_ENV[@]}" "$BIN/voiceover" vo --force 2>&1)"; then ok "voiceover refuses a voice name VoiceStudio doesn't know (no silent stock voice)"; else bad "voiceover unknown voice"; fi
+sed -i '' 's/local_voice: Somebody/local_voice: Unchecked/' "$VOW/profile/profile.yaml"
+if grep -q "consent" <<<"$("${VO_ENV[@]}" "$BIN/voiceover" vo --force 2>&1)"; then ok "voiceover refuses a voice without VoiceStudio's own-voice consent"; else bad "voiceover unverified voice"; fi
+sed -i '' 's/local_voice: Unchecked/local_voice: Robot/' "$VOW/profile/profile.yaml"
+if grep -q "designed voice" <<<"$("${VO_ENV[@]}" "$BIN/voiceover" vo --force 2>&1)"; then ok "voiceover refuses a designed (not cloned) voice"; else bad "voiceover designed voice"; fi
+sed -i '' -e 's/local_voice: Robot/local_voice: my voice/' -e 's/model_licence: Apache-2.0/model_licence: CC-BY-NC/' "$VOW/profile/profile.yaml"
+if grep -q "does not allow commercial use" <<<"$("${VO_ENV[@]}" "$BIN/voiceover" vo --force 2>&1)"; then ok "voiceover warns when the model licence is non-commercial"; else bad "voiceover NC warning"; fi
+if [ -z "$(ls -A "$VOW/projects/vo/raw")" ]; then ok "voiceover writes nothing into raw/"; else bad "voiceover wrote into raw/"; fi
+kill "$VS_PID" 2>/dev/null || true; wait "$VS_PID" 2>/dev/null || true
+
 # analytics-stats (fixture export with the columns YouTube Studio uses)
 cat > "$T/studio-export.csv" <<'CSV'
 Content,Video title,Video publish time,Duration,Views,Watch time (hours),Subscribers,Impressions,Impressions click-through rate (%),Average view duration,Average percentage viewed (%)
