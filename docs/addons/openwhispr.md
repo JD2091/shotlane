@@ -12,7 +12,7 @@ It is optional and off by default. ShotLane installs it for you after you agree.
 **What leaves your Mac**
 - With a local speech model and no sign-in: nothing about your voice.
 - OpenWhispr's default is its own cloud service, which sends your voice to its servers. Do not choose it.
-- The app checks GitHub for app updates (no switch was found on its Privacy or System pages; ShotLane does not control it) and downloads a model when you pick one. In version 1.12.8 the Privacy page shows usage analytics and model-list updates off by default.
+- The app checks GitHub for app updates unless you switch that off in Settings, System (found the switch there on 1.12.8). It also downloads a model when you pick one. In version 1.12.8 the Privacy page shows usage analytics and model-list updates off by default.
 
 ## Set it up (inside OpenWhispr)
 ShotLane can't click inside another app, so these steps are yours:
@@ -20,7 +20,7 @@ ShotLane can't click inside another app, so these steps are yours:
 2. Allow the **Microphone** and **Accessibility** permissions when macOS asks. Accessibility is what lets it type for you.
 3. Pick a **local** speech model (for example Whisper or Parakeet) and let it download. Do not sign in.
 4. In Settings, **Privacy & Data**, check that Sync, Leaderboard, Usage analytics and Model list updates are all **off**. In version 1.12.8 they are off by default. Data Retention keeps your dictation history on your Mac only. Shorten Transcript Retention, or switch Data Retention off, if you don't want that history kept.
-5. If there is an automatic-update option, switch it off, because ShotLane pins a tested version.
+5. In Settings, **System**, switch off automatic updates, because ShotLane pins a tested version.
 6. Add your glossary words so your names and product terms are spelled right. Open **Settings, System, Import Hub** and use the **Dragon NaturallySpeaking** row, **Choose file**, with a plain text file that has one word or phrase per line (the correct spellings only, not the `wrong => Right` lines). Tested on version 1.12.8 with 6 terms: they imported, and "FFmpeg" and "HyperFrames" were typed correctly in a dictation. Skip the macOS Text Replacements "Quick import": it would pull in your personal Mac text shortcuts.
 
 > Screenshots for each step are still to be added.
