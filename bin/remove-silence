@@ -15,7 +15,9 @@ between sentences doesn't fool it). A short natural pause is kept around every w
 Options:
   --words FILE   Word timings from transcribe. If missing, I run transcribe first.
   --min-ms N     Cut pauses longer than this (default 700)
-  --keep-ms N    Keep this much quiet before and after each stretch of speech (default 150)
+  --keep-ms N    Keep this much before and after each stretch of speech (default 300, or half of
+                 --min-ms if that is smaller). Speech tools mark word ends a little early, so a
+                 smaller value can clip the end of the last word.
   -h, --help     Show this help
 
 Prints the length before and after. The original is never changed. The output
@@ -24,7 +26,7 @@ that match the shorter video.
 USAGE
 }
 
-in="" out="" words="" minms=700 keepms=150
+in="" out="" words="" minms=700 keepms=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --words) need_value "$@"; words="$2"; shift 2 ;;
@@ -41,6 +43,9 @@ need_tools ffmpeg python
 need_file "$in"
 refuse_protected_output "$out"
 has_stream "$in" audio || die "This file has no sound, so there are no pauses to find."
+# Default margin 300 ms: on real recordings Whisper puts word ends a median 115 ms, and up to 400 ms,
+# before the sound ends (phase 6e step 0). It must fit inside the shortest pause that is cut.
+[ -n "$keepms" ] || keepms="$(awk -v a="$minms" 'BEGIN { k = 300; if (a / 2 < k) k = int(a / 2); print (k < 0 ? 0 : k) }')"
 awk -v a="$minms" -v b="$keepms" 'BEGIN { exit !(a+0 >= 100 && b+0 >= 0 && b+0 <= a/2) }' \
   || usage_error "--min-ms must be at least 100, and --keep-ms no more than half of it."
 

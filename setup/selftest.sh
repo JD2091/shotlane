@@ -270,12 +270,26 @@ check "render-short accepts a square face box" "$BIN/render-short" "$SCR" --word
 import json, sys
 json.dump({"words": [{"word": " w", "start": s, "end": s + 0.5} for s in (0.5, 3.0, 9.0, 11.0)]}, open(f"{sys.argv[1]}/assets/vfr-words.json", "w"))
 PY
-check "remove-silence on a variable-frame-rate clip" "$BIN/remove-silence" "$T/assets/vfr.mp4" "$T/vfr-tight.mp4" --words "$T/assets/vfr-words.json"
+# --keep-ms 150 fixes the cut points, so the timings below stay exact whatever the default margin is
+check "remove-silence on a variable-frame-rate clip" "$BIN/remove-silence" "$T/assets/vfr.mp4" "$T/vfr-tight.mp4" --words "$T/assets/vfr-words.json" --keep-ms 150
 slen() { "$FP" -v error -select_streams "$2:0" -show_entries stream=duration -of csv=p=0 "$1" | head -n 1; }
 if near "$(slen "$T/vfr-tight.mp4" v)" "$(slen "$T/vfr-tight.mp4" a)" 0.15; then ok "remove-silence keeps sound and picture the same length"; else bad "remove-silence: picture $(slen "$T/vfr-tight.mp4" v) s, sound $(slen "$T/vfr-tight.mp4" a) s"; fi
 # the picture turns white at 9.0 s, which is 2.1 s after the cuts
 luma() { "$FF" -nostdin -hide_banner -ss "$2" -i "$1" -frames:v 1 -vf "signalstats,metadata=print:key=lavfi.signalstats.YAVG" -f null - 2>&1 | grep -o 'YAVG=[0-9.]*' | head -n 1 | cut -d= -f2; }
 if awk -v a="$(luma "$T/vfr-tight.mp4" 1.8)" -v b="$(luma "$T/vfr-tight.mp4" 2.4)" 'BEGIN { exit !(a != "" && a < 60 && b > 200) }'; then ok "remove-silence cuts the picture at the right moments"; else bad "remove-silence: the picture has drifted from the sound"; fi
+# remove-silence keeps 300 ms after each stretch of speech by default: on real recordings Whisper puts
+# phrase-final word ends a median 115 ms (up to 400 ms) before the sound ends (6e step 0), so 150 ms clipped words.
+# Tones at 1.0-2.0 s and 4.0-5.0 s, word timings that end 0.3 s early like Whisper's.
+"$FF" -v error -y -f lavfi -i "color=c=gray:s=320x240:r=30:d=6" -f lavfi -i "sine=f=440:d=6,volume='if(between(t,1,2)+between(t,4,5),1,0)':eval=frame" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$T/assets/tail.mp4"
+"$PYV" -I - "$T" <<'PY'
+import json, sys
+json.dump({"words": [{"word": " one", "start": 1.0, "end": 1.7}, {"word": " two", "start": 4.0, "end": 4.7}]}, open(f"{sys.argv[1]}/assets/tail-words.json", "w"))
+PY
+check "remove-silence on a clip with early word ends" "$BIN/remove-silence" "$T/assets/tail.mp4" "$T/tail-tight.mp4" --words "$T/assets/tail-words.json"
+# kept: 0.7-2.0 and 3.7-5.0 = 2.6 s (with the old 150 ms: 0.85-1.85 and 3.85-4.85 = 2.0 s)
+if near "$(secs "$T/tail-tight.mp4" 2>/dev/null || echo 0)" 2.6 0.1; then ok "remove-silence keeps 300 ms after the last word by default"; else bad "remove-silence default margin: $(secs "$T/tail-tight.mp4" 2>/dev/null) s kept, expected 2.6"; fi
+check "remove-silence with --min-ms 500 shrinks the default margin to fit" "$BIN/remove-silence" "$T/assets/tail.mp4" "$T/tail-500.mp4" --words "$T/assets/tail-words.json" --min-ms 500
+if "$BIN/remove-silence" "$T/assets/tail.mp4" "$T/tail-bad.mp4" --words "$T/assets/tail-words.json" --min-ms 500 --keep-ms 300 >/dev/null 2>&1; then bad "remove-silence must refuse --keep-ms over half of --min-ms"; else ok "remove-silence still refuses --keep-ms over half of --min-ms"; fi
 
 # spend-check (monthly cap) and keychain (throwaway service name, removed at the end)
 SPEND="$T/spend.csv"
