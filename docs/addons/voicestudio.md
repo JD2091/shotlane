@@ -51,6 +51,10 @@ ShotLane can't click inside another app, so these steps are yours. Checked on ve
 Keep VoiceStudio open. On an Apple M-series Mac, VoxCPM2 took about 10 seconds for 4 seconds of speech (roughly 3 minutes for a 60-second script), plus about 20 seconds the first time while the model loads. The editor runs `voiceover <project>`, which turns each `##` beat of `script.md` into `work/voice/beat-01.wav`, `beat-02.wav` and so on. Lines for the editor (`On-screen:`, `Visual:`, `Note:`, quotes, comments) are not read, the same as the teleprompter. Beats that haven't changed are kept, so after a script edit only the changed beats are made again.
 Listen to every beat before it goes into your video. It is a synthetic copy of your voice.
 
+Then the editor puts the beats on your video (`lay-voice`). Each beat starts at the time in its script heading, so `## Build (0:15-0:35)` starts 15 seconds in. If your recording doesn't follow the plan exactly, tell Claude where a beat should start ("start the second beat at 0:20") and it moves it. A beat is never allowed to talk over the one before: it is moved later, and you're told by how much. For a silent screen recording only the voice is used; if your video has its own sound, it stays quietly underneath. If the voice runs longer than the video, the last frame is held. The captions are then made from the finished voice, so they match it.
+
+Over your face on camera, a replaced line won't match your lips. Use voiceover fixes over screen footage or B-roll only.
+
 **Only your own voice.** Never clone anyone else's voice, even with their permission: ShotLane won't help with it.
 
 ## Shell settings
@@ -61,6 +65,6 @@ VoiceStudio normally adds a line to `~/.zshrc` and `~/.profile` on its first sta
 - To remove it, ask Claude to remove the VoiceStudio add-on. It deletes the app and its `~/.local/bin` shortcut. Your videos and voiceovers are never touched. VoiceStudio's tools and saved voices stay in `~/Library/Application Support/VoiceStudio`, and its models in `~/.cache/huggingface` (together often 5 to 10 GB). Delete them in Finder to free the space. The first also deletes your saved voice; the second may hold other AI apps' models too, so look inside first.
 
 ## Notes for builders
-- Scripts: `setup/addons/voicestudio.sh` (`info`, `install`, `check`, `remove`), `bin/voiceover` with `bin/_voice.py`. Pin: `setup/versions.lock`. Decision 74.
+- Scripts: `setup/addons/voicestudio.sh` (`info`, `install`, `check`, `remove`), `bin/voiceover` with `bin/_voice.py`, `bin/lay-voice` with `bin/_layvoice.py` (Decisions 77 and 78). Pin: `setup/versions.lock`. Decision 74.
 - `voiceover` uses VoiceStudio's local API (0.6.3): `GET /.well-known/voicestudio-speech`, `GET /profiles`, `POST /v1/audio/speech` (OpenAI-compatible, `response_format: wav`). An unknown voice name is silently read as a stock voice by VoiceStudio, so the script looks the voice up first and needs `kind: clone` and `verified_own_voice: 1`.
 - The shell-file step is skipped by writing `terminal-command.json` (`{"schema":1,"configured":true}`) in the app's data folder before first launch (VoiceStudio's `electron/src/main/terminal-command.ts`). Re-check this on every version bump.
