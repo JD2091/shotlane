@@ -70,6 +70,7 @@ fi
 refuse_protected_output "$out"
 [ "$(abspath "$in")" != "$(abspath "$out")" ] || die "The output would overwrite the original. Choose another name."
 
+hdr_setup "$in"
 if [ "$KIND" = video ]; then
   # shellcheck disable=SC2153
   if [ "$fit" = crop ]; then
@@ -77,14 +78,14 @@ if [ "$KIND" = video ]; then
   else
     vf="scale=$WIDTH:$HEIGHT:force_original_aspect_ratio=decrease,pad=$WIDTH:$HEIGHT:(ow-iw)/2:(oh-ih)/2:black"
   fi
-  vf="$vf,fps=$FPS,format=yuv420p,setsar=1"
+  vf="${HDR_VF}$vf,fps=$FPS,format=yuv420p,setsar=1"
   say "Exporting '$preset'$([ "$preview" = 1 ] && printf " preview") (${WIDTH}x${HEIGHT}, $FPS fps)..."
   if has_stream "$in" audio; then
     af="$(loudness_filter "$in" "")"
-    run_ff -i "$in" -map 0:v:0 -map 0:a:0 -vf "$vf" -c:v libx264 -crf "$CRF" -preset medium -r "$FPS" \
+    run_ff -i "$in" -map 0:v:0 -map 0:a:0 -vf "$vf" -c:v libx264 -crf "$CRF" -preset medium -r "$FPS" ${HDR_TAGS[@]+"${HDR_TAGS[@]}"} \
       -af "$af" -ar 48000 -c:a aac -b:a "$AUDIO_BITRATE" -movflags +faststart "$out"
   else
-    run_ff -i "$in" -map 0:v:0 -vf "$vf" -c:v libx264 -crf "$CRF" -preset medium -r "$FPS" -movflags +faststart "$out"
+    run_ff -i "$in" -map 0:v:0 -vf "$vf" -c:v libx264 -crf "$CRF" -preset medium -r "$FPS" ${HDR_TAGS[@]+"${HDR_TAGS[@]}"} -movflags +faststart "$out"
   fi
   say "Done: $out"
 else
@@ -96,9 +97,9 @@ else
   width="$MAX_WIDTH" fps="$FPS" ok=0
   while :; do
     pal="$SHOTLANE_HOME/tmp/palette-$$.png"; mkdir -p "$SHOTLANE_HOME/tmp"
-    run_ff -ss "$start" -t "$dur" -i "$in" -vf "fps=$fps,scale='min($width,iw)':-2:flags=lanczos,palettegen=stats_mode=diff" "$pal"
+    run_ff -ss "$start" -t "$dur" -i "$in" -vf "${HDR_VF}fps=$fps,scale='min($width,iw)':-2:flags=lanczos,palettegen=stats_mode=diff" "$pal"
     run_ff -ss "$start" -t "$dur" -i "$in" -i "$pal" \
-      -lavfi "fps=$fps,scale='min($width,iw)':-2:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" -loop 0 "$out"
+      -lavfi "${HDR_VF}fps=$fps,scale='min($width,iw)':-2:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" -loop 0 "$out"
     rm -f "$pal"
     bytes="$(wc -c < "$out" | tr -d ' ')"
     detail "gif width=$width fps=$fps bytes=$bytes"
@@ -107,7 +108,7 @@ else
     [ "$width" -ge 240 ] || break
   done
   [ "$ok" = 1 ] || die "I couldn't get the GIF under $MAX_MB MB. Try a shorter section with --duration."
-  run_ff -ss "$start" -t "$dur" -i "$in" -map 0:v:0 -vf "scale='min(1280,iw)':-2,fps=30,format=yuv420p" -c:v libx264 -crf 22 -an -movflags +faststart "$mp4"
+  run_ff -ss "$start" -t "$dur" -i "$in" -map 0:v:0 -vf "${HDR_VF}scale='min(1280,iw)':-2,fps=30,format=yuv420p" -c:v libx264 -crf 22 ${HDR_TAGS[@]+"${HDR_TAGS[@]}"} -an -movflags +faststart "$mp4"
   say "Done: $out ($(awk -v b="$bytes" 'BEGIN { printf "%.1f", b/1000000 }') MB, ${width}px wide, $fps fps)"
   say "Also made an MP4 version: $mp4"
 fi

@@ -78,7 +78,6 @@ expr="$(awk '{ printf "%sbetween(t,%s,%s)", (NR>1 ? "+" : ""), $1, $2 }' "$plan"
 # The picture gets a steady frame rate first: the cut frames are re-timed by counting them, which only
 # matches the sound when every frame lasts equally long.
 fps=30; has_stream "$in" video && fps="$(steady_fps "$in")"
-printf "fps=%s:start_time=0,select='%s',setpts=N/FRAME_RATE/TB\n" "$fps" "$expr" > "$vf"
 printf "aselect='%s',asetpts=N/SR/TB\n" "$expr" > "$af"
 detail "segments kept: $segs"
 
@@ -89,8 +88,10 @@ if awk -v a="$after" -v t="$total" 'BEGIN { exit !(t - a < 0.3) }'; then
 fi
 
 say "Cutting pauses..."
+hdr_setup "$in"
+printf "%sfps=%s:start_time=0,select='%s',setpts=N/FRAME_RATE/TB\n" "$HDR_VF" "$fps" "$expr" > "$vf"
 if has_stream "$in" video; then
-  run_ff -i "$in" -/filter:v "$vf" -/filter:a "$af" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p -c:a aac -b:a 192k "$out"
+  run_ff -i "$in" -/filter:v "$vf" -/filter:a "$af" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p ${HDR_TAGS[@]+"${HDR_TAGS[@]}"} -c:a aac -b:a 192k "$out"
 else
   run_ff -i "$in" -vn -/filter:a "$af" -c:a aac -b:a 192k "$out"
 fi

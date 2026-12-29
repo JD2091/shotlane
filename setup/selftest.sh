@@ -368,6 +368,37 @@ if near "$(slen "$T/cp/vfr.mp4" v)" "$(slen "$T/cp/vfr.mp4" a)" 0.067 && near "$
 # the vfr picture turns white at 9.0 s, so the first second of the cut is white and the second is dark
 if awk -v a="$(luma "$T/cp/vfr.mp4" 0.5)" -v b="$(luma "$T/cp/vfr.mp4" 1.5)" 'BEGIN { exit !(a > 200 && b < 60) }'; then ok "cut-plan cuts a variable-frame-rate picture at the right moments"; else bad "cut-plan vfr picture: $(luma "$T/cp/vfr.mp4" 0.5) $(luma "$T/cp/vfr.mp4" 1.5)"; fi
 
+# HDR phone video (HLG, BT.2020, 10-bit, like an iPhone in its default settings) gets normal colours from every
+# script that re-encodes it (Decision 84). Before, the output kept HDR tags on 8-bit video and the colours washed out.
+"$FF" -v error -y -f lavfi -i "smptehdbars=s=1080x1920:r=30:d=3" -f lavfi -i "sine=f=300:d=3" -vf "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,format=yuv420p,zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=arib-std-b67:p=bt2020:m=bt2020nc:r=tv,format=yuv420p10le" \
+  -c:v libx265 -x265-params "log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc" -tag:v hvc1 -c:a aac -shortest "$T/assets/hlg.mov"
+"$PYV" -I - "$T" <<'PY'
+import json, sys
+json.dump({"words": [{"word": " one", "start": 0.2, "end": 0.8}, {"word": " two", "start": 2.0, "end": 2.6}]}, open(f"{sys.argv[1]}/assets/hlg-words.json", "w"))
+PY
+# The red bar of the colour bars (x 720, y 200 in a 1080x1920 picture) must stay a pure red: at least 5 times
+# stronger than green or blue. Unconverted HDR gives about 104,42,23 (2.5 times), converted about 99,4,0.
+# Brightness is not checked here: this generated clip sits low in the HDR range, unlike real footage, whose
+# brightness was matched against Apple's own rendering (Open Q #50).
+redbar() { "$FF" -nostdin -v error -ss 1 -i "$1" -frames:v 1 -vf "crop=40:200:720:200,scale=1:1:flags=area,format=rgb24" -f rawvideo - 2>/dev/null | od -An -tu1 | awk 'NF >= 3 { m = ($2 > $3 ? $2 : $3); print ($1 >= 50 && $1 >= 5 * m) ? "pure" : $1 "," $2 "," $3 }'; }
+trc() { "$FP" -v error -select_streams v:0 -show_entries stream=color_transfer -of csv=p=0 "$1" 2>/dev/null | head -n 1; }
+sdr_ok() { # sdr_ok "label" FILE MESSAGES
+  local d t; d="$(redbar "$2")"; t="$(trc "$2")"
+  if [ "$t" = bt709 ] && [ "$d" = pure ] && grep -q "HDR" "$3"; then ok "$1"; else bad "$1 (colour tag ${t:-none}, red bar ${d:-none}, HDR note $(grep -c HDR "$3" 2>/dev/null))"; fi
+}
+"$BIN/export" "$T/assets/hlg.mov" reel --out "$T/hdr-reel.mp4" >"$T/hdr-export.txt" 2>&1 || true
+sdr_ok "export turns HDR video into normal colours" "$T/hdr-reel.mp4" "$T/hdr-export.txt"
+"$BIN/render-short" "$T/assets/hlg.mov" --words "$T/assets/words.json" --layout center --out "$T/hdr-short.mp4" >"$T/hdr-short.txt" 2>&1 || true
+sdr_ok "render-short turns HDR video into normal colours" "$T/hdr-short.mp4" "$T/hdr-short.txt"
+"$BIN/remove-silence" "$T/assets/hlg.mov" "$T/hdr-tight.mp4" --words "$T/assets/hlg-words.json" >"$T/hdr-tight.txt" 2>&1 || true
+sdr_ok "remove-silence turns HDR video into normal colours" "$T/hdr-tight.mp4" "$T/hdr-tight.txt"
+"$BIN/cut-plan" "$T/assets/hlg.mov" --keep "0-1.5,2-3" --out "$T/hdr-cut.mp4" >"$T/hdr-cut.txt" 2>&1 || true
+sdr_ok "cut-plan turns HDR video into normal colours" "$T/hdr-cut.mp4" "$T/hdr-cut.txt"
+"$BIN/overlay-logo" "$T/assets/hlg.mov" "$T/hdr-logo.mp4" >"$T/hdr-logo.txt" 2>&1 || true
+sdr_ok "overlay-logo turns HDR video into normal colours" "$T/hdr-logo.mp4" "$T/hdr-logo.txt"
+"$BIN/export" "$SAMPLE" demo --out "$T/sdr-demo.mp4" >"$T/sdr-demo.txt" 2>&1 || true
+if [ -s "$T/sdr-demo.mp4" ] && ! grep -q "HDR" "$T/sdr-demo.txt"; then ok "a normal video is not converted"; else bad "a normal video got the HDR conversion or failed"; fi
+
 # spend-check (monthly cap) and keychain (throwaway service name, removed at the end)
 SPEND="$T/spend.csv"
 if SHOTLANE_SPEND_LEDGER="$SPEND" "$BIN/spend-check" check 0.10 --cap 0 >/dev/null 2>&1; then bad "spend-check must refuse anything when the cap is 0"; else ok "spend-check refuses paid calls when the cap is \$0"; fi

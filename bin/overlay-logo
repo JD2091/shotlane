@@ -62,10 +62,11 @@ awk -v o="$opacity" 'BEGIN { exit !(o+0 > 0 && o+0 <= 1) }' || usage_error "Opac
 say "Adding the logo ($corner, $size% wide, opacity $opacity)..."
 vw="$("$FFPROBE" -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$in" | head -n 1)"
 lw="$(awk -v w="$vw" -v s="$size" 'BEGIN { x=int(w*s/100); if (x%2) x++; print (x<2?2:x) }')"
-fc="[1:v]scale=${lw}:-1,format=rgba,colorchannelmixer=aa=${opacity}[lg];[0:v][lg]overlay=${pos}[v]"
+hdr_setup "$in"
+fc="[0:v]${HDR_VF}null[m];[1:v]scale=${lw}:-1,format=rgba,colorchannelmixer=aa=${opacity}[lg];[m][lg]overlay=${pos}[v]"
 if has_stream "$in" audio; then
-  run_ff -i "$in" -i "$logo" -filter_complex "$fc" -map "[v]" -map 0:a:0 -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p -c:a copy "$out"
+  run_ff -i "$in" -i "$logo" -filter_complex "$fc" -map "[v]" -map 0:a:0 -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p ${HDR_TAGS[@]+"${HDR_TAGS[@]}"} -c:a copy "$out"
 else
-  run_ff -i "$in" -i "$logo" -filter_complex "$fc" -map "[v]" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p "$out"
+  run_ff -i "$in" -i "$logo" -filter_complex "$fc" -map "[v]" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p ${HDR_TAGS[@]+"${HDR_TAGS[@]}"} "$out"
 fi
 say "Done. Video with logo: $out"

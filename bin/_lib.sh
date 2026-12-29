@@ -79,6 +79,27 @@ HW_VIDEO=(-c:v "${SHOTLANE_HW_ENCODER:-h264_videotoolbox}" -q:v 75 -pix_fmt yuv4
 # shellcheck disable=SC2034
 SW_VIDEO=(-c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p)
 
+# HDR video (HLG, as phones record by default, or PQ/HDR10) is turned into normal colours (SDR, BT.709)
+# whenever a script re-encodes it (Decision 84). Without this the output kept HDR tags on 8-bit video and
+# looked washed out. Hable tone mapping at 180 nits matched Apple's own rendering best on a real iPhone clip.
+# Call once per source: hdr_setup FILE. It sets HDR_VF (a filter chain ending in a comma, to put first on the
+# picture; empty for normal video) and HDR_TAGS (the colour tags for the output), and tells the creator.
+hdr_setup() {
+  HDR_VF="" HDR_TAGS=()
+  local tin
+  case "$("$FFPROBE" -v error -select_streams v:0 -show_entries stream=color_transfer -of csv=p=0 "$1" 2>/dev/null | head -n 1)" in
+    arib-std-b67) tin=arib-std-b67
+      say "This video is in HDR (the colour format phones use). I'm converting it to normal colours so it looks right everywhere." ;;
+    smpte2084) tin=smpte2084
+      say "This video is in HDR10. I'm converting it to normal colours. This kind of HDR is less tested: please check the colours in the result." ;;
+    *) return 0 ;;
+  esac
+  # shellcheck disable=SC2034
+  HDR_VF="zscale=tin=$tin:pin=bt2020:min=bt2020nc:rin=tv:t=linear:npl=180,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,"
+  # shellcheck disable=SC2034
+  HDR_TAGS=(-color_primaries bt709 -color_trc bt709 -colorspace bt709)
+}
+
 has_stream() { # has_stream FILE video|audio
   [ -n "$("$FFPROBE" -v error -select_streams "${2:0:1}" -show_entries stream=index -of csv=p=0 "$1" 2>/dev/null)" ]
 }

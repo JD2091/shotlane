@@ -91,9 +91,14 @@ args=(plan --video "$in" --words "$words" --work "$work" --ffmpeg "$FFMPEG" --sr
 "$PY" -I "$BIN_DIR/_shorts.py" "${args[@]}" 2>&1 | tee -a "$SL_LOG" | sed 's/^/  /' || true
 [ -f "$work/graph.txt" ] || die "I couldn't plan this Short. The reason is in the message above."
 
+hdr_setup "$in"
+if [ -n "$HDR_VF" ]; then
+  "$PY" -I -c 'import sys; p = sys.argv[1]; g = open(p).read(); assert g.count("[0:v]") == 1; open(p, "w").write(g.replace("[0:v]", "[0:v]" + sys.argv[2], 1))' \
+    "$work/graph.txt" "$HDR_VF" 2>>"$SL_LOG" || die "I couldn't add the HDR colour conversion to this Short."
+fi
 say "Rendering (about as long as the clip, or less)..."
 audio=(-an); has_stream "$in" audio && audio=(-map 0:a -c:a aac -b:a 160k)
 ( cd "$work" && run_ff -i "$in" -/filter_complex graph.txt -map "[out]" "${audio[@]}" \
-    -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p -movflags +faststart -t "$dur" "$out" )
+    -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p ${HDR_TAGS[@]+"${HDR_TAGS[@]}"} -movflags +faststart -t "$dur" "$out" )
 [ -s "$out" ] || die "The Short was not created."
 say "Done: $out ($(fmt_secs "$dur"))"

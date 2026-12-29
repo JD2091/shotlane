@@ -137,7 +137,7 @@ def cmd_prepare(a):
 
     # FFmpeg filter: steady frame rate first (cut points are whole frames), then one trim per range, joined in plan order.
     n = len(checked)
-    lines = [f"[0:v]fps={fps.numerator}/{fps.denominator}:start_time=0,split={n}" + "".join(f"[v{k}]" for k in range(n)) + ";"]
+    lines = [f"[0:v]{a.pre_filter}fps={fps.numerator}/{fps.denominator}:start_time=0,split={n}" + "".join(f"[v{k}]" for k in range(n)) + ";"]
     if a.audio == "1":
         lines.append("[0:a]asplit=" + str(n) + "".join(f"[a{k}]" for k in range(n)) + ";")
     pieces = ""
@@ -195,6 +195,7 @@ def main():
     p.add_argument("--fps", required=True)
     p.add_argument("--audio", choices=["0", "1"], required=True)
     p.add_argument("--words", default="")
+    p.add_argument("--pre-filter", default="", help="filters to put first on the picture, ending in a comma (HDR conversion)")
     p.add_argument("--filter-out", required=True)
     p.add_argument("--words-out", required=True)
     p.add_argument("--srt-out", required=True)

@@ -119,7 +119,8 @@ run_ff "${inputs[@]}" -filter_complex "$fc" -map "[a]" -c:a pcm_s16le "$work/mix
 # Pass 2 and 3: measure the loudness, then put the sound on the picture at -14 LUFS.
 af="$(loudness_filter "$work/mix.wav" "")"
 if [ "$hold" != "0.000" ]; then
-  vopts=(-vf "tpad=stop_mode=clone:stop_duration=$hold" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p)
+  hdr_setup "$video"
+  vopts=(-vf "${HDR_VF}tpad=stop_mode=clone:stop_duration=$hold" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p ${HDR_TAGS[@]+"${HDR_TAGS[@]}"})
 else
   vopts=(-c:v copy)
 fi
