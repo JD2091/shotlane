@@ -21,6 +21,24 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-29: Phase 6e step 0 (round 4): real HDR clip
+**Done:**
+- `clip3-hdr` (iPhone 15, High Efficiency, HDR on, lamp in view, blue bag): HEVC Main 10, HLG, BT.2020, Dolby Vision profile 8.4, 4K portrait, 42.4 s. Real HDR this time.
+- Reference: Apple's SDR rendering with `/usr/bin/avconvert` (built into macOS, no install), 2 s per 4 s of 4K, no location tag in its output.
+- Scored FFmpeg conversions against it (PSNR, SSIM, mean brightness) at 6, 20 and 36 s: today's handling 16.4-17.1 dB; Hable tone mapping at 180 nits reference white 30.5-32.9 dB, brightness 156 vs 159; 203 nits close behind; mobius, reinhard and clip much worse. Side-by-side checked by eye: Hable 180 looks like Apple's, today's output is washed out.
+- Speed: Hable 180 at full 4K 6 s per 10 s; at reel size 3 s.
+- Open Q #50 narrowed with the numbers; `real-clips.md` updated. No code changes.
+**Not done / carried over:**
+- Jeet decides where the conversion goes (Open Q #50) and whether to accept the variable-frame-rate gap (Open Q #40). PQ (HDR10) sources untested.
+**Versions installed / pinned:**
+- None. (`avconvert` is part of macOS.)
+**Decisions:** none.
+**Problems / workarounds:**
+- The Bash tool's shell is zsh: `${!array[@]}` fails there. Throwaway comparison scripts were written to files and run with `bash`.
+**Next step:** Jeet decides Open Q #50 and #40; then plan the HDR helper (or fold it into 6e step 3).
+
+---
+
 ## 2026-12-29: Phase 6e step 0 (round 3): clip 7, and what clips 3 and 6 can still test
 **Done:**
 - Clip 7 (walk out, Mac camera 1080p60, 27.8 s): Vision at 5 frames a second, 6 ms a frame. No face in 59% of frames, and every one of those truly had no full face (standing up with the face above the picture, empty room, walking back); a small face at the far edge of the room was found. Absences 5.4 s and 4.6 s, so the planned "face missing over 1 s" check works on real footage (in good light; see Open Q #48 for low light).
