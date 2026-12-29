@@ -177,7 +177,12 @@ def apply_glossary(words, fixes):
                 new = lead + fixes[core] + trail
                 if new != "".join(w["word"] for w in chunk):
                     changed += 1
-                out.append({"word": new, "start": chunk[0]["start"], "end": chunk[-1]["end"]})
+                merged = {"word": new, "start": chunk[0]["start"], "end": chunk[-1]["end"]}
+                if all("probability" in w for w in chunk):
+                    merged["probability"] = min(w["probability"] for w in chunk)
+                if "segment" in chunk[0]:
+                    merged["segment"] = chunk[0]["segment"]
+                out.append(merged)
                 i += span
                 matched = True
                 break
@@ -232,9 +237,11 @@ def cmd_transcribe(args):
     res = mlx_whisper.transcribe(a.audio, **kw)
 
     words = []
-    for seg in res.get("segments", []):
+    for si, seg in enumerate(res.get("segments", [])):
         for w in seg.get("words", []):
-            words.append({"word": w["word"], "start": float(w["start"]), "end": float(w["end"])})
+            # probability (Whisper's confidence) and segment are kept for the take finder (phase 6e)
+            words.append({"word": w["word"], "start": float(w["start"]), "end": float(w["end"]),
+                          "probability": round(float(w.get("probability", 0.0)), 3), "segment": si})
     words, changed = apply_glossary(words, fixes)
 
     out = Path(a.outdir)

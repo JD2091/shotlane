@@ -798,6 +798,8 @@ if [ "$QUICK" = 0 ]; then
 import json, sys
 w = json.load(open(sys.argv[1]))["words"]
 assert len(w) >= 8 and all("start" in x and "end" in x for x in w)
+# confidence and segment are kept for the take finder (6e step 2)
+assert all(0 <= x["probability"] <= 1 and isinstance(x["segment"], int) for x in w), w[:2]
 PY
   then ok "word timings are in the .json"; else bad "word timings missing"; fi
   check "transcribe --out into a folder that doesn't exist yet" "$BIN/transcribe" "$RAW" --out "$T/newcaps/deeper"
