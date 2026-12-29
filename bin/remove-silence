@@ -10,19 +10,22 @@ Usage: remove-silence <input> <output> [--words FILE.json] [--min-ms N] [--keep-
 
 Cuts pauses between spoken words that are longer than N milliseconds, using the word
 timings from `transcribe` (so quiet words are never cut, and music or room noise
-between sentences doesn't fool it). A short natural pause is kept around every word.
+between sentences doesn't fool it). Each cut then moves to where the sound really
+starts and stops, so the end of a word is never clipped, and joins fade so they don't
+click. A short natural pause is kept around every stretch of speech.
 
 Options:
   --words FILE   Word timings from transcribe. If missing, I run transcribe first.
   --min-ms N     Cut pauses longer than this (default 700)
-  --keep-ms N    Keep this much before and after each stretch of speech (default 300, or half of
-                 --min-ms if that is smaller). Speech tools mark word ends a little early, so a
-                 smaller value can clip the end of the last word.
+  --keep-ms N    Keep this much quiet before and after each stretch of speech, measured from
+                 where the sound really starts and ends (default 150, or half of --min-ms if
+                 that is smaller)
   -h, --help     Show this help
 
-Prints the length before and after. The original is never changed. The output
-can't be inside raw/ or inbox/. Run transcribe again on the result for captions
-that match the shorter video.
+Prints the length before and after. The original is never changed. The output must be
+an .mp4 and can't be inside raw/ or inbox/. The captions move with the cut: next to the
+output you get <name>.json and <name>.srt, plus <name>.plan.json (what was kept) and
+<name>.edges.tsv (where each cut landed).
 USAGE
 }
 
@@ -43,9 +46,11 @@ need_tools ffmpeg python
 need_file "$in"
 refuse_protected_output "$out"
 has_stream "$in" audio || die "This file has no sound, so there are no pauses to find."
-# Default margin 300 ms: on real recordings Whisper puts word ends a median 115 ms, and up to 400 ms,
-# before the sound ends (phase 6e step 0). It must fit inside the shortest pause that is cut.
-[ -n "$keepms" ] || keepms="$(awk -v a="$minms" 'BEGIN { k = 300; if (a / 2 < k) k = int(a / 2); print (k < 0 ? 0 : k) }')"
+if has_stream "$in" video; then case "$out" in *.mp4) ;; *) usage_error "The output must end in .mp4." ;; esac; fi
+# Default margin 150 ms of quiet next to the speech. The edges move to where the sound really starts and stops
+# (cut-plan, 6e step 3), because Whisper puts word ends a median 115 ms and up to 400 ms early (step 0).
+# It must fit inside the shortest pause that is cut.
+[ -n "$keepms" ] || keepms="$(awk -v a="$minms" 'BEGIN { k = 150; if (a / 2 < k) k = int(a / 2); print (k < 0 ? 0 : k) }')"
 awk -v a="$minms" -v b="$keepms" 'BEGIN { exit !(a+0 >= 100 && b+0 >= 0 && b+0 <= a/2) }' \
   || usage_error "--min-ms must be at least 100, and --keep-ms no more than half of it."
 
@@ -66,18 +71,15 @@ need_file "$words"
 
 total="$(duration_of "$in")"
 plan="$SHOTLANE_HOME/tmp/silence-plan-$$.txt"
-vf="$SHOTLANE_HOME/tmp/silence-v-$$.txt"
 af="$SHOTLANE_HOME/tmp/silence-a-$$.txt"
+msgs="$SHOTLANE_HOME/tmp/silence-msgs-$$.txt"
 mkdir -p "$SHOTLANE_HOME/tmp"
-trap 'rm -f "$plan" "$vf" "$af"' EXIT
+trap 'rm -f "$plan" "$af" "$msgs"' EXIT
 "$PY" -I "$HELPER" silence-plan "$words" "$total" "$minms" "$keepms" > "$plan"
 [ -s "$plan" ] || die "I couldn't find any speech in the word timings."
 segs="$(wc -l < "$plan" | tr -d ' ')"
 after="$(awk '{ s += $2 - $1 } END { printf "%.2f", s }' "$plan")"
 expr="$(awk '{ printf "%sbetween(t,%s,%s)", (NR>1 ? "+" : ""), $1, $2 }' "$plan")"
-# The picture gets a steady frame rate first: the cut frames are re-timed by counting them, which only
-# matches the sound when every frame lasts equally long.
-fps=30; has_stream "$in" video && fps="$(steady_fps "$in")"
 printf "aselect='%s',asetpts=N/SR/TB\n" "$expr" > "$af"
 detail "segments kept: $segs"
 
@@ -88,12 +90,22 @@ if awk -v a="$after" -v t="$total" 'BEGIN { exit !(t - a < 0.3) }'; then
 fi
 
 say "Cutting pauses..."
-hdr_setup "$in"
-printf "%sfps=%s:start_time=0,select='%s',setpts=N/FRAME_RATE/TB\n" "$HDR_VF" "$fps" "$expr" > "$vf"
 if has_stream "$in" video; then
-  run_ff -i "$in" -/filter:v "$vf" -/filter:a "$af" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p ${HDR_TAGS[@]+"${HDR_TAGS[@]}"} -c:a aac -b:a 192k "$out"
+  # The stretches to keep become an edit plan, and cut-plan does the cutting: edges from the sound, fades,
+  # steady frame rate, HDR colours, the hardware encoder and captions that move with the cut.
+  stem="${out%.mp4}"
+  keep="$(awk '{ printf "%s%s-%s", (NR > 1 ? "," : ""), $1, $2 }' "$plan")"
+  pad="$(awk -v k="$keepms" 'BEGIN { printf "%.3f", k / 1000 }')"
+  "$PY" -I "$BIN_DIR/_cutplan.py" make --video "$in" --keep "$keep" --words "$words" --pad "$pad" --plan-out "$stem.plan.json" 2>>"$SL_LOG" \
+    || die "$(tail -n 1 "$SL_LOG")"
+  if ! "$BIN_DIR/cut-plan" --plan "$stem.plan.json" --out "$out" >"$msgs" 2>&1; then
+    cat "$msgs" >&2; exit 1
+  fi
+  grep -E "HDR|no quiet moment|^  range" "$msgs" | while IFS= read -r l; do say "$l"; done || true
+  after="$(duration_of "$out")"
 else
   run_ff -i "$in" -vn -/filter:a "$af" -c:a aac -b:a 192k "$out"
 fi
 say "Before: $(fmt_secs "$total")   After: $(fmt_secs "$(duration_of "$out")")   (cut $(awk -v t="$total" -v a="$after" 'BEGIN { printf "%.1f", t-a }') s of pauses, $segs stretches of speech kept)"
 say "Done: $out"
+if has_stream "$in" video; then say "Captions moved with the cut: $stem.srt (where each cut landed: $stem.edges.tsv)"; fi

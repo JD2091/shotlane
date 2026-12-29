@@ -1,16 +1,20 @@
-"""Edit plans for bin/cut-plan (format: docs/dev/edit-plan.md). Standard library only.
+"""Edit plans for bin/cut-plan (format: docs/dev/edit-plan.md). Standard library plus numpy (already in the venv).
 
-  _cutplan.py make --video V --keep "A-B,C-D" [--words W] --plan-out P   write a plan from time ranges
-  _cutplan.py source --plan P                                            print the source's full path
-  _cutplan.py prepare --plan P --duration D --fps F --audio 0|1 [--words W]
-                      --filter-out F --words-out J --srt-out S          check the plan, write the FFmpeg
-                                                                         filter, the moved words and captions
+  _cutplan.py make --video V --keep "A-B,C-D" [--words W] [--pad S] [--no-snap] --plan-out P
+                                                         write a plan from time ranges
+  _cutplan.py source --plan P                            print the source's full path
+  _cutplan.py prepare --plan P --duration D --fps F --audio 0|1 --ffmpeg FF [--words W] [--no-snap]
+                      [--pre-filter F] --filter-out F --words-out J --srt-out S --edges-out E
+                                                         check the plan, move edges to quiet points in the
+                                                         sound, write the FFmpeg filter, the moved words,
+                                                         captions and the edge table
 Errors are one plain sentence on stderr, exit code 1.
 """
 import argparse
 import json
 import math
 import os
+import subprocess
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -20,6 +24,18 @@ from _sl import make_cues, write_srt  # noqa: E402
 
 MIN_RANGE = 0.1
 END_SLACK = 0.05
+# Edges from the sound (6e step 3). Values from the step-0 test on real clips: Whisper puts word ends a median
+# 115 ms (up to 400 ms) early and starts a median 80 ms early. [T] = starting points, to be tuned.
+HOP = 0.01             # loudness is measured every 10 ms
+QUIET_DB = 10.0        # quiet = less than 10 dB over the clip's own background noise [T]
+QUIET_FLOOR_DB = -70.0  # ...but never stricter than -70 dBFS (digital silence would make breaths count as sound)
+MIN_QUIET = 15         # a quiet point lasts at least 150 ms: gaps inside a word (before a "t" or "k") can last
+                       # about 100 ms, and cut there the end of the word is lost (seen on "test." in clip 5) [T]
+SILENT_DB = -50.0      # sound that never gets louder than this is treated as silent (screen recordings)
+END_AHEAD, END_BACK = 0.5, 0.4      # how far an end edge may move later / look back
+START_BACK, START_AHEAD = 0.4, 0.4  # how far a start edge may move earlier / look ahead
+PAD = 0.05             # default quiet kept next to the speech (a plan's "pad" overrides it)
+FADE = 0.015           # fade at each join, so a cut through sound doesn't click
 
 
 class PlanError(Exception):
@@ -93,6 +109,10 @@ def cmd_make(a):
             "ranges": [{"src": 0, "a": x, "b": y} for x, y in ranges]}
     if a.words:
         plan["words"] = rel(a.words, out_dir)
+    if a.pad is not None:
+        plan["pad"] = a.pad
+    if a.no_snap:
+        plan["snap"] = False
     Path(a.plan_out).write_text(json.dumps(plan, indent=1) + "\n", encoding="utf-8")
 
 
@@ -106,6 +126,84 @@ def cmd_source(a):
 
 def frames(t, fps):
     return int(math.floor(t * fps + 0.5))
+
+
+# --- edges from the sound -----------------------------------------------------------------------------------
+
+class Sound:
+    """Loudness every 10 ms, and which moments count as quiet for this clip."""
+
+    def __init__(self, ffmpeg, src):
+        import numpy as np
+        raw = subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-i", str(src), "-map", "0:a:0", "-ac", "1",
+                              "-ar", "16000", "-f", "s16le", "-"], capture_output=True, check=False).stdout
+        x = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+        hop = int(16000 * HOP)
+        n = len(x) // hop
+        if n == 0:
+            self.silent, self.quiet, self.n = True, [], 0
+            return
+        db = 20 * np.log10(np.sqrt(np.mean(x[:n * hop].reshape(n, hop) ** 2, axis=1)) + 1e-9)
+        self.silent = bool(db.max() < SILENT_DB)
+        floor, loud = float(np.percentile(db, 10)), float(np.percentile(db, 95))
+        # Quiet is judged against the clip's own background noise. A clip with no real quiet parts (sound that
+        # never stops) has its "background" at the level of the sound itself, so then quiet means 20 dB under
+        # the loud parts instead.
+        thr = floor + QUIET_DB if loud - floor >= 2 * QUIET_DB else loud - 2 * QUIET_DB
+        thr = max(thr, QUIET_FLOOR_DB)
+        self.quiet = (db < thr).tolist()
+        self.n = n
+
+    def q(self, i):
+        return self.quiet[i] if 0 <= i < self.n else True
+
+    def run_around(self, i):
+        """First and last frame of the quiet run that holds frame i."""
+        s = e = i
+        while s - 1 >= 0 and self.q(s - 1):
+            s -= 1
+        while e + 1 < self.n and self.q(e + 1):
+            e += 1
+        return s, e
+
+
+def idx(t):
+    return int(math.floor(t / HOP + 1e-6))
+
+
+def long_quiet(sd, i):
+    s, e = sd.run_around(i)
+    return sd.q(i) and e - s + 1 >= MIN_QUIET
+
+
+def snap_end(sd, b, pad):
+    """Move an end edge to just after the sound really stops. Returns (time, note)."""
+    i = idx(b)
+    if long_quiet(sd, i):
+        s, e = sd.run_around(i)
+        if s * HOP < b - END_BACK:
+            return b, "in a long quiet stretch"
+        return min(s * HOP + pad, (e + 1) * HOP), "snapped"
+    for j in range(i + 1, idx(b + END_AHEAD) + 1):
+        if all(sd.q(j + k) for k in range(MIN_QUIET)):
+            s, e = sd.run_around(j)
+            return min(j * HOP + pad, (e + 1) * HOP), "snapped"
+    return b, "no quiet point"
+
+
+def snap_start(sd, a, pad):
+    """Move a start edge to just before the sound really starts. Returns (time, note)."""
+    i = idx(a)
+    if long_quiet(sd, i):
+        s, e = sd.run_around(i)
+        if (e + 1) * HOP > a + START_AHEAD:
+            return a, "in a long quiet stretch"
+        return max((e + 1) * HOP - pad, s * HOP), "snapped"
+    for j in range(i - 1, idx(a - START_BACK) - 1, -1):
+        if all(sd.q(j - k) for k in range(MIN_QUIET)):
+            s, e = sd.run_around(j)
+            return max((e + 1) * HOP - pad, s * HOP), "snapped"
+    return a, "no quiet point"
 
 
 def cmd_prepare(a):
@@ -127,15 +225,45 @@ def cmd_prepare(a):
         y = min(y, dur)
         if y - x < MIN_RANGE:
             raise PlanError(f"Range {i} ({x:g}-{y:g} s) is shorter than 0.1 s.")
-        fa, fb = frames(x, fps), frames(y, fps)
-        checked.append({"i": i, "a": x, "b": y, "fa": fa, "fb": fb,
-                        "ta": float(fa / fps), "tb": float(fb / fps)})
-    order = sorted(checked, key=lambda c: c["fa"])
+        checked.append({"i": i, "a": x, "b": y, "sa": x, "sb": y, "na": "", "nb": ""})
+    order = sorted(checked, key=lambda c: c["a"])
     for p, q in zip(order, order[1:]):
-        if q["fa"] < p["fb"]:
+        if q["a"] < p["b"] - 1e-6:
             raise PlanError(f"Ranges {p['i']} and {q['i']} overlap ({p['a']:g}-{p['b']:g} s and {q['a']:g}-{q['b']:g} s).")
 
-    # FFmpeg filter: steady frame rate first (cut points are whole frames), then one trim per range, joined in plan order.
+    # Edges from the sound.
+    pad = float(plan.get("pad", PAD))
+    snap = a.audio == "1" and not a.no_snap and plan.get("snap", True) is not False
+    sd = Sound(a.ffmpeg, resolve(a.plan, plan["sources"][0])) if snap else None
+    for c in checked:
+        if not snap:
+            c["na"] = c["nb"] = "not snapped" if a.audio == "1" else "no sound"
+        elif sd.silent:
+            c["na"] = c["nb"] = "silent"
+        else:
+            if c["a"] <= 1e-3:
+                c["na"] = "start of recording"
+            else:
+                c["sa"], c["na"] = snap_start(sd, c["a"], pad)
+            if c["b"] >= dur - 1e-3:
+                c["nb"] = "end of recording"
+            else:
+                c["sb"], c["nb"] = snap_end(sd, c["b"], pad)
+            c["sa"], c["sb"] = max(0.0, c["sa"]), min(dur, c["sb"])
+            if c["sb"] - c["sa"] < MIN_RANGE:
+                c["sa"], c["sb"], c["na"], c["nb"] = c["a"], c["b"], "kept (too short after moving)", "kept (too short after moving)"
+    order = sorted(checked, key=lambda c: c["sa"])
+    for p, q in zip(order, order[1:]):
+        if q["sa"] < p["sb"]:
+            m = (p["sb"] + q["sa"]) / 2
+            p["sb"], q["sa"] = m, m
+            p["nb"], q["na"] = "met the next range", "met the next range"
+    for c in checked:
+        c["fa"], c["fb"] = frames(c["sa"], fps), frames(c["sb"], fps)
+        c["ta"], c["tb"] = float(c["fa"] / fps), float(c["fb"] / fps)
+
+    # FFmpeg filter: steady frame rate first (cut points are whole frames), then one trim per range, joined in
+    # plan order. The sound of each piece fades in and out over 15 ms, so a join through sound doesn't click.
     n = len(checked)
     lines = [f"[0:v]{a.pre_filter}fps={fps.numerator}/{fps.denominator}:start_time=0,split={n}" + "".join(f"[v{k}]" for k in range(n)) + ";"]
     if a.audio == "1":
@@ -144,12 +272,23 @@ def cmd_prepare(a):
     for k, c in enumerate(checked):
         lines.append(f"[v{k}]trim=start={c['ta']:.6f}:end={c['tb']:.6f},setpts=PTS-STARTPTS[pv{k}];")
         if a.audio == "1":
-            lines.append(f"[a{k}]atrim=start={c['ta']:.6f}:end={c['tb']:.6f},asetpts=PTS-STARTPTS[pa{k}];")
+            ln = c["tb"] - c["ta"]
+            d = min(FADE, ln / 4)
+            lines.append(f"[a{k}]atrim=start={c['ta']:.6f}:end={c['tb']:.6f},asetpts=PTS-STARTPTS,"
+                         f"afade=t=in:st=0:d={d:.4f},afade=t=out:st={ln - d:.6f}:d={d:.4f}[pa{k}];")
             pieces += f"[pv{k}][pa{k}]"
         else:
             pieces += f"[pv{k}]"
     lines.append(f"{pieces}concat=n={n}:v=1:a={1 if a.audio == '1' else 0}" + ("[v][a]" if a.audio == "1" else "[v]"))
     Path(a.filter_out).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # Edge table: where each edge was planned, where it went, and why.
+    rows = ["range\tedge\tplanned\tused\tmoved_ms\tnote"]
+    for c in checked:
+        for edge, planned, used, note in (("start", c["a"], c["ta"], c["na"]), ("end", c["b"], c["tb"], c["nb"])):
+            rows.append(f"{c['i']}\t{edge}\t{planned:.3f}\t{used:.3f}\t{round((used - planned) * 1000):+d}\t{note}")
+    Path(a.edges_out).write_text("\n".join(rows) + "\n", encoding="utf-8")
+    flagged = sum(1 for c in checked for note in (c["na"], c["nb"]) if note == "no quiet point")
 
     # Words: each goes with the range that holds its midpoint, trimmed to the range edges.
     words_path = a.words or (str(resolve(a.plan, plan["words"])) if plan.get("words") else "")
@@ -176,7 +315,8 @@ def cmd_prepare(a):
             {"language": src.get("language"), "text": "".join(w["word"] for w in moved).strip(), "words": moved},
             ensure_ascii=False, indent=1), encoding="utf-8")
         write_srt(make_cues(moved), Path(a.srt_out))
-    print(json.dumps({"ranges": n, "seconds": round(total, 3), "words": kept if words_path else None}))
+    print(json.dumps({"ranges": n, "seconds": round(total, 3), "words": kept if words_path else None,
+                      "flagged": flagged, "snapped": bool(snap and not sd.silent)}))
 
 
 def main():
@@ -186,6 +326,8 @@ def main():
     m.add_argument("--video", required=True)
     m.add_argument("--keep", required=True)
     m.add_argument("--words", default="")
+    m.add_argument("--pad", type=float, default=None)
+    m.add_argument("--no-snap", action="store_true")
     m.add_argument("--plan-out", required=True)
     s = sub.add_parser("source")
     s.add_argument("--plan", required=True)
@@ -194,11 +336,14 @@ def main():
     p.add_argument("--duration", required=True)
     p.add_argument("--fps", required=True)
     p.add_argument("--audio", choices=["0", "1"], required=True)
+    p.add_argument("--ffmpeg", required=True)
     p.add_argument("--words", default="")
+    p.add_argument("--no-snap", action="store_true")
     p.add_argument("--pre-filter", default="", help="filters to put first on the picture, ending in a comma (HDR conversion)")
     p.add_argument("--filter-out", required=True)
     p.add_argument("--words-out", required=True)
     p.add_argument("--srt-out", required=True)
+    p.add_argument("--edges-out", required=True)
     a = ap.parse_args()
     try:
         {"make": cmd_make, "source": cmd_source, "prepare": cmd_prepare}[a.cmd](a)

@@ -5,7 +5,7 @@ Work in the project folder. Output goes to `work/` until the cut is done.
 | Step | When | Script |
 |---|---|---|
 | Clean the sound | always | `clean-audio <raw file> work/clean.mp4` |
-| Take out long pauses | talking-head or a recorded voice, unless the profile says no. **Never on silent footage** (it would cut everything) | `remove-silence work/clean.mp4 work/tight.mp4` |
+| Take out long pauses | talking-head or a recorded voice, unless the profile says no. **Never on silent footage** (it would cut everything) | `remove-silence work/clean.mp4 work/tight.mp4`. Cuts land where the sound really stops, and joins fade. It also writes `work/tight.srt` and `work/tight.json` (captions moved with the cut) and `work/tight.edges.tsv`. If it says some edges had no quiet moment (music or noise under the voice), tell the creator which times to check by ear |
 | Captions | always | `transcribe <video>` (glossary applied). Writes `captions/<name>.srt` and word timings |
 | Motion graphics | as the shot list says | `render-template <name> <out> ...` (title-card, lower-third, step-callout, before-after, outro-cta, word-captions) |
 | Logo | if `brand.json` has `logo_path` | `overlay-logo <in> <out>` |

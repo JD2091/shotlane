@@ -6,8 +6,8 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: cut-plan --plan PLAN.json [--words FILE] [--out FILE]
-       cut-plan <video> --keep "START-END,START-END,..." [--words FILE] [--out FILE]
+Usage: cut-plan --plan PLAN.json [--words FILE] [--out FILE] [--no-snap]
+       cut-plan <video> --keep "START-END,START-END,..." [--words FILE] [--out FILE] [--no-snap]
 
 Keeps only the parts of a recording you list, in the order you list them, and joins them
 into one video. The word timings move with the cut, so the captions still match.
@@ -21,21 +21,28 @@ Your recording is never changed.
                  project, captions/<recording name>.json if it exists)
   --out FILE     where to save the video (default: the project's work/cut.mp4, or cut.mp4
                  next to the plan, or <video name>-cut.mp4 in the current folder)
+  --no-snap      keep the edges exactly where the plan puts them (see below)
   -h, --help     Show this help
 
-Also writes <name>.json (moved word timings) and <name>.srt (captions) next to the video.
-Edges are rounded to whole frames. Joins are hard cuts.
+Each edge moves to the nearest real quiet moment in the sound, so a word's start and end are
+never cut off (speech tools mark word ends a little early). An edge with no quiet moment nearby
+stays where it was and is listed. Recordings with silent sound are cut exactly as planned.
+Joins fade over 15 ms, so they don't click. Edges are rounded to whole frames.
+
+Also writes next to the video: <name>.json (moved word timings), <name>.srt (captions) and
+<name>.edges.tsv (where each edge was planned, where it went, and why).
 Safe to run again. Never writes into raw/ or inbox/.
 USAGE
 }
 
-plan="" video="" keep="" words="" out=""
+plan="" video="" keep="" words="" out="" nosnap=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --plan) need_value "$@"; plan="$2"; shift 2 ;;
     --keep) need_value "$@"; keep="$2"; shift 2 ;;
     --words) need_value "$@"; words="$2"; shift 2 ;;
     --out) need_value "$@"; out="$2"; shift 2 ;;
+    --no-snap) nosnap=(--no-snap); shift ;;
     -h|--help) usage; exit 0 ;;
     -*) usage_error "Unknown option: $1" ;;
     *) [ -z "$video" ] || usage_error "Give one recording."; video="$1"; shift ;;
@@ -79,7 +86,7 @@ stem="${out%.mp4}"
 
 if [ -z "$plan" ]; then
   plan="$stem.plan.json"
-  "${CP[@]}" make --video "$video" --keep "$keep" --words "$words" --plan-out "$plan" 2>>"$SL_LOG" \
+  "${CP[@]}" make --video "$video" --keep "$keep" --words "$words" ${nosnap[@]+"${nosnap[@]}"} --plan-out "$plan" 2>>"$SL_LOG" \
     || die "$(tail -n 1 "$SL_LOG")"
   words=""   # now inside the plan
 fi
@@ -97,7 +104,8 @@ work="$(mktemp -d "$SHOTLANE_HOME/tmp/cut-plan.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 hdr_setup "$src"
 summary="$("${CP[@]}" prepare --plan "$plan" --pre-filter "$HDR_VF" --duration "$dur" --fps "$fps" --audio "$audio" --words "$words" \
-  --filter-out "$work/filter.txt" --words-out "$stem.json" --srt-out "$stem.srt" 2>>"$SL_LOG")" \
+  --ffmpeg "$FFMPEG" ${nosnap[@]+"${nosnap[@]}"} --filter-out "$work/filter.txt" --words-out "$stem.json" --srt-out "$stem.srt" \
+  --edges-out "$stem.edges.tsv" 2>>"$SL_LOG")" \
   || die "$(tail -n 1 "$SL_LOG")"
 detail "plan=$plan source=$src fps=$fps duration=$dur $summary"
 
@@ -112,6 +120,11 @@ mv "$out.part" "$out"
 n="$(sed -E 's/.*"ranges": ([0-9]+).*/\1/' <<<"$summary")"
 secs="$(sed -E 's/.*"seconds": ([0-9.]+).*/\1/' <<<"$summary")"
 say "Kept $n part(s) of $(fmt_secs "$dur"), $(fmt_secs "$secs") in all."
+flagged="$(sed -E 's/.*"flagged": ([0-9]+).*/\1/' <<<"$summary")"
+if [ "$flagged" != 0 ]; then
+  say "$flagged edge(s) had no quiet moment nearby (speech, music or noise goes on), so they stay where planned:"
+  awk -F'\t' '$6 == "no quiet point" { printf "  range %s %s at %.2f s\n", $1, $2, $3 }' "$stem.edges.tsv" | head -n 10 | while IFS= read -r l; do say "$l"; done
+fi
 if grep -q '"words": null' <<<"$summary"; then
   say "No word timings were given, so the cut has no captions. Run transcribe on it if you need them."
 else
@@ -119,3 +132,4 @@ else
 fi
 say "Done: $out"
 say "Plan: $plan"
+say "Edges: $stem.edges.tsv"

@@ -277,8 +277,9 @@ if near "$(slen "$T/vfr-tight.mp4" v)" "$(slen "$T/vfr-tight.mp4" a)" 0.15; then
 # the picture turns white at 9.0 s, which is 2.1 s after the cuts
 luma() { "$FF" -nostdin -hide_banner -ss "$2" -i "$1" -frames:v 1 -vf "signalstats,metadata=print:key=lavfi.signalstats.YAVG" -f null - 2>&1 | grep -o 'YAVG=[0-9.]*' | head -n 1 | cut -d= -f2; }
 if awk -v a="$(luma "$T/vfr-tight.mp4" 1.8)" -v b="$(luma "$T/vfr-tight.mp4" 2.4)" 'BEGIN { exit !(a != "" && a < 60 && b > 200) }'; then ok "remove-silence cuts the picture at the right moments"; else bad "remove-silence: the picture has drifted from the sound"; fi
-# remove-silence keeps 300 ms after each stretch of speech by default: on real recordings Whisper puts
-# phrase-final word ends a median 115 ms (up to 400 ms) before the sound ends (6e step 0), so 150 ms clipped words.
+# remove-silence keeps the whole word and 150 ms after the SOUND ends: on real recordings Whisper puts phrase-final
+# word ends a median 115 ms (up to 400 ms) before the sound ends (6e step 0), so the cut edges move to the real
+# quiet point (6e step 3; before that, Decision 79 kept a flat 300 ms).
 # Tones at 1.0-2.0 s and 4.0-5.0 s, word timings that end 0.3 s early like Whisper's.
 "$FF" -v error -y -f lavfi -i "color=c=gray:s=320x240:r=30:d=6" -f lavfi -i "sine=f=440:d=6,volume='if(between(t,1,2)+between(t,4,5),1,0)':eval=frame" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$T/assets/tail.mp4"
 "$PYV" -I - "$T" <<'PY'
@@ -286,8 +287,9 @@ import json, sys
 json.dump({"words": [{"word": " one", "start": 1.0, "end": 1.7}, {"word": " two", "start": 4.0, "end": 4.7}]}, open(f"{sys.argv[1]}/assets/tail-words.json", "w"))
 PY
 check "remove-silence on a clip with early word ends" "$BIN/remove-silence" "$T/assets/tail.mp4" "$T/tail-tight.mp4" --words "$T/assets/tail-words.json"
-# kept: 0.7-2.0 and 3.7-5.0 = 2.6 s (with the old 150 ms: 0.85-1.85 and 3.85-4.85 = 2.0 s)
-if near "$(secs "$T/tail-tight.mp4" 2>/dev/null || echo 0)" 2.6 0.1; then ok "remove-silence keeps 300 ms after the last word by default"; else bad "remove-silence default margin: $(secs "$T/tail-tight.mp4" 2>/dev/null) s kept, expected 2.6"; fi
+# kept: 0.85-2.15 and 3.85-5.15 = 2.6 s (by word times alone, 0.85-1.85 and 3.85-4.85 = 2.0 s)
+if near "$(secs "$T/tail-tight.mp4" 2>/dev/null || echo 0)" 2.6 0.1; then ok "remove-silence keeps the whole word and 150 ms after the sound ends"; else bad "remove-silence edges: $(secs "$T/tail-tight.mp4" 2>/dev/null) s kept, expected 2.6"; fi
+if [ -s "$T/tail-tight.json" ] && [ -s "$T/tail-tight.srt" ] && [ -s "$T/tail-tight.plan.json" ] && [ -s "$T/tail-tight.edges.tsv" ]; then ok "remove-silence writes moved captions, its plan and the edge table next to the video"; else bad "remove-silence side files missing"; fi
 check "remove-silence with --min-ms 500 shrinks the default margin to fit" "$BIN/remove-silence" "$T/assets/tail.mp4" "$T/tail-500.mp4" --words "$T/assets/tail-words.json" --min-ms 500
 if "$BIN/remove-silence" "$T/assets/tail.mp4" "$T/tail-bad.mp4" --words "$T/assets/tail-words.json" --min-ms 500 --keep-ms 300 >/dev/null 2>&1; then bad "remove-silence must refuse --keep-ms over half of --min-ms"; else ok "remove-silence still refuses --keep-ms over half of --min-ms"; fi
 
@@ -300,7 +302,7 @@ t = sys.argv[1]
 w = [(" dropped", 2.5, 2.8), (" one", 1.2, 1.5), (" three", 3.1, 3.4), (" straddle", 3.7, 4.1), (" five", 5.5, 5.8)]
 json.dump({"words": [{"word": a, "start": s, "end": e} for a, s, e in w]}, open(f"{t}/assets/steps-words.json", "w"))
 def plan(name, ranges, version=1, src="steps.mp4"):
-    json.dump({"version": version, "sources": [src], "words": "steps-words.json",
+    json.dump({"version": version, "sources": [src], "words": "steps-words.json", "snap": False,
                "ranges": [{"src": 0, "a": a, "b": b} for a, b in ranges]}, open(f"{t}/assets/{name}.plan.json", "w"))
 plan("good", [(3, 4), (1, 2), (5, 6)])
 plan("overlap", [(1, 2.5), (2, 3)])
@@ -348,13 +350,13 @@ ln -s "$T/ws/projects/cutp/raw" "$T/cp-rawlink"
 if "$BIN/cut-plan" --plan "$T/assets/good.plan.json" --out "$T/cp-rawlink/x.mp4" >/dev/null 2>&1; then bad "cut-plan must refuse a link into raw/"; else ok "cut-plan refuses a link that leads into raw/"; fi
 if "$BIN/cut-plan" --plan "$T/assets/good.plan.json" --out "$T/assets/steps.mp4" >/dev/null 2>&1; then bad "cut-plan must not replace its source"; else ok "cut-plan refuses to replace its source"; fi
 # --keep in a project: plan, video, words and captions go to work/, the words come from captions/, raw/ is untouched
-check "cut-plan --keep in a project (times as m:ss too)" "$BIN/cut-plan" "$T/ws/projects/cutp/raw/steps.mp4" --keep "0:03-0:04, 1-2,5-6"
+check "cut-plan --keep in a project (times as m:ss too)" "$BIN/cut-plan" "$T/ws/projects/cutp/raw/steps.mp4" --keep "0:03-0:04, 1-2,5-6" --no-snap
 CPW="$T/ws/projects/cutp/work"
 if [ -s "$CPW/cut.mp4" ] && [ -s "$CPW/cut.json" ] && [ -s "$CPW/cut.srt" ] && [ -s "$CPW/cut.plan.json" ]; then ok "cut-plan --keep writes the cut, words, captions and plan into work/"; else bad "cut-plan --keep outputs missing in work/"; fi
 if "$PYV" -I - "$CPW/cut.plan.json" "$CPW/cut.json" "$T/cp/cut.json" <<'PY'
 import json, sys
 p = json.load(open(sys.argv[1]))
-assert p["version"] == 1 and p["sources"] == ["../raw/steps.mp4"] and p["words"] == "../captions/steps.json", p
+assert p["version"] == 1 and p["sources"] == ["../raw/steps.mp4"] and p["words"] == "../captions/steps.json" and p["snap"] is False, p
 assert [(r["a"], r["b"]) for r in p["ranges"]] == [(3, 4), (1, 2), (5, 6)], p["ranges"]
 assert json.load(open(sys.argv[2]))["words"] == json.load(open(sys.argv[3]))["words"]
 PY
@@ -367,6 +369,49 @@ check "cut-plan on a variable-frame-rate clip" "$BIN/cut-plan" --plan "$T/assets
 if near "$(slen "$T/cp/vfr.mp4" v)" "$(slen "$T/cp/vfr.mp4" a)" 0.067 && near "$(secs "$T/cp/vfr.mp4")" 2.0 0.1; then ok "cut-plan keeps picture and sound within 2 frames on a variable-frame-rate clip"; else bad "cut-plan vfr: picture $(slen "$T/cp/vfr.mp4" v) s, sound $(slen "$T/cp/vfr.mp4" a) s"; fi
 # the vfr picture turns white at 9.0 s, so the first second of the cut is white and the second is dark
 if awk -v a="$(luma "$T/cp/vfr.mp4" 0.5)" -v b="$(luma "$T/cp/vfr.mp4" 1.5)" 'BEGIN { exit !(a > 200 && b < 60) }'; then ok "cut-plan cuts a variable-frame-rate picture at the right moments"; else bad "cut-plan vfr picture: $(luma "$T/cp/vfr.mp4" 0.5) $(luma "$T/cp/vfr.mp4" 1.5)"; fi
+
+# Edges from the sound (6e step 3). Quiet is judged against each clip's own background noise.
+# snap.mp4: tones at 1.0-2.0 and 4.0-5.0 s over quiet pink noise; word timings end 0.3 s early.
+"$FF" -v error -y -f lavfi -i "color=c=gray:s=320x240:r=30:d=6" -f lavfi -i "sine=f=440:d=6,volume='if(between(t,1,2)+between(t,4,5),1,0)':eval=frame" \
+  -f lavfi -i "anoisesrc=color=pink:amplitude=0.006:d=6" -filter_complex "[1:a][2:a]amix=inputs=2:normalize=0[a]" -map 0:v -map "[a]" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$T/assets/snap.mp4"
+check "remove-silence with quiet background noise" "$BIN/remove-silence" "$T/assets/snap.mp4" "$T/snap-tight.mp4" --words "$T/assets/tail-words.json"
+if near "$(secs "$T/snap-tight.mp4" 2>/dev/null || echo 0)" 2.6 0.1; then ok "background noise doesn't stop the edges finding the real end of the sound"; else bad "snap with noise: $(secs "$T/snap-tight.mp4" 2>/dev/null) s, expected 2.6"; fi
+# the word's tail (1.9-2.0 s in the recording) is at about 1.05-1.15 s in the cut; without snapping that is quiet
+volw() { "$FF" -nostdin -hide_banner -ss "$2" -t "$3" -i "$1" -vn -af volumedetect -f null - 2>&1 | sed -nE 's/.*mean_volume: (-?[0-9.inf]+) dB.*/\1/p' | tail -n 1; }
+if awk -v v="$(volw "$T/snap-tight.mp4" 1.04 0.1 2>/dev/null)" 'BEGIN { exit !(v != "" && v != "-inf" && v > -30) }'; then ok "the end of the word is kept"; else bad "the end of the word was cut (level $(volw "$T/snap-tight.mp4" 1.04 0.1))"; fi
+if grep -q "snapped" "$T/snap-tight.edges.tsv" 2>/dev/null; then ok "the edge table says which edges moved"; else bad "edge table missing or has no moved edges"; fi
+# cont.mp4: one tone with no break. An edge with no quiet point stays where it was and is flagged.
+"$FF" -v error -y -f lavfi -i "color=c=gray:s=320x240:r=30:d=5" -f lavfi -i "sine=f=440:d=5" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$T/assets/cont.mp4"
+check "cut-plan where no quiet point exists" "$BIN/cut-plan" "$T/assets/cont.mp4" --keep "1-2.0333,3-4" --out "$T/cp/cont.mp4"
+if near "$(secs "$T/cp/cont.mp4" 2>/dev/null || echo 0)" 2.033 0.05 && [ "$(grep -c "no quiet point" "$T/cp/cont.edges.tsv" 2>/dev/null)" -ge 2 ]; then ok "an edge with no quiet point is left where it was and flagged"; else bad "no-quiet-point edges: $(secs "$T/cp/cont.mp4" 2>/dev/null) s, $(grep -c "no quiet point" "$T/cp/cont.edges.tsv" 2>/dev/null) flagged"; fi
+# the join at 1.033 s cuts the tone mid-wave: with 15 ms fades there is no click (no sample jump larger than the tone's own)
+"$FF" -v error -y -i "$T/cp/cont.mp4" -vn -ac 1 -ar 48000 -f s16le "$T/cont.pcm"
+if "$PYV" -I - "$T/cont.pcm" <<'PY'
+import array, sys
+a = array.array("h"); a.frombytes(open(sys.argv[1], "rb").read())
+def jump(t0, t1):
+    s = a[int(t0 * 48000):int(t1 * 48000)]
+    return max(abs(s[i + 1] - s[i]) for i in range(len(s) - 1))
+assert jump(1.023, 1.044) <= 1.5 * jump(0.4, 0.6), (jump(1.023, 1.044), jump(0.4, 0.6))
+PY
+then ok "joins fade, so a cut through sound doesn't click"; else bad "the join clicks"; fi
+# ovl.mp4: tones at 1.0-2.0 and 2.2-3.0 s, and a plan keeping 150 ms of quiet next to the sound (as remove-silence
+# does). Snapping would make the two ranges overlap in the 0.2 s gap; they meet in the middle instead.
+"$FF" -v error -y -f lavfi -i "color=c=gray:s=320x240:r=30:d=4" -f lavfi -i "sine=f=440:d=4,volume='if(between(t,1,2)+between(t,2.2,3),1,0)':eval=frame" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$T/assets/ovl.mp4"
+printf '{"version": 1, "sources": ["ovl.mp4"], "pad": 0.15, "ranges": [{"src": 0, "a": 0.5, "b": 1.95}, {"src": 0, "a": 2.25, "b": 3.0}]}\n' > "$T/assets/ovl.plan.json"
+check "cut-plan with ranges that would overlap after snapping" "$BIN/cut-plan" --plan "$T/assets/ovl.plan.json" --out "$T/cp/ovl.mp4"
+# met at about 2.1 s: 0.5-2.1 and 2.1-3.15 = 2.65 s (as planned: 1.45 + 0.75 = 2.2 s)
+if awk -v d="$(secs "$T/cp/ovl.mp4" 2>/dev/null || echo 0)" 'BEGIN { exit !(d >= 2.55 && d <= 2.72) }' && grep -q "met the next range" "$T/cp/ovl.edges.tsv" 2>/dev/null; then ok "snapped ranges meet instead of overlapping"; else bad "overlap after snapping: $(secs "$T/cp/ovl.mp4" 2>/dev/null) s"; fi
+check "cut-plan --no-snap" "$BIN/cut-plan" --plan "$T/assets/ovl.plan.json" --no-snap --out "$T/cp/ovl-ns.mp4"
+if near "$(secs "$T/cp/ovl-ns.mp4" 2>/dev/null || echo 0)" 2.2 0.05; then ok "--no-snap keeps the planned edges"; else bad "--no-snap length $(secs "$T/cp/ovl-ns.mp4" 2>/dev/null)"; fi
+# a gap inside a word (100 ms of quiet before a final "t") is not a place to cut: tone 1.0-2.0, gap, tone 2.1-2.3
+"$FF" -v error -y -f lavfi -i "color=c=gray:s=320x240:r=30:d=4" -f lavfi -i "sine=f=440:d=4,volume='if(between(t,1,2)+between(t,2.1,2.3),1,0)':eval=frame" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$T/assets/gap.mp4"
+check "cut-plan with a short gap inside a word" "$BIN/cut-plan" "$T/assets/gap.mp4" --keep "0.5-1.9" --out "$T/cp/gap.mp4"
+if awk -v d="$(secs "$T/cp/gap.mp4" 2>/dev/null || echo 0)" 'BEGIN { exit !(d >= 1.8) }'; then ok "a short gap inside a word is not taken for the end of it"; else bad "cut inside the word: $(secs "$T/cp/gap.mp4" 2>/dev/null) s kept (the sound ends at 2.3 s)"; fi
+# silent sound (a screen recording): no snapping, edges exactly as planned
+"$FF" -v error -y -f lavfi -i "color=c=gray:s=320x240:r=30:d=5" -f lavfi -i "anullsrc=r=48000:cl=stereo:d=5" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$T/assets/silent.mp4"
+check "cut-plan on a recording with silent sound" "$BIN/cut-plan" "$T/assets/silent.mp4" --keep "1-2,3-4" --out "$T/cp/silent.mp4"
+if near "$(secs "$T/cp/silent.mp4" 2>/dev/null || echo 0)" 2.0 0.05 && grep -q "silent" "$T/cp/silent.edges.tsv" 2>/dev/null; then ok "silent recordings are cut exactly as planned"; else bad "silent recording: $(secs "$T/cp/silent.mp4" 2>/dev/null) s"; fi
 
 # HDR phone video (HLG, BT.2020, 10-bit, like an iPhone in its default settings) gets normal colours from every
 # script that re-encodes it (Decision 84). Before, the output kept HDR tags on 8-bit video and the colours washed out.
@@ -861,6 +906,16 @@ PY
   if [ -s "$T/ref-sample.stats.json" ] && grep -q '"words_per_minute"' "$T/ref-sample.stats.json" && [ -s "$T/ref-sample.srt" ]; then ok "teardown-stats wrote the numbers and a transcript"; else bad "teardown-stats output"; fi
   # remove-silence
   check "remove-silence" "$BIN/remove-silence" "$RAW" "$T/tight.mp4"
+  # every word survives the cut: transcribe the result again and find each word of the original
+  check "transcribe the tightened video" "$BIN/transcribe" "$T/tight.mp4" --out "$T/tight-tx"
+  if "$PYV" -I - "$CAP.json" "$T/tight-tx/tight.json" <<'PY'
+import json, re, sys
+words = lambda p: [re.sub(r"[^a-z]", "", w["word"].lower()) for w in json.load(open(p))["words"]]
+before, after = words(sys.argv[1]), words(sys.argv[2])
+missing = [w for w in before if w and w not in after]
+assert not missing, missing
+PY
+  then ok "remove-silence keeps every spoken word"; else bad "remove-silence lost words"; fi
   before="$(secs "$RAW")"; after="$(secs "$T/tight.mp4")"
   if awk -v b="$before" -v a="$after" 'BEGIN { exit !(a < b - 2.5 && a > 4) }'; then ok "remove-silence cut the long pauses ($(printf "%.1f" "$before") s to $(printf "%.1f" "$after") s)"; else bad "remove-silence length: $before -> $after"; fi
   # translate-subs
