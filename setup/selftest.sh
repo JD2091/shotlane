@@ -78,7 +78,7 @@ json.dump({"before_image": f"{t}/assets/logo.png", "after_image": f"{t}/assets/l
 PY
 
 # Every script answers --help
-for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short; do
+for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short cut-plan; do
   check "$s --help" "$BIN/$s" --help
 done
 
@@ -290,6 +290,77 @@ check "remove-silence on a clip with early word ends" "$BIN/remove-silence" "$T/
 if near "$(secs "$T/tail-tight.mp4" 2>/dev/null || echo 0)" 2.6 0.1; then ok "remove-silence keeps 300 ms after the last word by default"; else bad "remove-silence default margin: $(secs "$T/tail-tight.mp4" 2>/dev/null) s kept, expected 2.6"; fi
 check "remove-silence with --min-ms 500 shrinks the default margin to fit" "$BIN/remove-silence" "$T/assets/tail.mp4" "$T/tail-500.mp4" --words "$T/assets/tail-words.json" --min-ms 500
 if "$BIN/remove-silence" "$T/assets/tail.mp4" "$T/tail-bad.mp4" --words "$T/assets/tail-words.json" --min-ms 500 --keep-ms 300 >/dev/null 2>&1; then bad "remove-silence must refuse --keep-ms over half of --min-ms"; else ok "remove-silence still refuses --keep-ms over half of --min-ms"; fi
+
+# cut-plan: an edit plan (time ranges of the recording, in play order) is cut and joined, and the words move with it.
+# Source: 6 s, the picture gets brighter every second (Y = 20, 60, 100, 140, 180, 220), a tone only in seconds 1 and 3.
+"$FF" -v error -y -f lavfi -i "nullsrc=s=320x240:r=30:d=6,geq=lum='20+40*floor(T)':cb=128:cr=128" -f lavfi -i "sine=f=440:d=6,volume='if(between(t,1,2)+between(t,3,4),1,0)':eval=frame" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$T/assets/steps.mp4"
+"$PYV" -I - "$T" <<'PY'
+import json, sys
+t = sys.argv[1]
+w = [(" dropped", 2.5, 2.8), (" one", 1.2, 1.5), (" three", 3.1, 3.4), (" straddle", 3.7, 4.1), (" five", 5.5, 5.8)]
+json.dump({"words": [{"word": a, "start": s, "end": e} for a, s, e in w]}, open(f"{t}/assets/steps-words.json", "w"))
+def plan(name, ranges, version=1, src="steps.mp4"):
+    json.dump({"version": version, "sources": [src], "words": "steps-words.json",
+               "ranges": [{"src": 0, "a": a, "b": b} for a, b in ranges]}, open(f"{t}/assets/{name}.plan.json", "w"))
+plan("good", [(3, 4), (1, 2), (5, 6)])
+plan("overlap", [(1, 2.5), (2, 3)])
+plan("toolong", [(5, 7)])
+plan("tiny", [(1, 1.05)])
+plan("v2", [(1, 2)], version=2)
+plan("nosrc", [(1, 2)], src="missing.mp4")
+json.dump({"version": 1, "sources": ["vfr.mp4"], "ranges": [{"src": 0, "a": 9, "b": 10}, {"src": 0, "a": 0.5, "b": 1.5}]}, open(f"{t}/assets/vfr.plan.json", "w"))
+PY
+SRC_MD5="$(md5 -q "$T/assets/steps.mp4")"
+check "cut-plan cuts ranges out of order" "$BIN/cut-plan" --plan "$T/assets/good.plan.json" --out "$T/cp/cut.mp4"
+if near "$(secs "$T/cp/cut.mp4" 2>/dev/null || echo 0)" 3.0 0.07; then ok "cut-plan output is as long as the ranges"; else bad "cut-plan length $(secs "$T/cp/cut.mp4" 2>/dev/null)"; fi
+# play order 3-4, 1-2, 5-6: brightness 140, 60, 220
+if awk -v a="$(luma "$T/cp/cut.mp4" 0.5)" -v b="$(luma "$T/cp/cut.mp4" 1.5)" -v c="$(luma "$T/cp/cut.mp4" 2.5)" 'BEGIN { exit !(a > 125 && a < 155 && b > 45 && b < 75 && c > 205) }'; then ok "cut-plan joins the picture in plan order, not recording order"; else bad "cut-plan picture order: $(luma "$T/cp/cut.mp4" 0.5) $(luma "$T/cp/cut.mp4" 1.5) $(luma "$T/cp/cut.mp4" 2.5)"; fi
+vol() { "$FF" -nostdin -hide_banner -ss "$2" -t 0.6 -i "$1" -vn -af volumedetect -f null - 2>&1 | sed -nE 's/.*mean_volume: (-?[0-9.inf]+) dB.*/\1/p' | tail -n 1; }
+if awk -v a="$(vol "$T/cp/cut.mp4" 0.2)" -v b="$(vol "$T/cp/cut.mp4" 1.2)" -v c="$(vol "$T/cp/cut.mp4" 2.2)" 'BEGIN { exit !(a > -30 && b > -30 && (c == "-inf" || c < -60)) }'; then ok "cut-plan keeps the sound with its picture"; else bad "cut-plan sound order: $(vol "$T/cp/cut.mp4" 0.2) $(vol "$T/cp/cut.mp4" 1.2) $(vol "$T/cp/cut.mp4" 2.2)"; fi
+if "$PYV" -I - "$T/cp/cut.json" <<'PY'
+import json, sys
+w = [(x["word"].strip(), round(x["start"], 3), round(x["end"], 3)) for x in json.load(open(sys.argv[1]))["words"]]
+assert w == [("three", 0.1, 0.4), ("straddle", 0.7, 1.0), ("one", 1.2, 1.5), ("five", 2.5, 2.8)], w
+PY
+then ok "cut-plan moves the word timings (and trims a word at a cut, drops one outside)"; else bad "cut-plan word timings"; fi
+if [ -s "$T/cp/cut.srt" ] && grep -q "three" "$T/cp/cut.srt"; then ok "cut-plan writes captions for the cut"; else bad "cut-plan captions missing"; fi
+if [ "$(md5 -q "$T/assets/steps.mp4")" = "$SRC_MD5" ]; then ok "cut-plan never changes the source"; else bad "cut-plan changed the source"; fi
+refuse() { # refuse "label" plan "expected words"
+  if "$BIN/cut-plan" --plan "$T/assets/$2.plan.json" --out "$T/cp/$2.mp4" >"$T/cp-msg.txt" 2>&1; then bad "$1: should have been refused"
+  elif grep -qi "$3" "$T/cp-msg.txt"; then ok "$1"; else bad "$1 (message: $(tail -n 2 "$T/cp-msg.txt" | tr '\n' ' '))"; fi
+}
+refuse "cut-plan refuses overlapping ranges" overlap "overlap"
+refuse "cut-plan refuses a range past the end of the recording" toolong "past the end"
+refuse "cut-plan refuses a range under 0.1 s" tiny "0.1"
+refuse "cut-plan refuses an unknown plan version" v2 "version"
+refuse "cut-plan explains a missing source" nosrc "can't find"
+mkdir -p "$T/ws/projects/cutp/raw" "$T/ws/projects/cutp/captions"
+cp "$T/assets/steps.mp4" "$T/ws/projects/cutp/raw/steps.mp4"
+cp "$T/assets/steps-words.json" "$T/ws/projects/cutp/captions/steps.json"
+if "$BIN/cut-plan" --plan "$T/assets/good.plan.json" --out "$T/ws/projects/cutp/raw/x.mp4" >/dev/null 2>&1; then bad "cut-plan must refuse to write into raw/"; else ok "cut-plan refuses to write into raw/"; fi
+ln -s "$T/ws/projects/cutp/raw" "$T/cp-rawlink"
+if "$BIN/cut-plan" --plan "$T/assets/good.plan.json" --out "$T/cp-rawlink/x.mp4" >/dev/null 2>&1; then bad "cut-plan must refuse a link into raw/"; else ok "cut-plan refuses a link that leads into raw/"; fi
+if "$BIN/cut-plan" --plan "$T/assets/good.plan.json" --out "$T/assets/steps.mp4" >/dev/null 2>&1; then bad "cut-plan must not replace its source"; else ok "cut-plan refuses to replace its source"; fi
+# --keep in a project: plan, video, words and captions go to work/, the words come from captions/, raw/ is untouched
+check "cut-plan --keep in a project (times as m:ss too)" "$BIN/cut-plan" "$T/ws/projects/cutp/raw/steps.mp4" --keep "0:03-0:04, 1-2,5-6"
+CPW="$T/ws/projects/cutp/work"
+if [ -s "$CPW/cut.mp4" ] && [ -s "$CPW/cut.json" ] && [ -s "$CPW/cut.srt" ] && [ -s "$CPW/cut.plan.json" ]; then ok "cut-plan --keep writes the cut, words, captions and plan into work/"; else bad "cut-plan --keep outputs missing in work/"; fi
+if "$PYV" -I - "$CPW/cut.plan.json" "$CPW/cut.json" "$T/cp/cut.json" <<'PY'
+import json, sys
+p = json.load(open(sys.argv[1]))
+assert p["version"] == 1 and p["sources"] == ["../raw/steps.mp4"] and p["words"] == "../captions/steps.json", p
+assert [(r["a"], r["b"]) for r in p["ranges"]] == [(3, 4), (1, 2), (5, 6)], p["ranges"]
+assert json.load(open(sys.argv[2]))["words"] == json.load(open(sys.argv[3]))["words"]
+PY
+then ok "cut-plan --keep writes a plan with paths relative to work/, and the same words as --plan"; else bad "cut-plan --keep plan file"; fi
+if [ "$(find "$T/ws/projects/cutp/raw" -mindepth 1 | wc -l | tr -d ' ')" = 1 ]; then ok "cut-plan writes nothing into raw/"; else bad "cut-plan wrote into raw/"; fi
+check "cut-plan is safe to run again on its own plan" "$BIN/cut-plan" --plan "$CPW/cut.plan.json"
+if near "$(secs "$CPW/cut.mp4")" 3.0 0.07; then ok "cut-plan re-run gives the same length"; else bad "cut-plan re-run length $(secs "$CPW/cut.mp4")"; fi
+if "$BIN/cut-plan" "$T/assets/steps.mp4" --keep "4-3" --out "$T/cp/k.mp4" >/dev/null 2>&1; then bad "cut-plan must refuse a --keep range that ends before it starts"; else ok "cut-plan refuses a backwards --keep range"; fi
+check "cut-plan on a variable-frame-rate clip" "$BIN/cut-plan" --plan "$T/assets/vfr.plan.json" --out "$T/cp/vfr.mp4"
+if near "$(slen "$T/cp/vfr.mp4" v)" "$(slen "$T/cp/vfr.mp4" a)" 0.067 && near "$(secs "$T/cp/vfr.mp4")" 2.0 0.1; then ok "cut-plan keeps picture and sound within 2 frames on a variable-frame-rate clip"; else bad "cut-plan vfr: picture $(slen "$T/cp/vfr.mp4" v) s, sound $(slen "$T/cp/vfr.mp4" a) s"; fi
+# the vfr picture turns white at 9.0 s, so the first second of the cut is white and the second is dark
+if awk -v a="$(luma "$T/cp/vfr.mp4" 0.5)" -v b="$(luma "$T/cp/vfr.mp4" 1.5)" 'BEGIN { exit !(a > 200 && b < 60) }'; then ok "cut-plan cuts a variable-frame-rate picture at the right moments"; else bad "cut-plan vfr picture: $(luma "$T/cp/vfr.mp4" 0.5) $(luma "$T/cp/vfr.mp4" 1.5)"; fi
 
 # spend-check (monthly cap) and keychain (throwaway service name, removed at the end)
 SPEND="$T/spend.csv"

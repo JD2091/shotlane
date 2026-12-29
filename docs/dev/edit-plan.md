@@ -1,0 +1,41 @@
+# Edit plan format (version 1)
+
+An edit plan is a small JSON file that says which parts of a recording go into the cut, and in what order. `bin/cut-plan` reads it, cuts and joins the parts, and moves the word timings so the captions still match. Pause trimming, the take finder and Shorts picking (phase 6e, Decisions 72 and 80) all write this same file. Plans are written by scripts (`cut-plan --keep`, later `find-takes` and `pick-clips`), not by hand.
+
+```json
+{
+  "version": 1,
+  "sources": ["../raw/take1.mov"],
+  "words": "../captions/take1.json",
+  "ranges": [
+    {"src": 0, "a": 12.40, "b": 16.93, "sentence": "s1", "take": "s1-b", "reason": "complete, fluent"},
+    {"src": 0, "a": 3.10, "b": 7.25}
+  ]
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `version` | yes | Always `1` for this format. A plan with another number is refused |
+| `sources` | yes | The recordings, as paths relative to the plan's folder (absolute paths also work). Version 1 accepts exactly one |
+| `words` | no | Word timings from `transcribe` for the source. Without it the cut has no captions |
+| `ranges` | yes | The parts to keep, **in the order they play**. Any order is allowed, so the best take of sentence 2 can come from before sentence 1 |
+| `ranges[].src` | yes | Index into `sources` (always `0` in version 1) |
+| `ranges[].a`, `ranges[].b` | yes | Start and end in seconds **of the original recording**. Changing a take never breaks caption times |
+| `ranges[].sentence`, `take`, `reason` | no | Labels for the take finder and the cut card. `cut-plan` ignores them |
+
+Other fields are ignored, so later versions can add things (crop, hook, caption fixes) without breaking version 1 readers.
+
+## Rules `cut-plan` checks
+
+- Every range is at least 0.1 s long and lies inside the recording (an end up to 0.05 s past the end is trimmed to the end).
+- Ranges may not overlap each other.
+- Edges are rounded to whole frames of the recording's steady frame rate, and picture and sound are cut at the same rounded times.
+- A word goes with the range that holds its midpoint; its start and end are trimmed to the range edges. A word whose midpoint is outside every range is dropped.
+- The output may not be inside `raw/` or `inbox/`, and may not replace the source.
+
+## Outputs
+
+For `--out work/cut.mp4`: `work/cut.mp4` (the joined video), `work/cut.json` (moved word timings, same format as `transcribe`) and `work/cut.srt` (captions). `cut-plan --keep` also writes the plan it used, `work/cut.plan.json`.
+
+Joins are hard cuts in version 1. Snapping edges to quiet points and 15 ms fades come in 6e step 3.

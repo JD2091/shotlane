@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Cut and join parts of a recording from an edit plan, and move the word timings with them.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: cut-plan --plan PLAN.json [--words FILE] [--out FILE]
+       cut-plan <video> --keep "START-END,START-END,..." [--words FILE] [--out FILE]
+
+Keeps only the parts of a recording you list, in the order you list them, and joins them
+into one video. The word timings move with the cut, so the captions still match.
+Your recording is never changed.
+
+  --plan FILE    an edit plan (see docs/dev/edit-plan.md): the parts to keep, in play order
+  --keep RANGES  the parts to keep, as seconds (3-7.5) or minutes:seconds (0:12-0:31),
+                 separated by commas. Any order is allowed. The plan is saved next to the
+                 output as <name>.plan.json, so the same cut can be made again.
+  --words FILE   word timings from transcribe (default: the plan's, or for a recording in a
+                 project, captions/<recording name>.json if it exists)
+  --out FILE     where to save the video (default: the project's work/cut.mp4, or cut.mp4
+                 next to the plan, or <video name>-cut.mp4 in the current folder)
+  -h, --help     Show this help
+
+Also writes <name>.json (moved word timings) and <name>.srt (captions) next to the video.
+Edges are rounded to whole frames. Joins are hard cuts.
+Safe to run again. Never writes into raw/ or inbox/.
+USAGE
+}
+
+plan="" video="" keep="" words="" out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --plan) need_value "$@"; plan="$2"; shift 2 ;;
+    --keep) need_value "$@"; keep="$2"; shift 2 ;;
+    --words) need_value "$@"; words="$2"; shift 2 ;;
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$video" ] || usage_error "Give one recording."; video="$1"; shift ;;
+  esac
+done
+if [ -n "$plan" ]; then
+  [ -z "$video" ] && [ -z "$keep" ] || usage_error "Use either --plan, or a recording with --keep, not both."
+else
+  [ -n "$video" ] && [ -n "$keep" ] || { usage >&2; exit 2; }
+fi
+sl_init cut-plan
+need_tools ffmpeg python
+CP=("$PY" -I "$BIN_DIR/_cutplan.py")
+
+# The project a recording belongs to, if any.
+project_of() {
+  local p; p="$(abspath "$1")" || return 0
+  case "$p" in */projects/*/*) printf '%s/projects/%s' "${p%%/projects/*}" "$(printf '%s' "${p#*/projects/}" | cut -d/ -f1)" ;; esac
+}
+
+if [ -z "$plan" ]; then
+  need_file "$video"
+  proj="$(project_of "$video")"
+  name="$(basename "${video%.*}")"
+  if [ -z "$out" ]; then
+    if [ -n "$proj" ]; then out="$proj/work/cut.mp4"; else out="$PWD/$name-cut.mp4"; fi
+  fi
+  if [ -z "$words" ] && [ -n "$proj" ] && [ -f "$proj/captions/$name.json" ]; then words="$proj/captions/$name.json"; fi
+  [ -z "$words" ] || need_file "$words"
+else
+  need_file "$plan"
+  [ -n "$out" ] || out="$(dirname "$plan")/cut.mp4"
+fi
+
+# Output: never into raw/ or inbox/ (links included), and never over the recording.
+case "$out" in *.mp4) ;; *) usage_error "--out must end in .mp4." ;; esac
+refuse_protected_dir "$(dirname "$out")"
+mkdir -p "$(dirname "$out")"
+refuse_protected_output "$out"
+stem="${out%.mp4}"
+
+if [ -z "$plan" ]; then
+  plan="$stem.plan.json"
+  "${CP[@]}" make --video "$video" --keep "$keep" --words "$words" --plan-out "$plan" 2>>"$SL_LOG" \
+    || die "$(tail -n 1 "$SL_LOG")"
+  words=""   # now inside the plan
+fi
+src="$("${CP[@]}" source --plan "$plan" 2>>"$SL_LOG")" || die "$(tail -n 1 "$SL_LOG")"
+[ "$src" != "$(abspath "$out")" ] || die "The output would replace your recording. Choose another name with --out."
+has_stream "$src" video || die "This file has no picture: $src"
+
+dur="$(duration_of "$src")"
+[ -n "$dur" ] || die "I couldn't read how long this recording is: $src"
+fps="$(steady_fps "$src")"
+audio=0; has_stream "$src" audio && audio=1
+
+mkdir -p "$SHOTLANE_HOME/tmp"
+work="$(mktemp -d "$SHOTLANE_HOME/tmp/cut-plan.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+summary="$("${CP[@]}" prepare --plan "$plan" --duration "$dur" --fps "$fps" --audio "$audio" --words "$words" \
+  --filter-out "$work/filter.txt" --words-out "$stem.json" --srt-out "$stem.srt" 2>>"$SL_LOG")" \
+  || die "$(tail -n 1 "$SL_LOG")"
+detail "plan=$plan source=$src fps=$fps duration=$dur $summary"
+
+say "Cutting and joining..."
+maps=(-map "[v]"); [ "$audio" = 0 ] || maps+=(-map "[a]" -c:a aac -b:a 192k)
+run_ff -i "$src" -/filter_complex "$work/filter.txt" "${maps[@]}" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p \
+  -movflags +faststart -f mp4 "$out.part"
+mv "$out.part" "$out"
+
+n="$(sed -E 's/.*"ranges": ([0-9]+).*/\1/' <<<"$summary")"
+secs="$(sed -E 's/.*"seconds": ([0-9.]+).*/\1/' <<<"$summary")"
+say "Kept $n part(s) of $(fmt_secs "$dur"), $(fmt_secs "$secs") in all."
+if grep -q '"words": null' <<<"$summary"; then
+  say "No word timings were given, so the cut has no captions. Run transcribe on it if you need them."
+else
+  say "Captions moved with the cut: $stem.srt (word timings: $stem.json)"
+fi
+say "Done: $out"
+say "Plan: $plan"
