@@ -53,7 +53,7 @@ if [ -z "$outdir" ]; then
     *) outdir="$PWD" ;;
   esac
 fi
-refuse_protected_output "$outdir/x"
+refuse_protected_dir "$outdir"
 mkdir -p "$outdir"
 [ -n "$glossary" ] || { d="$(profile_dir)"; [ -n "$d" ] && [ -f "$d/glossary.txt" ] && glossary="$d/glossary.txt"; }
 [ -n "$lang" ] || lang="$(profile_get languages "" | head -n 1)"

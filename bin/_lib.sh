@@ -108,6 +108,18 @@ refuse_protected_output() {
   esac
 }
 
+# The same check for an output folder the script will create itself (it may not exist yet).
+# Resolves the nearest folder that does exist, links included, then adds the rest of the path.
+# Creates nothing.
+refuse_protected_dir() {
+  local d="$1" rest="" p
+  while [ ! -d "$d" ]; do rest="/$(basename "$d")$rest"; d="$(dirname "$d")"; done
+  p="$(cd "$d" && pwd -P)$rest/"
+  case "$p" in
+    */raw/*|*/inbox/*) die "I won't write into a raw/ or inbox/ folder (your original recordings live there). Choose another output location." ;;
+  esac
+}
+
 # Where the profile lives: <workspace>/profile, else the repo's tech-demo example
 # is NOT used (nothing creator-specific may be assumed).
 profile_dir() {

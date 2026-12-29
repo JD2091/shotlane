@@ -147,6 +147,11 @@ gb="$(wc -c < "$T/s.gif" | tr -d ' ')"
 gw="$("$FP" -v error -show_entries stream=width -of csv=p=0 "$T/s.gif" | head -n 1)"
 if [ "$gb" -lt 8000000 ] && [ "$gw" -le 800 ] && [ -f "$T/s.mp4" ]; then ok "gif is under 8 MB and 800 px wide, with an MP4 version"; else bad "gif: $gb bytes, ${gw}px"; fi
 if "$BIN/export" "$RAW" demo --out "$T/ws/projects/selftest-demo/raw/nope.mp4" >/dev/null 2>&1; then bad "export refused to write into raw/"; else ok "export refuses to write into raw/"; fi
+# transcribe --out to a folder that doesn't exist yet: still refused inside raw/, also through a link, and nothing is created there
+if "$BIN/transcribe" "$RAW" --out "$T/ws/projects/selftest-demo/raw/caps/new" >/dev/null 2>&1; then bad "transcribe must refuse a new folder inside raw/"; else ok "transcribe refuses a new folder inside raw/"; fi
+ln -s "$T/ws/projects/selftest-demo/raw" "$T/rawlink-t"
+if "$BIN/transcribe" "$RAW" --out "$T/rawlink-t/new" >/dev/null 2>&1; then bad "transcribe must refuse a new folder through a link into raw/"; else ok "transcribe refuses a new folder through a link into raw/"; fi
+if [ ! -e "$T/ws/projects/selftest-demo/raw/caps" ] && [ ! -e "$T/ws/projects/selftest-demo/raw/new" ]; then ok "transcribe creates nothing inside raw/ when it refuses"; else bad "transcribe created a folder inside raw/"; fi
 
 # clean-audio, overlay-logo
 check "clean-audio" "$BIN/clean-audio" "$SAMPLE" "$T/clean.mp4"
@@ -710,6 +715,8 @@ w = json.load(open(sys.argv[1]))["words"]
 assert len(w) >= 8 and all("start" in x and "end" in x for x in w)
 PY
   then ok "word timings are in the .json"; else bad "word timings missing"; fi
+  check "transcribe --out into a folder that doesn't exist yet" "$BIN/transcribe" "$RAW" --out "$T/newcaps/deeper"
+  if [ -s "$T/newcaps/deeper/selftest-demo.json" ]; then ok "transcribe creates the new --out folder and writes there"; else bad "transcribe --out new folder: no word timings written"; fi
   # the critic finds the project's captions when it checks preview.mp4
   "$BIN/critic-checks" "$P" --format reel --out "$T/critic-caps" >"$T/critic-caps.txt" 2>&1 || true
   if grep -q "caption spelling" "$T/critic-caps.txt" && ! grep -q "no caption file found" "$T/critic-caps.txt"; then ok "critic finds the project's captions for preview.mp4"; else bad "critic did not find the project's captions"; fi
