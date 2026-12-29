@@ -40,7 +40,12 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 **Problems / workarounds:**
 - Phone `.MOV` files lose Apple's location tag even on a `-c copy` trim with our FFmpeg, so test pieces can't stand in for originals in metadata checks (round 2).
 - Split one `selftest.sh` diff into two commits by applying only the matching hunks with `git apply --cached`.
-**Next step:** Jeet watches the cut, picks the encoder (Open Q #47), then plan 6e step 3 (edges from the sound, pause trimming, fades) using the step-0 timing data.
+**Follow-up (same day):**
+- Jeet watched `voiced.mp4`: "looks right". Real check passed.
+- Hardware encoder in `cut-plan` (Decision 82), test first (2 checks failed before the change). Full selftest 339 passed, 0 failed. Shellcheck clean. Re-cut of the real recording: same lengths, 7 s (no speed gain at 1664x1080; the gain is on phone 4K).
+- Open Q #44 closed: Claude suggests dead-time cuts from still stretches, the creator approves (Decision 83). The finder script comes with step 5.
+- Jeet will re-record clips 3 and 6 and record clip 7.
+**Next step:** Plan 6e step 3 (edges from the sound, pause trimming, 15 ms fades, and whether `remove-silence` becomes a `cut-plan` front end) using the step-0 timing data, for Jeet's OK. Check clips 3, 6 and 7 when they arrive.
 
 ---
 
