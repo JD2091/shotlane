@@ -21,6 +21,27 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-29: Phase 6e step 3: edges from the sound, fades, `remove-silence` on `cut-plan`
+**Done:**
+- Jeet approved the step-3 plan and all four recommendations (Decision 86).
+- `_cutplan.py`: loudness every 10 ms (numpy, already in the venv), quiet judged against the clip's own background noise, quiet points at least 150 ms; end and start edges move to the real sound boundary and keep the plan's `pad`; edges with no quiet point stay and are listed; silent recordings, file start/end and long quiet stretches are left alone; ranges that would overlap meet halfway; 15 ms fades at every join; `<name>.edges.tsv`. `cut-plan` gets `--no-snap` and reports flagged edges. `remove-silence` builds a plan (`pad` = `--keep-ms`, default 150 ms) and calls `cut-plan`; also writes moved captions, plan and edge table; output must be .mp4; audio-only keeps the old path. Editor edit steps updated. `docs/dev/edit-plan.md` updated.
+- Tests first: 18 new checks (345 -> 363). 13 failed before the code; 4 passed beforehand (3 by coincidence under the old 300 ms margin, one guard); the gap-inside-a-word check was added after a real-clip finding and shown to fail on a copy of the code with the old 30 ms rule (1.57 s kept, needs 1.8). The commit message says 15 checks, all failing first: wrong on both counts. Full selftest 363 passed, 0 failed. Shellcheck clean.
+- Two bugs found and fixed before commit: (1) a clip whose sound never stops counted as quiet everywhere (its "background" was the sound itself); now quiet is 20 dB under the loud parts when the clip has under 20 dB of range; (2) a 30 ms quiet point inside "test." (the gap before the final t) cut the word in clip 5; quiet points now need 150 ms.
+- **Real check (clips 1, 2, 4, 5):** no flagged edges; 1-14 s per clip; of the 19 step-0 phrase ends that have a cut after them, the old rule cut off 7, the new edges 0. Re-transcribing the tightened clips: differences are Whisper wording variation, plus clip 4's opening "Hello" not re-transcribed although its sound is inside the kept range (loudness of the first 0.8 s identical before and after). 16 ear-check files (every join, plus the opening) in the scratchpad, not yet heard by Jeet.
+- Finding: `remove-silence` cut clip 5's half take because it had no words; any speech Whisper misses is cut silently (Open Q #51).
+- Commit `e753eb8`.
+**Not done / carried over:**
+- Jeet's ear check of the joins and the opening "Hello". Step 4 (face crop), step 5 (QA, skill wiring, still-stretch finder, Open Q #51, reel pause length 450 ms).
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 86 edges from the sound, fades, `remove-silence` on `cut-plan` (replaces Decision 79's margin).
+**Problems / workarounds:**
+- See the two bugs above; both found by the real-clip and manual checks, not the first selftest.
+**Next step:** Jeet listens to the 16 ear-check files; then plan 6e step 4 (face crop from Vision, captions out of the 20-35% zone, Open Q #46 and #48).
+
+---
+
 ## 2026-12-29: HDR conversion helper (Decision 84), variable-frame-rate gap accepted (Decision 85)
 **Done:**
 - Jeet watched the side-by-side reels from `clip3-hdr`: "converted looks right". Decisions 84 (shared helper) and 85 (accept the variable-frame-rate gap for v1, re-test in Phase 10).
