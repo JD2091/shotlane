@@ -60,7 +60,7 @@ case "$cmd" in
     mkdir -p "$proj/stock"
     name="$(basename "$f")"
     dest="$proj/stock/$name"
-    if [ "$(abspath "$f")" != "$dest" ]; then
+    if [ "$(abspath "$f")" != "$(abspath "$dest")" ]; then
       if [ -e "$dest" ] && ! cmp -s "$f" "$dest"; then die "There is already a different file called '$name' in stock/. Rename yours first."; fi
       cp "$f" "$dest"
     fi

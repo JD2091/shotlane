@@ -94,7 +94,7 @@ fmt_secs() { awk -v s="${1:-0}" 'BEGIN { m=int(s/60); printf "%d:%04.1f", m, s-m
 
 abspath() { # abspath PATH (the parent folder must exist)
   local d b
-  d="$(cd "$(dirname "$1")" 2>/dev/null && pwd)" || return 1
+  d="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
   b="$(basename "$1")"
   printf '%s/%s' "$d" "$b"
 }

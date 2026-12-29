@@ -73,7 +73,8 @@ run_ff -i "$video" -stream_loop -1 -i "$SHOTLANE_WORKSPACE/music/$track" -filter
 mv "$out.part.mp4" "$out"
 
 if [ -z "$slug" ]; then
-  case "$(abspath "$video")" in "$SHOTLANE_WORKSPACE"/projects/*) slug="$(abspath "$video")"; slug="${slug#"$SHOTLANE_WORKSPACE"/projects/}"; slug="${slug%%/*}" ;; esac
+  ws="$(cd "$SHOTLANE_WORKSPACE" 2>/dev/null && pwd -P)" || ws="$SHOTLANE_WORKSPACE"
+  case "$(abspath "$video")" in "$ws"/projects/*) slug="$(abspath "$video")"; slug="${slug#"$ws"/projects/}"; slug="${slug%%/*}" ;; esac
 fi
 if [ -n "$slug" ] && [ -d "$SHOTLANE_WORKSPACE/projects/$slug" ]; then
   IFS=$'\t' read -r _f ttl art src lnk lic attr <<<"$row"
