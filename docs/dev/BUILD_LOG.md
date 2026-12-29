@@ -21,6 +21,32 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-29: Phase 6d (lay-voice): `bin/lay-voice` places the voiceover in the cut
+**Done:**
+- `bin/lay-voice` and `bin/_layvoice.py` (standard library only): `lay-voice <slug> <video> [--mode replace|mix] [--at N=SECONDS]... [--gap S] [--out FILE]`. Start order: `--at`, then the beat's script heading time (kept in `voiceover.tsv`'s `title`), then after the previous beat plus `--gap`; an overlap is pushed to the previous end plus `--gap` and reported. Default `replace` when the video has no sound or peaks under -50 dB, else `mix` (original 18 dB down). Mix to a temp track, two-pass loudness to -14 LUFS, then mux; picture copied unless the last frame is held (`tpad`). Writes `work/voiced.mp4` and `work/voice/placement.tsv`, prints a table, warns when the video runs more than 10 s past the last beat.
+- `abspath` in `bin/_lib.sh` resolves links (`pwd -P`), so `refuse_protected_output` now refuses a link into `raw/` (checked against the old helper, which let it through). `stock-credit` and `duck-music` compare resolved paths on both sides so a linked workspace still works.
+- Editor skill: `lay-voice` in `allowed-tools`; edit steps give the narrated-screen-recording order (no `remove-silence` on silent footage; `voiceover`, `lay-voice`, `transcribe work/voiced.mp4`) and the lip-sync warning. VoiceStudio guide section for creators. Build plan item 6-5a updated.
+- Selftest first: 23 new checks on generated media, all failed before the script existed. Full `selftest.sh` 302 passed, 0 failed (run after the last script change and again at wrap-up). Shellcheck clean.
+- **Real run on Jeet's Mac:** test project `lay-voice-test` (Finder demo, 54 s silent recording by Jeet, moved in with `new-video`). `voiceover` and `lay-voice` ran in a throwaway workspace in the scratchpad (the real workspace still has no `profile/`). VoxCPM2 made 3 beats in 57 s; `replace` picked automatically for the silent track; -14.3 LUFS; placing took 2 s. After a script edit only beats 2 and 3 were remade. With `--at 2=11 --at 3=40` Jeet: "it lands right now".
+- Commits `d363960`, `77b7fa8`, `d09c0d0`. Nothing pushed.
+**Not done / carried over:**
+- Dead time in silent screen recordings (Open Q #44, new).
+- Still from 6d: watermark A/B and runtime install time (Open Q #43), guide screenshots (Open Q #39), `claude plugin validate` (not on PATH here), fresh-account test.
+- The real workspace still has no `profile/`; the real project `lay-voice-test` keeps the recording in `raw/` and the edited `script.md`, but no voiceover (that lived in the scratchpad).
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 78 `lay-voice` details: start time from the script heading (not the shot list), default `mix` when the video has real sound, pushed beat goes to previous end plus `--gap`, three FFmpeg runs, `abspath` resolves links.
+**Problems / workarounds:**
+- The plan's "one FFmpeg pass" didn't fit two-pass loudness (it needs a finished file to measure); it's three runs now. Build plan corrected.
+- Changing `abspath` would have broken two callers that compared its result with an unresolved path (`stock-credit`, `duck-music`); fixed in the same commit.
+- Shellcheck SC1087 on `"$var[label]"` in FFmpeg filter strings: use `${var}[label]`.
+- `shellcheck` is in `~/.local/bin`, which isn't on this shell's PATH; call it by full path.
+- The creator's real pace was much slower than the script's plan (54 s against 32 s), so heading times alone were wrong for beats 2 and 3. Expected; `--at` handles it (Open Q #42 closed).
+**Next step:** 6e step 0: Jeet records the clips listed in `docs/dev/real-clips.md`; then read build plan Phase 6 (6e) and plan stage A of the talking-head-to-reel flow. Decide Open Q #44 (dead time in silent recordings) before or during 6e.
+
+---
+
 ## 2026-12-28: Phase 6d: VoiceStudio add-on and `bin/voiceover`, Remotion skills add-on dropped
 **Done:**
 - Remotion skills add-on dropped (Decision 75, Open Q #3 closed). Build plan item 6-6, Part 1.5 and Appendix C #3 updated.
