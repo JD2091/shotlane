@@ -21,6 +21,25 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-29: HDR conversion helper (Decision 84), variable-frame-rate gap accepted (Decision 85)
+**Done:**
+- Jeet watched the side-by-side reels from `clip3-hdr`: "converted looks right". Decisions 84 (shared helper) and 85 (accept the variable-frame-rate gap for v1, re-test in Phase 10).
+- `hdr_setup` in `bin/_lib.sh`: detects HLG or PQ, sets `HDR_VF` (zscale to linear at 180 nits, `tonemap=hable:desat=0`, zscale to BT.709, 8-bit) and `HDR_TAGS` (BT.709), and tells the creator once. Used by `export` (video and GIF), `render-short` (inserted at the start of its filter graph), `remove-silence` (after the "no pauses" exit), `cut-plan` (new `--pre-filter` in `_cutplan.py`), `overlay-logo`, `lay-voice` (only when it re-encodes). Scripts that copy the picture are unchanged.
+- Tests first: 6 checks on a generated HLG clip (5 scripts give BT.709 tags, a pure red bar and the note; a normal video is not converted). The 5 failed before the change. My first pass/fail rule (red bar strength over 100) was wrong for the generated clip, which sits low in the HDR range; changed to colour purity (red at least 5 times green and blue), checked to fail unconverted output (104,42,23) and pass converted (99,4,0). Full selftest 345 passed, 0 failed. Shellcheck clean.
+- **Real check on `clip3-hdr`:** `render-short` and `cut-plan` 33.0 dB against Apple's rendering at 20 s (18.2 dB before), BT.709 output, `cut-plan` keeps 4K; 37 s and 15 s.
+- Commit `f11842e`.
+**Not done / carried over:**
+- PQ/HDR10 untested on real footage. `lay-voice`'s re-encode path with HDR not covered by a check.
+**Versions installed / pinned:**
+- None (zscale, tonemap and libx265 are in the pinned FFmpeg).
+**Decisions:** (also added to DECISIONS.md)
+- 84 HDR conversion helper. 85 variable-frame-rate gap accepted for v1.
+**Problems / workarounds:**
+- `remove-silence` first printed the HDR note before its "no pauses, video unchanged" exit; moved after it.
+**Next step:** Plan 6e step 3 (edges from the sound, pause trimming, 15 ms fades, `remove-silence` as a `cut-plan` front end) for Jeet's OK.
+
+---
+
 ## 2026-12-29: Phase 6e step 0 (round 4): real HDR clip
 **Done:**
 - `clip3-hdr` (iPhone 15, High Efficiency, HDR on, lamp in view, blue bag): HEVC Main 10, HLG, BT.2020, Dolby Vision profile 8.4, 4K portrait, 42.4 s. Real HDR this time.
