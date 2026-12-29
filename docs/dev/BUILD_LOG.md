@@ -21,6 +21,23 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-29: Phase 6e step 0 (round 3): clip 7, and what clips 3 and 6 can still test
+**Done:**
+- Clip 7 (walk out, Mac camera 1080p60, 27.8 s): Vision at 5 frames a second, 6 ms a frame. No face in 59% of frames, and every one of those truly had no full face (standing up with the face above the picture, empty room, walking back); a small face at the far edge of the room was found. Absences 5.4 s and 4.6 s, so the planned "face missing over 1 s" check works on real footage (in good light; see Open Q #48 for low light).
+- Jeet can't re-record clips 3 and 6. Clip 6 has no end clap (loudest moments after 50 s are speech at about -13 dB), so real sync was checked by lengths only. Real variable frame rate: untested (generated selftest clip only).
+- HDR on a generated HLG clip (colour bars, BT.2020, 10-bit HEVC via `zscale` and `libx265`, scratchpad only): `render-short` output keeps HDR tags in an 8-bit H.264 file and the colours read washed out and shifted; converting to SDR first with `zscale` + `tonemap=hable` restores the hues, darker. Open Q #50.
+- Open Q #40 updated, #50 added, `real-clips.md` status. No code changes.
+**Not done / carried over:**
+- HDR conversion (where and how bright, Open Q #50). Whether to accept real-footage gaps (HDR, variable frame rate) for now and re-test with beta testers (Open Q #40).
+**Versions installed / pinned:**
+- None.
+**Decisions:** none.
+**Problems / workarounds:**
+- None.
+**Next step:** Jeet decides Open Q #50 (where to convert HDR) and #40 (accept the gaps for now); then plan 6e step 3.
+
+---
+
 ## 2026-12-29: Phase 6e step 2: `bin/cut-plan` and the edit plan
 **Done:**
 - `docs/dev/edit-plan.md`: plan format version 1 (Decision 81).
