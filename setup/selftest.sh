@@ -550,6 +550,63 @@ if grep -q "does not allow commercial use" <<<"$("${VO_ENV[@]}" "$BIN/voiceover"
 if [ -z "$(ls -A "$VOW/projects/vo/raw")" ]; then ok "voiceover writes nothing into raw/"; else bad "voiceover wrote into raw/"; fi
 kill "$VS_PID" 2>/dev/null || true; wait "$VS_PID" 2>/dev/null || true
 
+# lay-voice: generated media only. A silent 6 s video, two 1 s tone "beats" planned at 0:01 and 0:03.
+LW="$T/lws"; LP="$LW/projects/lv"; mkdir -p "$LP/raw" "$LP/work/voice"
+LV=("$BIN/lay-voice" --workspace "$LW")
+onsets() { "$FF" -nostdin -hide_banner -i "$1" -vn -af silencedetect=n=-45dB:d=0.3 -f null - 2>&1 | sed -nE 's/.*silence_end: ([0-9.]+).*/\1/p' | tr '\n' ' '; }
+nth() { awk -v n="$2" '{ print $n }' <<<"$1"; }
+meanvol() { "$FF" -nostdin -hide_banner -ss "$2" -t "$3" -i "$1" -vn -af volumedetect -f null - 2>&1 | sed -nE 's/.*mean_volume: (-?[0-9.]+) dB.*/\1/p'; }
+lv_tsv() { # lv_tsv TITLE1 TITLE2
+  printf 'beat\ttitle\tfile\ttext_hash\tmodel\tvoice\tchars\n1\t%s\tbeat-01.wav\th1\tm\tv\t10\n2\t%s\tbeat-02.wav\th2\tm\tv\t10\n' "$1" "$2" > "$LP/work/voice/voiceover.tsv"
+}
+"$FF" -nostdin -v error -y -f lavfi -i "testsrc=size=320x240:rate=25:duration=6" -c:v libx264 -pix_fmt yuv420p "$LP/work/cut.mp4"
+"$FF" -nostdin -v error -y -f lavfi -i "testsrc=size=320x240:rate=25:duration=6" -f lavfi -i "sine=f=220:duration=6" \
+  -af volume=0.5 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$LP/work/talk.mp4"
+"$FF" -nostdin -v error -y -f lavfi -i "testsrc=size=320x240:rate=25:duration=6" -f lavfi -i "anullsrc=r=48000:cl=stereo" \
+  -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$LP/work/hush.mp4"
+"$FF" -nostdin -v error -y -f lavfi -i "sine=f=1000:duration=1" -ar 48000 -ac 1 "$LP/work/voice/beat-01.wav"
+"$FF" -nostdin -v error -y -f lavfi -i "sine=f=1000:duration=1" -ar 48000 -ac 1 "$LP/work/voice/beat-02.wav"
+cut_sum="$(shasum -a 256 < "$LP/work/cut.mp4")"
+check "lay-voice --help" "$BIN/lay-voice" --help
+if grep -q "no voiceover" <<<"$("${LV[@]}" lv "$LP/work/cut.mp4" 2>&1)"; then ok "lay-voice says plainly when there is no voiceover yet"; else bad "lay-voice message without voiceover.tsv"; fi
+lv_tsv "Hook (0:01-0:02)" "Close (0:03-0:05)"
+"${LV[@]}" lv "$LP/work/cut.mp4" > "$T/lv-out.txt" 2>&1 || true
+on="$(onsets "$LP/work/voiced.mp4" 2>/dev/null || true)"
+if near "$(nth "$on" 1)" 1.0 0.15 && near "$(nth "$on" 2)" 3.0 0.15; then ok "lay-voice starts each beat at the script heading's time"; else bad "lay-voice placement (voice starts at: ${on:-none})"; sed 's/^/        /' "$T/lv-out.txt" | tail -n 5; fi
+if grep -q "replace" "$T/lv-out.txt"; then ok "lay-voice uses replace for a video with no sound"; else bad "lay-voice mode for a silent video"; fi
+if [ "$(grep -c . "$LP/work/voice/placement.tsv" 2>/dev/null)" = 3 ]; then ok "lay-voice writes placement.tsv with one row per beat"; else bad "lay-voice placement.tsv rows"; fi
+if near "$(secs "$LP/work/voiced.mp4" 2>/dev/null || echo 0)" 6.0 0.15; then ok "lay-voice keeps the video's length when the voice fits"; else bad "lay-voice output length"; fi
+if near "$(lufs "$LP/work/voiced.mp4" 2>/dev/null || echo 0)" -14 1.5; then ok "lay-voice sets the loudness to -14 LUFS"; else bad "lay-voice loudness ($(lufs "$LP/work/voiced.mp4" 2>/dev/null))"; fi
+first="$(shasum -a 256 < "$LP/work/voice/placement.tsv" 2>/dev/null || true)"
+check "lay-voice is safe to run again" "${LV[@]}" lv "$LP/work/cut.mp4"
+if [ -n "$first" ] && [ "$first" = "$(shasum -a 256 < "$LP/work/voice/placement.tsv" 2>/dev/null)" ]; then ok "lay-voice gives the same placement the second time"; else bad "lay-voice placement changed on a re-run"; fi
+if [ "$cut_sum" = "$(shasum -a 256 < "$LP/work/cut.mp4")" ]; then ok "lay-voice never changes the input video"; else bad "lay-voice changed the input video"; fi
+check "lay-voice --at" "${LV[@]}" lv "$LP/work/cut.mp4" --at 2=4.5 --out "$LP/work/at.mp4"
+on="$(onsets "$LP/work/at.mp4" 2>/dev/null || true)"
+if near "$(nth "$on" 2)" 4.5 0.15; then ok "lay-voice --at overrides the planned start"; else bad "lay-voice --at (voice starts at: ${on:-none})"; fi
+"${LV[@]}" lv "$LP/work/cut.mp4" --at 2=1.5 --out "$LP/work/push.mp4" > "$T/lv-out.txt" 2>&1 || true
+on="$(onsets "$LP/work/push.mp4" 2>/dev/null || true)"
+if near "$(nth "$on" 2)" 2.4 0.15 && grep -qi "pushed" "$T/lv-out.txt"; then ok "lay-voice pushes an overlapping beat after the one before and says so"; else bad "lay-voice overlap (voice starts at: ${on:-none})"; fi
+"${LV[@]}" lv "$LP/work/cut.mp4" --at 2=5.5 --out "$LP/work/long.mp4" > "$T/lv-out.txt" 2>&1 || true
+if near "$(secs "$LP/work/long.mp4" 2>/dev/null || echo 0)" 6.5 0.15 && grep -qi "last frame" "$T/lv-out.txt"; then ok "lay-voice holds the last frame when the voice runs past the end"; else bad "lay-voice voice longer than the video"; fi
+lv_tsv "Hook (0:01-0:02)" "Close"
+check "lay-voice with a beat that has no planned time" "${LV[@]}" lv "$LP/work/cut.mp4" --gap 1 --out "$LP/work/gap.mp4"
+on="$(onsets "$LP/work/gap.mp4" 2>/dev/null || true)"
+if near "$(nth "$on" 2)" 3.0 0.15; then ok "lay-voice puts a beat with no planned time straight after the one before, plus --gap"; else bad "lay-voice --gap (voice starts at: ${on:-none})"; fi
+lv_tsv "Hook (0:01-0:02)" "Close (0:03-0:05)"
+"${LV[@]}" lv "$LP/work/talk.mp4" --out "$LP/work/talk-voiced.mp4" > "$T/lv-out.txt" 2>&1 || true
+under="$(meanvol "$LP/work/talk-voiced.mp4" 0.1 0.7 2>/dev/null || true)"; voice="$(meanvol "$LP/work/talk-voiced.mp4" 1.2 0.6 2>/dev/null || true)"
+if grep -q "mix" "$T/lv-out.txt" && [ -n "$under" ] && [ -n "$voice" ] && awk -v u="$under" -v v="$voice" 'BEGIN { exit !(u > -50 && v - u >= 12) }'; then ok "lay-voice mixes a video's own sound well under the voice by default"; else bad "lay-voice mix (under ${under:-?} dB, voice ${voice:-?} dB)"; fi
+if grep -q "replace" <<<"$("${LV[@]}" lv "$LP/work/hush.mp4" --out "$LP/work/hush-voiced.mp4" 2>&1)"; then ok "lay-voice uses replace for a near-silent sound track"; else bad "lay-voice mode for a near-silent track"; fi
+if "${LV[@]}" lv "$LP/work/cut.mp4" --out "$LP/raw/x.mp4" >/dev/null 2>&1; then bad "lay-voice must refuse to write into raw/"; else ok "lay-voice refuses to write into raw/"; fi
+ln -s "$LP/raw" "$LP/work/rawlink"
+if "${LV[@]}" lv "$LP/work/cut.mp4" --out "$LP/work/rawlink/x.mp4" >/dev/null 2>&1; then bad "lay-voice must refuse a link into raw/"; else ok "lay-voice refuses a link that leads into raw/"; fi
+if [ -z "$(ls -A "$LP/raw")" ]; then ok "lay-voice writes nothing into raw/"; else bad "lay-voice wrote into raw/"; fi
+if grep -q "no beat 9" <<<"$("${LV[@]}" lv "$LP/work/cut.mp4" --at 9=1 2>&1)"; then ok "lay-voice refuses --at for a beat that doesn't exist"; else bad "lay-voice --at unknown beat"; fi
+mv "$LP/work/voice/beat-02.wav" "$T/beat-02.wav"
+if grep -q "beat-02.wav" <<<"$("${LV[@]}" lv "$LP/work/cut.mp4" 2>&1)"; then ok "lay-voice names a missing beat file"; else bad "lay-voice missing beat file"; fi
+mv "$T/beat-02.wav" "$LP/work/voice/beat-02.wav"
+
 # analytics-stats (fixture export with the columns YouTube Studio uses)
 cat > "$T/studio-export.csv" <<'CSV'
 Content,Video title,Video publish time,Duration,Views,Watch time (hours),Subscribers,Impressions,Impressions click-through rate (%),Average view duration,Average percentage viewed (%)

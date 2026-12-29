@@ -1,7 +1,7 @@
 ---
 name: editor
 description: Cut and finish a video from the approved script and the creator's recordings (clean audio, silence removal, captions, motion graphics, logo, preview), then hand it to the critic. Use after the script is approved and the footage is recorded, or when the user asks to edit, caption, trim or export a video.
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/clean-audio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/remove-silence" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/transcribe" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/render-template" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/overlay-logo" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/thumbnail" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/translate-subs" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/stock-credit" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/music" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/duck-music" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/render-short" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/voiceover" *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/clean-audio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/remove-silence" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/transcribe" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/render-template" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/overlay-logo" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/thumbnail" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/translate-subs" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/stock-credit" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/music" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/duck-music" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/render-short" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/voiceover" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/lay-voice" *)
 ---
 
 # Editor

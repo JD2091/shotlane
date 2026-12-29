@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# Put the voiceover beats (from voiceover) into the cut, each at its planned time.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: lay-voice <slug> <video> [--mode replace|mix] [--at N=SECONDS]... [--gap SECONDS] [--out FILE]
+
+Places the voiceover beats that voiceover made (projects/<slug>/work/voice/) onto a video and
+writes projects/<slug>/work/voiced.mp4. Your video is never changed.
+
+Where each beat starts:
+  1. --at N=SECONDS, if you give one (beat 1 is the first ## heading of script.md)
+  2. otherwise the planned start in the beat's script heading, e.g. "## Build (0:15-0:35)" starts at 15 s
+  3. otherwise straight after the previous beat, plus --gap
+A beat never starts before the previous one has finished: it is moved later, and I tell you by how much.
+
+Sound:
+  replace   only the voice (the video's own sound is dropped)
+  mix       the video's own sound stays, about 18 dB under the voice
+  Default: replace when the video has no sound or is near-silent, otherwise mix.
+The result is set to -14 LUFS. If the voice runs past the end of the video, the last frame is held.
+
+Writes a table of where each beat landed to work/voice/placement.tsv.
+Safe to run again. Never writes into raw/ or inbox/.
+
+Options:
+  --mode replace|mix  Choose how the video's own sound is handled (see above)
+  --at N=SECONDS      Start beat N at this many seconds into the video. Repeat for more beats.
+  --gap SECONDS       Pause between beats that have no planned time (default 0.4)
+  --out FILE          Where to save the result (default: projects/<slug>/work/voiced.mp4)
+  --workspace DIR     Workspace folder (default: ~/ShotLane/workspace, or SHOTLANE_WORKSPACE)
+  -h, --help          Show this help
+USAGE
+}
+
+slug="" video="" mode="" gap="0.4" out="" ats=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --mode) need_value "$@"; case "$2" in replace|mix) mode="$2" ;; *) usage_error "--mode is replace or mix." ;; esac; shift 2 ;;
+    --at) need_value "$@"; ats+=(--at "$2"); shift 2 ;;
+    --gap) need_value "$@"; [[ "$2" =~ ^[0-9]+(\.[0-9]+)?$ ]] || usage_error "--gap needs seconds, like 0.4."; gap="$2"; shift 2 ;;
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *)
+      if [ -z "$slug" ]; then slug="$1"
+      elif [ -z "$video" ]; then video="$1"
+      else usage_error "Give one project and one video."; fi
+      shift ;;
+  esac
+done
+[ -n "$slug" ] && [ -n "$video" ] || { usage >&2; exit 2; }
+sl_init lay-voice
+need_tools ffmpeg python
+
+proj="$SHOTLANE_WORKSPACE/projects/$slug"
+[ -d "$proj" ] || die "There is no project called '$slug' in $SHOTLANE_WORKSPACE/projects."
+voicedir="$proj/work/voice"
+[ -f "$voicedir/voiceover.tsv" ] \
+  || die "This project has no voiceover yet (work/voice/voiceover.tsv). Make it first with voiceover."
+need_file "$video"
+has_stream "$video" video || die "This file has no picture: $video"
+
+[ -n "$out" ] || out="$proj/work/voiced.mp4"
+[ -d "$(dirname "$out")" ] || die "The folder for the output doesn't exist: $(dirname "$out")"
+refuse_protected_output "$out"
+refuse_protected_output "$voicedir/placement.tsv"
+[ "$(abspath "$video")" != "$(abspath "$out")" ] || die "The output would replace your video. Choose another name with --out."
+
+# How to handle the video's own sound.
+if has_stream "$video" audio; then
+  peak="$("$FFMPEG" -nostdin -hide_banner -i "$video" -vn -af volumedetect -f null - 2>&1 | sed -nE 's/.*max_volume: (-?[0-9.inf]+) dB.*/\1/p' | tail -n 1)"
+  detail "video sound peak: ${peak:-unknown} dB"
+  quiet=0; awk -v p="${peak:--inf}" 'BEGIN { exit !(p == "-inf" || p + 0 < -50) }' && quiet=1
+  if [ -z "$mode" ]; then
+    if [ "$quiet" = 1 ]; then mode=replace; else mode=mix; fi
+  fi
+else
+  if [ "$mode" = mix ]; then say "This video has no sound of its own, so there is nothing to mix: using replace."; fi
+  mode=replace
+fi
+
+# Where each beat goes (writes placement.tsv and prints the table).
+table="$("$PY" -I "$BIN_DIR/_layvoice.py" --voice-dir "$voicedir" --ffprobe "$FFPROBE" --gap "$gap" "${ats[@]+"${ats[@]}"}" 2>>"$SL_LOG")" \
+  || die "$(tail -n 1 "$SL_LOG")"
+
+vdur="$(duration_of "$video")"
+[ -n "$vdur" ] || die "I couldn't read how long this video is: $video"
+voice_end="$(awk -F'\t' 'NR > 1 && $5 + 0 > m { m = $5 + 0 } END { printf "%.3f", m }' "$voicedir/placement.tsv")"
+total="$(awk -v a="$vdur" -v b="$voice_end" 'BEGIN { printf "%.3f", (b > a ? b : a) }')"
+hold="$(awk -v a="$vdur" -v b="$voice_end" 'BEGIN { d = b - a; printf "%.3f", (d > 0.05 ? d : 0) }')"
+
+# Pass 1: lay the beats out in time (and the video's own sound, 18 dB down, for mix).
+mkdir -p "$SHOTLANE_HOME/tmp"
+work="$(mktemp -d "$SHOTLANE_HOME/tmp/lay-voice.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+fmt="aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
+inputs=() fc="" labels="" k=0
+if [ "$mode" = mix ]; then
+  inputs+=(-i "$video"); fc="[0:a]$fmt,volume=-18dB[orig];"; labels="[orig]"; k=1
+fi
+while IFS=$'\t' read -r _beat _title file start _end _pushed _from; do
+  ms="$(awk -v s="$start" 'BEGIN { printf "%d", s * 1000 + 0.5 }')"
+  inputs+=(-i "$voicedir/$file")
+  fc="${fc}[$k:a]$fmt,adelay=$ms:all=1[v$k];"; labels="${labels}[v$k]"
+  k=$((k + 1))
+done < <(tail -n +2 "$voicedir/placement.tsv")
+if [ "$k" -gt 1 ]; then
+  fc="$fc${labels}amix=inputs=$k:normalize=0:duration=longest:dropout_transition=0,apad=whole_dur=$total,atrim=0:${total}[a]"
+else
+  fc="$fc${labels}apad=whole_dur=$total,atrim=0:${total}[a]"
+fi
+run_ff "${inputs[@]}" -filter_complex "$fc" -map "[a]" -c:a pcm_s16le "$work/mix.wav"
+
+# Pass 2 and 3: measure the loudness, then put the sound on the picture at -14 LUFS.
+af="$(loudness_filter "$work/mix.wav" "")"
+if [ "$hold" != "0.000" ]; then
+  vopts=(-vf "tpad=stop_mode=clone:stop_duration=$hold" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p)
+else
+  vopts=(-c:v copy)
+fi
+run_ff -i "$video" -i "$work/mix.wav" -map 0:v:0 -map 1:a:0 "${vopts[@]}" \
+  -af "$af" -ar 48000 -c:a aac -b:a 192k -t "$total" -movflags +faststart -f mp4 "$out.part"
+mv "$out.part" "$out"
+
+say "Voiceover placed ($mode: $([ "$mode" = mix ] && printf "your video's own sound stays under the voice" || printf "only the voice"))."
+say "$table"
+if awk -F'\t' 'NR > 1 && $6 + 0 > 0 { f = 1 } END { exit !f }' "$voicedir/placement.tsv"; then
+  say "Some beats were pushed later so they don't talk over the one before (see 'pushed by')."
+fi
+if [ "$hold" != "0.000" ]; then
+  say "The voice runs $(fmt_secs "$hold") past the end of the video, so I held the last frame for that long."
+elif awk -v a="$vdur" -v b="$voice_end" 'BEGIN { exit !(a - b > 10) }'; then
+  say "The video runs $(fmt_secs "$(awk -v a="$vdur" -v b="$voice_end" 'BEGIN { print a - b }')") past the last beat. I didn't cut it."
+fi
+say "Done: $out"
+say "Where each beat landed: $voicedir/placement.tsv"
