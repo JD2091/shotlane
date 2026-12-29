@@ -21,6 +21,26 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-29: Phase 6e step 0 (round 2): iPhone originals of clips 3 and 6
+**Done:**
+- Both arrived as iPhone 15 originals (`.MOV`, Apple metadata kept). Old copies kept by Jeet as `clip3-old.mp4`, `clip6-old.mp4`.
+- Clip 3: 4K 30 fps portrait (flag -90), **H.264 SDR, so not HDR** (Formats was "Most Compatible"). `render-short` centre: upright, uncropped, 13 s. Vision 100%.
+- Clip 6: 4K 60 fps HEVC, flag 180°, SDR, frame rate steady (Auto FPS didn't drop it). `render-short` centre: upright, 48 s, but the plain centre crop cut the face in half (face left of centre): the face-centred crop of step 4 is needed. Vision in low light: 77% of frames, confidence median 0.64; missed frames all show the face (Open Q #48). A face-centred fixed crop would have held it in 86 of 120 frames, the centre crop in 32.
+- `remove-silence` on clip 6 with the new 300 ms default: sound and picture lengths match (56.300 / 56.276 s), but it took **288 s** for 60 s of 4K60 (Open Q #47).
+- Outputs from iPhone originals carry no GPS location, make or model (Open Q #49).
+- Transcripts: clip 3 clean; clip 6 (dim, quieter) had glossary misses ("FFM tag", "clodcode", "Aurora").
+- Open Q #40 updated, #47 to #49 added, `real-clips.md` status updated. No code changes.
+**Not done / carried over:**
+- HDR (clip 3 again, High Efficiency plus HDR on) and variable frame rate (clip 6 again at 1080p 30 fps). Clip 7 (walk out) not recorded yet.
+**Versions installed / pinned:**
+- None.
+**Decisions:** none.
+**Problems / workarounds:**
+- A 4-second piece cut from the original with `-c copy -map_metadata 0` lost the Apple location tag already, so it could not stand in for the original in the metadata check. Checked full-length outputs instead.
+**Next step:** Plan `bin/cut-plan` (report step 2) for Jeet's OK; take Open Q #47 (speed) into the cutter's design.
+
+---
+
 ## 2026-12-29: Phase 6e step 0 (part): real-clip test on clips 1, 2, 4, 5, two script fixes
 **Done:**
 - Clip check (`ffprobe`): clips 1, 4, 5 are camera originals (1080p60). Clips 2, 3, 6 arrived re-compressed (1024x576 or 720p H.264 Baseline, no Apple metadata): clip 3 lost HDR, clip 6 lost its frame-rate changes and plays sideways (rotation flag 90 on landscape pixels). Clip 2 kept its rotation flag but shows the laptop, not a face. The folder is `test clips` (with a space).

@@ -125,8 +125,8 @@ Added after the first round: in clip 4 the camera tilted instead of the face lea
 |---|---|---|
 | 1, 4, 5 | Used for word timing, faces, fixed crop and retakes (Decision 80) | Nothing |
 | 2 | Rotation verified. Re-compressed and shows the laptop, not a face, but it did its job | Nothing |
-| 3 | HDR lost in the transfer | **Re-record**, move by AirDrop |
-| 6 | Frame-rate changes lost, plays sideways | **Re-record** (landscape, wait for the camera buttons to turn), move by AirDrop |
+| 3 | Round 2: iPhone original, 4K portrait, upright in `render-short`, but **still not HDR** (H.264). HDR is only recorded with Settings › Camera › **Formats › High Efficiency** | **Re-record** with High Efficiency and HDR Video on |
+| 6 | Round 2: iPhone original (rotation 180°, upright in `render-short`; low-light faces, Open Q #48). Recorded at 4K 60 fps and the frame rate stayed steady | **Re-record at 1080p 30 fps** with Auto FPS on, as in the table above |
 | 7 | New | **Record** |
 
 ## Later: long video for Shorts (phase 6e, stage C only)
