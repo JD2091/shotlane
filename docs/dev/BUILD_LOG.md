@@ -21,6 +21,29 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-29: Phase 6e step 2: `bin/cut-plan` and the edit plan
+**Done:**
+- `docs/dev/edit-plan.md`: plan format version 1 (Decision 81).
+- `bin/cut-plan` and `bin/_cutplan.py` (standard library plus `_sl`'s caption helpers): `--plan PLAN.json` or `<video> --keep "A-B,..."` (seconds or m:ss). Checks the plan, rounds edges to frames, cuts picture and sound per range, joins in plan order, writes `cut.mp4`, `cut.json` (moved words), `cut.srt`, and for `--keep` `cut.plan.json`. In a project, defaults to `work/` and `captions/<name>.json`. Never writes into raw/ (links included) or over the source; creates the output folder with the new `refuse_protected_dir`.
+- `transcribe` keeps `probability` and `segment` per word (the glossary merge keeps them too).
+- Tests first: 26 new checks (cut-plan 25, including out-of-order picture and sound, exact moved word times, word trimmed at a cut, refusals, raw/ and links, `--keep` in a project, re-run, variable frame rate within 2 frames; plus the word-field check). Before the code 21 failed; after, the full selftest passed 337, 0 failed. Shellcheck clean. (The `cut-plan` commit message says 27; the right number is 26.)
+- **Real check (throwaway copy of `lay-voice-test`):** `freezedetect` found the 9.4 s dead stretch; `cut-plan --keep "0-22.5,30.9-53.78"` took 5 s, picture 45.383 s and sound 45.372 s; `lay-voice` with beat 3 moved to 31.6 s placed all three beats; the only still stretch over 5 s left is the hook. Not yet watched by Jeet.
+- Encoder timing for Open Q #47: hardware encoder 7 times faster at the same quality on 4K60.
+- Commits `f4fd65d`, `e0ad197`. Terminal debt 11 (no skill runs `cut-plan` yet, wired in step 5).
+**Not done / carried over:**
+- Jeet watches `voiced.mp4` from the real check. Encoder choice (Open Q #47). Open Q #44 decision (who proposes the cuts).
+- Step 3 (quiet-point edges, pause trimming, 15 ms fades), step 4 (face crop), step 5 (QA and skill wiring).
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 81 `cut-plan` and edit plan version 1.
+**Problems / workarounds:**
+- Phone `.MOV` files lose Apple's location tag even on a `-c copy` trim with our FFmpeg, so test pieces can't stand in for originals in metadata checks (round 2).
+- Split one `selftest.sh` diff into two commits by applying only the matching hunks with `git apply --cached`.
+**Next step:** Jeet watches the cut, picks the encoder (Open Q #47), then plan 6e step 3 (edges from the sound, pause trimming, fades) using the step-0 timing data.
+
+---
+
 ## 2026-12-29: Phase 6e step 0 (round 2): iPhone originals of clips 3 and 6
 **Done:**
 - Both arrived as iPhone 15 originals (`.MOV`, Apple metadata kept). Old copies kept by Jeet as `clip3-old.mp4`, `clip6-old.mp4`.
