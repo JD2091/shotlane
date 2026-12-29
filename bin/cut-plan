@@ -102,8 +102,10 @@ detail "plan=$plan source=$src fps=$fps duration=$dur $summary"
 
 say "Cutting and joining..."
 maps=(-map "[v]"); [ "$audio" = 0 ] || maps+=(-map "[a]" -c:a aac -b:a 192k)
-run_ff -i "$src" -/filter_complex "$work/filter.txt" "${maps[@]}" -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p \
-  -movflags +faststart -f mp4 "$out.part"
+if ! try_ff -i "$src" -/filter_complex "$work/filter.txt" "${maps[@]}" "${HW_VIDEO[@]}" -movflags +faststart -f mp4 "$out.part"; then
+  say "The Mac's video encoder didn't work here, so I'm using the slower software encoder."
+  run_ff -i "$src" -/filter_complex "$work/filter.txt" "${maps[@]}" "${SW_VIDEO[@]}" -movflags +faststart -f mp4 "$out.part"
+fi
 mv "$out.part" "$out"
 
 n="$(sed -E 's/.*"ranges": ([0-9]+).*/\1/' <<<"$summary")"

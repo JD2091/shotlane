@@ -324,6 +324,12 @@ assert w == [("three", 0.1, 0.4), ("straddle", 0.7, 1.0), ("one", 1.2, 1.5), ("f
 PY
 then ok "cut-plan moves the word timings (and trims a word at a cut, drops one outside)"; else bad "cut-plan word timings"; fi
 if [ -s "$T/cp/cut.srt" ] && grep -q "three" "$T/cp/cut.srt"; then ok "cut-plan writes captions for the cut"; else bad "cut-plan captions missing"; fi
+# the Mac's hardware encoder (7x faster on phone 4K, Open Q #47); the software encoder if it fails
+venc() { "$FP" -v error -select_streams v:0 -show_entries stream_tags=encoder -of csv=p=0 "$1" 2>/dev/null; }
+if grep -q h264_videotoolbox <<<"$(venc "$T/cp/cut.mp4")"; then ok "cut-plan uses the Mac's hardware encoder"; else bad "cut-plan encoder: $(venc "$T/cp/cut.mp4")"; fi
+if SHOTLANE_HW_ENCODER=no_such_encoder "$BIN/cut-plan" --plan "$T/assets/good.plan.json" --out "$T/cp/sw.mp4" >"$T/cp-sw.txt" 2>&1 \
+  && grep -q libx264 <<<"$(venc "$T/cp/sw.mp4")" && grep -qi "software encoder" "$T/cp-sw.txt" && near "$(secs "$T/cp/sw.mp4")" 3.0 0.07; then
+  ok "cut-plan falls back to the software encoder when the hardware one fails"; else bad "cut-plan fallback: $(venc "$T/cp/sw.mp4") $(tail -n 2 "$T/cp-sw.txt" | tr '\n' ' ')"; fi
 if [ "$(md5 -q "$T/assets/steps.mp4")" = "$SRC_MD5" ]; then ok "cut-plan never changes the source"; else bad "cut-plan changed the source"; fi
 refuse() { # refuse "label" plan "expected words"
   if "$BIN/cut-plan" --plan "$T/assets/$2.plan.json" --out "$T/cp/$2.mp4" >"$T/cp-msg.txt" 2>&1; then bad "$1: should have been refused"

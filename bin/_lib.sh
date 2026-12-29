@@ -66,6 +66,19 @@ run_ff() {
   fi
 }
 
+# Like run_ff, but returns 1 instead of stopping, so the caller can try another way.
+try_ff() {
+  detail "ffmpeg $*"
+  "$FFMPEG" -nostdin -hide_banner -loglevel error -y "$@" >> "$SL_LOG" 2>&1
+}
+
+# The Mac's hardware H.264 encoder: about 7 times faster than libx264 on phone 4K at the same quality
+# (Open Q #47). SHOTLANE_HW_ENCODER can name another encoder (the selftest uses it to test the fallback).
+# shellcheck disable=SC2034
+HW_VIDEO=(-c:v "${SHOTLANE_HW_ENCODER:-h264_videotoolbox}" -q:v 75 -pix_fmt yuv420p)
+# shellcheck disable=SC2034
+SW_VIDEO=(-c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p)
+
 has_stream() { # has_stream FILE video|audio
   [ -n "$("$FFPROBE" -v error -select_streams "${2:0:1}" -show_entries stream=index -of csv=p=0 "$1" 2>/dev/null)" ]
 }
