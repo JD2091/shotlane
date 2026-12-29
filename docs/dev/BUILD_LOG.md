@@ -21,6 +21,35 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-29: Phase 6e step 0 (part): real-clip test on clips 1, 2, 4, 5, two script fixes
+**Done:**
+- Clip check (`ffprobe`): clips 1, 4, 5 are camera originals (1080p60). Clips 2, 3, 6 arrived re-compressed (1024x576 or 720p H.264 Baseline, no Apple metadata): clip 3 lost HDR, clip 6 lost its frame-rate changes and plays sideways (rotation flag 90 on landscape pixels). Clip 2 kept its rotation flag but shows the laptop, not a face. The folder is `test clips` (with a space).
+- Step 0 on 1, 2, 4, 5 (throwaway scripts in the scratchpad, nothing in the repo):
+  - **Faces:** Apple Vision at 2 frames a second found the face in 100%, 99% and 100% of frames (clips 1, 4, 5), about 6 ms a frame, no false faces; correct through dark glasses, head turns, looking down, a hand over the mouth. One fixed 9:16 crop kept the whole face in 100%, 89% and 97% of frames; every miss was a turned head or the camera tilting.
+  - **Rotation (Open Q #40):** `render-short` on clip 2 matches the reel from an upright copy (SSIM 0.994 centre layout; screen layout same framing, zoom path differs only from re-encoded pixels).
+  - **Word timing:** against sound-based edges (10 ms energy, noise floor + 12 dB), Whisper word starts are a median 80 ms early (safe); phrase-final **word ends are a median 115 ms early, up to 400 ms**, 14 of 40 more than 150 ms. Jeet's A/B listen: the 150 ms cut clips the word.
+  - **Retakes (clip 5):** Whisper dropped the cut-short take from the full transcript (2.5 s of speech, no words); transcribed alone it came out as a complete sentence. Jeet: he stopped halfway, so it was invented. Stumbles ("against against", "glossary. Glossary.") stay in the transcript. Transcription took 4 to 6 s per clip.
+- `fix: transcribe --out` for a folder that doesn't exist yet (`db90923`): it checked the folder before creating it, so `--out NEWDIR` always failed (since Phase 3). New `refuse_protected_dir` in `bin/_lib.sh` (nearest existing folder, links resolved, creates nothing). 5 new checks.
+- `fix: remove-silence` keeps 300 ms after speech by default, or half of `--min-ms` (`8b4bdfb`, Decision 79). 4 new checks; the variable-frame-rate check now pins `--keep-ms 150` because its expected times were worked out for 150.
+- Tests first: the full selftest failed the 3 expected checks before the fixes (308 passed), then 311 passed, 0 failed. Shellcheck clean.
+- Docs: Decisions 79, 80; Open Q #36 and #40 updated, #45 and #46 added; `real-clips.md` gets the transfer warning, clip 7 (walk out of the picture) and a status table; build plan 6e line.
+**Not done / carried over:**
+- Step 0 still to test: HDR (clip 3), variable frame rate (clip 6), no face for over 1 s (clip 7, new), hard side light (clip 4's light was fairly even). Cap's background blur and removal didn't end up in its saved file, so they weren't tested either.
+- `critic-checks` makes its output folder before the raw/ check (Open Q #45, not fixed).
+- `ShotLane` isn't in the tech-demo glossary (Whisper wrote "Sortline").
+- Still from earlier: Open Q #44 (dead time in silent recordings; `cut-plan` may answer it), #43, #39, `claude plugin validate`, fresh-account test.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 79 `remove-silence` default margin 300 ms. 80 step-0 results: Vision is the face detector, fixed crop, edges from the sound, take-finder rule against invented takes.
+**Problems / workarounds:**
+- My first edge-finder hit its own search window (word starts looked 350 ms late); it now needs a real quiet stretch before an onset. The sound-based edges can include breath or room echo, so Jeet's ear check was the deciding test.
+- `ffmpeg drawtext` printed Fontconfig warnings in the throwaway contact sheets (no fonts config in our FFmpeg build). Harmless here, but any script that draws text with `drawtext` must pass a font file.
+- System `python3` used for doc edits and a throwaway script (builder's Mac only, never in shipped scripts).
+**Next step:** Build `bin/cut-plan` (report step 2): read the report's design and step 2, write `docs/dev/edit-plan.md` and the selftest first, and show the real cut of `lay-voice-test`'s dead time as the real-footage check (and a candidate answer to Open Q #44). Jeet re-records clips 3 and 6 and records clip 7 whenever convenient.
+
+---
+
 ## 2026-12-29: Phase 6d (lay-voice): `bin/lay-voice` places the voiceover in the cut
 **Done:**
 - `bin/lay-voice` and `bin/_layvoice.py` (standard library only): `lay-voice <slug> <video> [--mode replace|mix] [--at N=SECONDS]... [--gap S] [--out FILE]`. Start order: `--at`, then the beat's script heading time (kept in `voiceover.tsv`'s `title`), then after the previous beat plus `--gap`; an overlap is pushed to the previous end plus `--gap` and reported. Default `replace` when the video has no sound or peaks under -50 dB, else `mix` (original 18 dB down). Mix to a temp track, two-pass loudness to -14 LUFS, then mux; picture copied unless the last frame is held (`tpad`). Writes `work/voiced.mp4` and `work/voice/placement.tsv`, prints a table, warns when the video runs more than 10 s past the last beat.

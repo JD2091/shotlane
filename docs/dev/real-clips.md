@@ -10,7 +10,7 @@ Six short clips recorded by the builder (or a beta tester), used to check the sc
 - The clips stay on your Mac. Never commit them (`.gitignore` blocks media anyway) and never upload them anywhere.
 - Put them in `~/ShotLane/workspace/test-clips/` (create the folder in Finder). Not in `inbox/`, so `/new-video` never picks them up.
 - Use the exact file names below, keeping the camera's own extension (`.mov` or `.mp4`).
-- **Move them from the iPhone with AirDrop** (it keeps the original file). Do not send them through Messages, WhatsApp, email or a cloud chat app: those re-compress the video and remove the details we are testing.
+- **Move them from the iPhone with AirDrop** (it keeps the original file). Do not send them through Messages, WhatsApp, email or a cloud chat app: those re-compress the video and remove the details we are testing. **This happened in the first round (Dec 2026):** clips 2, 3 and 6 arrived as 720p or smaller `.mp4` files with the HDR and the frame-rate changes gone. If the AirDrop sheet shows **Options**, turn on **All Photos Data**. An iPhone original is a `.mov` at 1080p or 4K.
 - Hold still unless a step says otherwise. A tripod or a phone stand is best, a pile of books is fine.
 
 ## Before you start (iPhone)
@@ -110,6 +110,24 @@ About 110 words, roughly 45 seconds at a normal pace plus the pauses.
 > *Pause for 5 seconds in silence, then say "end of test".*
 
 What each part checks: sentence 2 has four takes, one cut short (the finder must never pick it, and must keep the last complete take). Sentence 4 has a hidden restart inside one take (does Whisper merge it into one clean sentence?) and an explicit retake. Sentence 5 has a reworded retake (may be missed, the report expects this). The long pauses test pause trimming.
+
+### Clip 7: walk out of the picture (20 s)
+
+Added after the first round: in clip 4 the camera tilted instead of the face leaving, so "no face for over 1 s" was never tested.
+
+1. Mac camera or iPhone landscape, front light, head and shoulders.
+2. Talk for 5 seconds, **stand up and walk fully out of the picture for 5 seconds** (keep talking), come back and sit down, talk for 5 more seconds. Don't touch the camera.
+3. Save as `clip7-walk-out`.
+
+## Status after the first round (2026-12-29)
+
+| Clip | Result | Needed |
+|---|---|---|
+| 1, 4, 5 | Used for word timing, faces, fixed crop and retakes (Decision 80) | Nothing |
+| 2 | Rotation verified. Re-compressed and shows the laptop, not a face, but it did its job | Nothing |
+| 3 | HDR lost in the transfer | **Re-record**, move by AirDrop |
+| 6 | Frame-rate changes lost, plays sideways | **Re-record** (landscape, wait for the camera buttons to turn), move by AirDrop |
+| 7 | New | **Record** |
 
 ## Later: long video for Shorts (phase 6e, stage C only)
 
