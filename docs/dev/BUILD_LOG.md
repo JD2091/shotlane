@@ -21,6 +21,24 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-29: Phase 6e step 3 ear check passed, decisions for step 4
+**Done:**
+- Jeet listened to the 16 ear-check files and flagged 01, 02, 03, 06 and 16. The first four were put down to where the samples were trimmed (Jeet: "ignore that"); the samples for 02 and 03 did start or stop in the middle of a phrase. Nothing was reported on the other 11. Step 3 counts as passed.
+- File 16 (clip 4's opening "Hello"): the cut is right. The sound removed at 1.3-1.6 s is background noise (Jeet, by ear). The "Hello" is equally loud before and after cutting (-36.5 dB) but was recorded about 17 dB quieter than the next words.
+- Scanned every removed stretch in clips 1, 2, 4 and 5 for speech-loud sound; result in Open Q #52.
+- Two open questions were both numbered 51: the `remove-silence` one is now #52, and the step 3 entry below points to it.
+**Not done / carried over:**
+- Ear-check samples should start and end between phrases next time.
+**Versions installed / pinned:**
+- None. No code changed.
+**Decisions:** (also added to DECISIONS.md)
+- 87 warnings for sideways and dark clips.
+**Problems / workarounds:**
+- None.
+**Next step:** Jeet's OK on the 6e step 4 plan (face crop and higher captions), then build it.
+
+---
+
 ## 2026-12-29: Phase 6e step 3: edges from the sound, fades, `remove-silence` on `cut-plan`
 **Done:**
 - Jeet approved the step-3 plan and all four recommendations (Decision 86).
@@ -28,10 +46,10 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - Tests first: 18 new checks (345 -> 363). 13 failed before the code; 4 passed beforehand (3 by coincidence under the old 300 ms margin, one guard); the gap-inside-a-word check was added after a real-clip finding and shown to fail on a copy of the code with the old 30 ms rule (1.57 s kept, needs 1.8). The commit message says 15 checks, all failing first: wrong on both counts. Full selftest 363 passed, 0 failed. Shellcheck clean.
 - Two bugs found and fixed before commit: (1) a clip whose sound never stops counted as quiet everywhere (its "background" was the sound itself); now quiet is 20 dB under the loud parts when the clip has under 20 dB of range; (2) a 30 ms quiet point inside "test." (the gap before the final t) cut the word in clip 5; quiet points now need 150 ms.
 - **Real check (clips 1, 2, 4, 5):** no flagged edges; 1-14 s per clip; of the 19 step-0 phrase ends that have a cut after them, the old rule cut off 7, the new edges 0. Re-transcribing the tightened clips: differences are Whisper wording variation, plus clip 4's opening "Hello" not re-transcribed although its sound is inside the kept range (loudness of the first 0.8 s identical before and after). 16 ear-check files (every join, plus the opening) in the scratchpad, not yet heard by Jeet.
-- Finding: `remove-silence` cut clip 5's half take because it had no words; any speech Whisper misses is cut silently (Open Q #51).
+- Finding: `remove-silence` cut clip 5's half take because it had no words; any speech Whisper misses is cut silently (Open Q #52).
 - Commit `e753eb8`.
 **Not done / carried over:**
-- Jeet's ear check of the joins and the opening "Hello". Step 4 (face crop), step 5 (QA, skill wiring, still-stretch finder, Open Q #51, reel pause length 450 ms).
+- Jeet's ear check of the joins and the opening "Hello". Step 4 (face crop), step 5 (QA, skill wiring, still-stretch finder, Open Q #52, reel pause length 450 ms).
 **Versions installed / pinned:**
 - None.
 **Decisions:** (also added to DECISIONS.md)
