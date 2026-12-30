@@ -78,7 +78,7 @@ json.dump({"before_image": f"{t}/assets/logo.png", "after_image": f"{t}/assets/l
 PY
 
 # Every script answers --help
-for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short cut-plan; do
+for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short cut-plan face-track; do
   check "$s --help" "$BIN/$s" --help
 done
 
@@ -264,6 +264,66 @@ boxmsg() { # boxmsg "label" BOX "expected words"
 boxmsg "render-short explains a face box that is too tall" 1090,20,300,600 "too tall"
 boxmsg "render-short explains a face box outside the picture" 1400,20,400,240 "outside the picture"
 check "render-short accepts a square face box" "$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --face-box 1090,20,240,240 --out "$T/box-sq.mp4"
+
+# face layout: one fixed crop on the speaker, planned from made-up face positions (no real faces in this repo)
+"$PYV" -I - "$T" <<'PY'
+import json, sys
+t = sys.argv[1]
+def face(cx, cy=0.35, w=0.12, h=0.22, roll=0.0, conf=0.9):
+    return {"x": cx - w / 2, "y": cy - h / 2, "w": w, "h": h, "roll": roll, "conf": conf}
+def save(name, samples, luma=150):
+    json.dump({"version": 1, "fps": 2, "samples": [{"t": i / 2, "luma": luma, "faces": f} for i, f in enumerate(samples)]},
+              open(f"{t}/track-{name}.json", "w"))
+save("gaps", [[face(0.3)], [], [face(0.31)], [face(0.95)], [face(0.3)], [face(0.29)], [], [face(0.3)], [face(0.3)], [face(0.3)]])
+save("edge", [[face(0.05, w=0.1)]] * 10)
+save("two", [[face(0.7, w=0.16, h=0.3), face(0.2)]] * 10)
+save("none", [[]] * 10)
+save("stray", [[face(0.9)]] + [[]] * 11)
+save("moves", [[face(0.3)]] * 8 + [[face(0.8)]] * 4)
+save("dark", [[face(0.3, roll=-1.3)]] * 3 + [[]] * 7, luma=25)
+save("darknone", [[]] * 10, luma=25)
+save("sideways", [[face(0.5, roll=-1.6)]] * 10)
+save("chin", [[face(0.5, cy=0.5, w=0.25, h=0.45)]] * 10)
+save("portrait", [[face(0.2)]] * 10)
+ws = ["I", "want", "to", "show", "you.", "Now", "watch", "this", "part", "closely"]
+json.dump({"words": [{"word": " " + w, "start": round(i * 0.3, 2), "end": round(i * 0.3 + 0.28, 2)} for i, w in enumerate(ws)]}, open(f"{t}/breaks.json", "w"))
+PY
+splan() { # splan NAME SIZE LAYOUT [WORDS]: only the planning step, so no rendering
+  rm -f "$T/sp-$1.json"
+  "$PYV" -I "$BIN/_shorts.py" plan --video "$SCR" --words "${4:-$T/assets/words.json}" --work "$T/sp-$1" --ffmpeg "$FF" --src-size "$2" --duration 6 \
+    --layout "$3" --track "$T/track-$1.json" --plan-out "$T/sp-$1.json" >"$T/sp-$1.txt" 2>&1 || true
+}
+pcheck() { # pcheck "label" NAME 'python condition on p (the plan) and n (its notes)'
+  if "$PYV" -I -c 'import json,sys; p=json.load(open(sys.argv[1])); n=" ".join(p["notes"]).lower(); sys.exit(0 if eval(sys.argv[2]) else 1)' "$T/sp-$2.json" "$3" 2>/dev/null; then ok "$1"
+  else bad "$1"; { tail -n 3 "$T/sp-$2.txt"; cut -c1-300 "$T/sp-$2.json"; } 2>/dev/null | sed 's/^/        /' || true; fi
+}
+for n in gaps edge two none stray moves dark darknone sideways chin; do splan "$n" 1920x1080 face; done
+splan portrait 1080x1920 face
+# the crop is 606 wide in a 1920x1080 picture; a face at 30% of the width is centred at x = 576
+pcheck "face crop: gaps and a stray detection don't move it" gaps 'abs(p["crop"][0] + p["crop"][2]/2 - 576) < 20 and p["crop"][2] == 606'
+pcheck "face crop: stays inside the picture near an edge" edge 'p["crop"][0] == 0 and p["crop"][2] == 606'
+pcheck "face crop: two faces, stays with the larger one and says so" two 'abs(p["crop"][0] + p["crop"][2]/2 - 1344) < 5 and "more than one face" in n'
+pcheck "face crop: no face falls back to the centre and says so" none 'abs(p["crop"][0] - 657) <= 2 and "no face" in n and "dark" not in n'
+pcheck "face crop: one stray detection counts as no face" stray 'abs(p["crop"][0] - 657) <= 2 and "no face" in n'
+pcheck "face crop: warns with the time when the face leaves the crop" moves 'abs(p["crop"][0] + p["crop"][2]/2 - 576) < 5 and "outside the crop" in n and "0:04" in n'
+pcheck "face crop: no such warning when the face stays put" gaps '"outside the crop" not in n'
+pcheck "face crop: a dark clip still uses the faces found, says too dark, not sideways" dark 'abs(p["crop"][0] + p["crop"][2]/2 - 576) < 5 and "too dark" in n and "sideways" not in n'
+pcheck "face crop: dark with no face says too dark, not no face" darknone '"too dark" in n and "no face" not in n'
+pcheck "face crop: a sideways clip gets a warning" sideways '"sideways" in n'
+pcheck "face crop: a portrait clip is not cropped" portrait 'p["crop"] == [0, 0, 1080, 1920]'
+pcheck "captions sit above the bottom 35% in the face layout" gaps '1920 - p["caption_margin"] <= 1248'
+pcheck "captions move back down when they would cover the chin, and say so" chin '1920 - p["caption_margin"] > 1400 and "chin" in n'
+cp "$T/track-none.json" "$T/track-breaks.json"; splan breaks 1920x1080 face "$T/breaks.json"
+pcheck "captions break after a sentence and don't end on a tiny word" breaks 'p["pages"][:3] == ["I want", "to show you.", "Now watch this"]'
+# the real thing: Vision runs on a clip without a face, and the finished picture has the captions in the right place
+check "face-track runs on a clip without a face" "$BIN/face-track" "$SCR" --out "$T/scr.faces.json"
+if "$PYV" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); s=d["samples"]; assert len(s)>=10 and all(0<=x["luma"]<=255 for x in s) and not any(x["faces"] for x in s)' "$T/scr.faces.json" 2>/dev/null; then ok "face-track lists the samples, their brightness and no faces"; else bad "face-track output"; fi
+if "$BIN/face-track" "$SCR" --out "$T/ws/projects/selftest-demo/raw/f.json" >/dev/null 2>&1 || [ ! -x "$BIN/face-track" ]; then bad "face-track must refuse raw/"; else ok "face-track refuses to write into raw/"; fi
+"$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --layout face --out "$T/face.mp4" >"$T/face.txt" 2>&1 || true
+if [ "$(vinfo "$T/face.mp4" 2>/dev/null)" = "1080,1920,30/1" ] && grep -qi "no face" "$T/face.txt"; then ok "render-short --layout face finds the faces itself and explains the centre crop"; else bad "render-short --layout face"; tail -n 4 "$T/face.txt" | sed 's/^/        /' || true; fi
+"$FF" -nostdin -loglevel error -y -ss 1.0 -i "$T/face.mp4" -frames:v 1 "$T/face.png" 2>/dev/null || true
+if "$PYV" -I "$BIN/_sl.py" ocr "$T/face.png" 2>/dev/null | "$PYV" -I -c 'import json,sys; l=[x for x in json.load(sys.stdin)[0]["lines"] if "HERE" in x["text"]]; assert l and all(x["y"]+x["h"] <= 0.655 for x in l)' 2>/dev/null; then ok "captions in the finished picture end above the bottom 35%"; else bad "caption height in the finished picture"; fi
+if "$BIN/render-short" "$SCR" --words "$T/assets/words.json" --layout screen --track "$T/track-none.json" --out "$T/x.mp4" >"$T/x.txt" 2>&1 || ! grep -q -- "--track" "$T/x.txt" || grep -q "Unknown option" "$T/x.txt"; then bad "render-short must refuse --track with another layout"; else ok "render-short refuses --track with another layout"; fi
 
 # remove-silence on a clip whose frame rate changes: sound and picture must stay together
 "$PYV" -I - "$T" <<'PY'

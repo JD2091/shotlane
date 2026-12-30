@@ -13,7 +13,9 @@ view does not jump. Needs numpy only.
 """
 import argparse
 import json
+import math
 import re
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -23,9 +25,14 @@ OUT_W, OUT_H, FPS = 1080, 1920, 30
 # warns about text there. Text must stay between y=154 and y=1536.
 CAP_MARGIN = 390         # captions end this far above the bottom edge (screen-face and screen layouts)
 CAP_STRIP = 510          # free strip under the picture, so those captions never cover the screen
+CAP_MARGIN_HIGH = 680    # talking-head layouts: captions end above the bottom 35%, clear of every app's buttons
+CAP_MARGIN_LOW = 420     # ...unless that would cover the chin
+CAP_LINE_H = 125         # height of one caption line
 HOOK_TOP = 165           # highest place the hook text may start
 MIN_PANEL_H = 300        # the screen panel needs at least this much height to be readable
 BAR_H = 10               # progress bar height
+DARK_LUMA = 40           # average brightness (0-255) under which faces are missed (dim test clip: 25, well-lit: 150)
+MIN_FACE_SHARE = 0.2     # a face must be in this share of the samples, otherwise it is a stray detection
 FALLBACK_FONT = ("Arial Black", "/System/Library/Fonts/Supplemental/Arial Black.ttf")
 
 
@@ -78,13 +85,26 @@ def load_words(path):
     return words
 
 
+def ends_sentence(word):
+    return bool(re.search(r"[.!?…।。！？][\"'”’)\]]*$", word))
+
+
+def is_tiny(word):
+    return len(re.sub(r"\W", "", word)) <= 2
+
+
 def pages(words, max_words=3, max_span=1.4, gap=0.5):
-    """Group words into caption pages (same idea as Remotion's createTikTokStyleCaptions)."""
+    """Group words into caption pages (same idea as Remotion's createTikTokStyleCaptions). A page ends with
+    its sentence, and a tiny last word ("to", "a") of a full page moves on to the next one."""
     cur = []
     for w in words:
-        if cur and (len(cur) >= max_words or w["e"] - cur[0]["s"] > max_span or w["s"] - cur[-1]["e"] > gap):
+        paused = cur and (w["s"] - cur[-1]["e"] > gap or ends_sentence(cur[-1]["w"]))
+        if cur and (paused or len(cur) >= max_words or w["e"] - cur[0]["s"] > max_span):
+            carry = []
+            if not paused and len(cur) >= 3 and is_tiny(cur[-1]["w"]) and w["e"] - cur[-1]["s"] <= max_span:
+                carry = [cur.pop()]
             yield cur
-            cur = []
+            cur = carry
         cur.append(w)
     if cur:
         yield cur
@@ -209,6 +229,75 @@ def smooth_path(samples, n_frames, src_w, src_h, win_w, win_h, start_center=None
     return keys
 
 
+# ---------------------------------------------------------------- face crop
+def fmt_t(sec):
+    return f"{int(sec // 60)}:{int(sec % 60):02d}"
+
+
+def load_track(path):
+    try:
+        d = json.load(open(path))
+        fps, samples = float(d["fps"]), d["samples"]
+        for s in samples:
+            float(s["t"]), float(s["luma"])
+            for f in s["faces"]:
+                [float(f[k]) for k in ("x", "y", "w", "h", "roll")]
+        assert fps > 0 and samples
+        return fps, samples
+    except Exception:
+        die(f"{path} is not a file made by face-track")
+
+
+def face_crop(track, src_w, src_h, cw, ch):
+    """One fixed crop for the whole clip, centred on the speaker. Returns (x, y, chin or None, notes);
+    chin is a fraction of the picture height. Falls back to the centre when there is no usable face."""
+    fps, samples = track
+    low = statistics.median_low
+    cx0, cy0 = (src_w - cw) // 2, (src_h - ch) // 2
+    is_dark = low([s["luma"] for s in samples]) < DARK_LUMA
+    dark_note = "the picture is too dark to find the face reliably. More light on your face will help"
+    seen = [s for s in samples if s["faces"]]
+    if len(seen) < max(2, MIN_FACE_SHARE * len(samples)):
+        why = dark_note if is_dark else "no face found"
+        return cx0, cy0, None, [f"{why}, so I used the centre of the picture"]
+
+    def mid(f):
+        return f["x"] + f["w"] / 2
+
+    # the speaker is the largest face; stay with whoever is nearest to where that face usually is
+    home = low([mid(max(s["faces"], key=lambda f: f["w"] * f["h"])) for s in seen])
+    mine = [(s["t"], min(s["faces"], key=lambda f: abs(mid(f) - home))) for s in seen]
+    centre = low([mid(f) for _, f in mine])
+    size = low([f["w"] * f["h"] for _, f in mine])
+    x = int(round(min(max(centre * src_w - cw / 2, 0), src_w - cw)))
+    chin = low([f["y"] + f["h"] for _, f in mine])
+    notes = [f"crop centred on the face (found in {len(seen)} of {len(samples)} pictures checked)" if cw < src_w
+             else "the picture is already narrow enough, so nothing is cut off at the sides"]
+
+    others = sum(1 for s in seen if sum(1 for f in s["faces"] if f["w"] * f["h"] > 0.4 * size) > 1)
+    if others >= 0.3 * len(samples):
+        notes.append("more than one face is in the picture. I kept the largest one, so please check it is the right person")
+    if is_dark:
+        notes.append(dark_note)
+    elif math.radians(60) < abs(statistics.median([f["roll"] for _, f in mine])) < math.radians(120):
+        notes.append("the person looks sideways, so this clip may be turned the wrong way. I did not turn it")
+
+    # outside the crop: more than a fifth of the face is cut off, for longer than a second
+    away, run = [], []
+    for t, f in mine + [(None, None)]:
+        out = f and max(x - f["x"] * src_w, (f["x"] + f["w"]) * src_w - (x + cw)) > 0.2 * f["w"] * src_w
+        if out and (not run or t - run[-1] <= 1.5 / fps):
+            run.append(t)
+            continue
+        if len(run) / fps > 1:
+            away.append(f"{fmt_t(run[0])}-{fmt_t(run[-1] + 1 / fps)}")
+        run = [t] if out else []
+    if away:
+        more = f" and {len(away) - 5} more" if len(away) > 5 else ""
+        notes.append(f"the face is partly or fully outside the crop at {', '.join(away[:5])}{more}")
+    return x, cy0, chin, notes
+
+
 # ---------------------------------------------------------------- main
 def parse_box(s):
     try:
@@ -246,7 +335,7 @@ def plan(a):
     layout = a.layout
     if layout == "screen-face" and not face:
         layout = "screen"
-    if face and layout != "center":                        # center doesn't use the box
+    if face and layout in ("screen-face", "screen"):       # the other layouts don't use the box
         check_face_box(face, src_w, src_h, layout)
 
     font, fontsdir, bold, font_note = pick_font(brand, [a.fonts_dir] if a.fonts_dir else [])
@@ -254,7 +343,7 @@ def plan(a):
     bar = (colors.get("primary") or "#FF3B30").lstrip("#")
 
     notes = [font_note]
-    keys, crop_line, panel_h, face_h = [], "", 0, 0
+    keys, crop_line, panel_h, face_h, crop = [], "", 0, 0, None
     g = ["[0:v]fps=30" + (",split=2[a][b];" if layout == "screen-face" else "[b];")]
     cap_margin, hook_top = CAP_MARGIN, HOOK_TOP
     if layout in ("screen-face", "screen"):
@@ -292,11 +381,19 @@ def plan(a):
         with open(work / "cmd.txt", "w") as f:
             for k in keys:
                 f.write(f"{k['t']:.4f} crop@zoom x {k['x']}, crop@zoom y {k['y']};\n")
-    else:  # "center": plain centre crop to 9:16, captions lower down
-        cap_margin = 420
+    else:  # "center": plain centre crop to 9:16. "face": the same size of crop, centred on the speaker
+        cap_margin = CAP_MARGIN_HIGH
         cw = even(min(src_w, src_h * OUT_W / OUT_H))
         ch = even(min(src_h, src_w * OUT_H / OUT_W))
-        g.append(f"[b]crop={cw}:{ch},scale={OUT_W}:{OUT_H}:flags=lanczos,setsar=1[t2];")
+        x, y = (src_w - cw) // 2, (src_h - ch) // 2
+        if layout == "face":
+            x, y, chin, face_notes = face_crop(load_track(a.track), src_w, src_h, cw, ch)
+            notes += face_notes
+            if chin is not None and (chin * src_h - y) / ch * OUT_H > OUT_H - CAP_MARGIN_HIGH - CAP_LINE_H:
+                cap_margin = CAP_MARGIN_LOW
+                notes.append("captions sit a little lower than usual, because they would cover the chin")
+        crop = [x, y, cw, ch]
+        g.append(f"[b]crop={cw}:{ch}:{x}:{y},scale={OUT_W}:{OUT_H}:flags=lanczos,setsar=1[t2];")
     g.append(f"color=c=0x{bar}:s={OUT_W}x{BAR_H}:r={FPS}[bar];")
     g.append(f"[t2][bar]overlay=x='-w+w*t/{duration:.2f}':y={OUT_H - BAR_H}:eval=frame[t3];")
     fd = ":fontsdir=fonts" if fontsdir else ""
@@ -311,6 +408,7 @@ def plan(a):
     ass, n_events = build_ass(words, a.hook, duration, font, bold, colors, cap_margin, hook_top)
     (work / "cap.ass").write_text(ass, encoding="utf-8")
     result = {"layout": layout, "font": font, "caption_events": n_events, "hook": bool(a.hook),
+              "caption_margin": cap_margin, "crop": crop, "pages": [" ".join(w["w"] for w in pg) for pg in pages(words)],
               "crop_keyframes": keys[::3] if keys else [], "notes": notes}
     (work / "plan.json").write_text(json.dumps(result))
     if a.plan_out:
@@ -329,7 +427,8 @@ def main():
     p.add_argument("--ffmpeg", required=True)
     p.add_argument("--src-size", required=True)
     p.add_argument("--duration", required=True)
-    p.add_argument("--layout", default="screen-face", choices=["screen-face", "screen", "center"])
+    p.add_argument("--layout", default="screen-face", choices=["screen-face", "screen", "center", "face"])
+    p.add_argument("--track")
     p.add_argument("--face-box")
     p.add_argument("--zoom", default="1.4")
     p.add_argument("--hook", default="")
@@ -338,6 +437,8 @@ def main():
     p.add_argument("--fonts-dir")
     p.add_argument("--plan-out")
     a = ap.parse_args()
+    if a.layout == "face" and not a.track:
+        die("the face layout needs --track FILE (made by face-track)")
     plan(a)
 
 

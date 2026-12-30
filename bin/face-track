@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Find where the speaker's face is in a video, twice a second, with the Vision engine built into macOS.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: face-track <clip> [--out FILE]
+
+Looks at the video twice a second and writes down where the faces are and how bright the picture is.
+render-short --layout face uses this to keep the speaker in the picture (it runs face-track by itself).
+Everything happens on your Mac, and your original file is never changed.
+
+Options:
+  --out FILE   where to save (default: <clip name>.faces.json in the current folder)
+  -h, --help   Show this help
+USAGE
+}
+
+in="" out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$in" ] || usage_error "Only one clip is allowed."; in="$1"; shift ;;
+  esac
+done
+[ -n "$in" ] || { usage >&2; exit 2; }
+sl_init face-track
+need_tools ffmpeg python
+need_file "$in"
+has_stream "$in" video || die "This file has no picture: $in"
+if [ -z "$out" ]; then out="$(basename "${in%.*}").faces.json"; fi
+[ -d "$(dirname "$out")" ] || die "The folder for $out does not exist."
+refuse_protected_output "$out"
+
+work="$(mktemp -d "$SHOTLANE_HOME/tmp/face-track.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+say "Looking for faces..."
+# -hwaccel uses the Mac's video decoder when it can; FFmpeg falls back to software by itself.
+run_ff -hwaccel videotoolbox -i "$in" -filter_complex \
+  "[0:v:0]fps=2,split=2[a][b];[a]scale=960:960:force_original_aspect_ratio=decrease[pic];[b]scale=64:64,format=gray[luma]" \
+  -map "[pic]" -q:v 3 "$work/f_%05d.jpg" -map "[luma]" -f rawvideo "$work/luma.raw"
+found="$("$PY" -I "$BIN_DIR/_faces.py" "$work" "$work/luma.raw" 2 "$work/out.json" 2>>"$SL_LOG")" || die "I couldn't look for faces in this video."
+mv "$work/out.json" "$out"
+say "Done: $out (a face in ${found% *} of ${found#* } pictures checked)"

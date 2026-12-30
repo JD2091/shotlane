@@ -19,7 +19,9 @@ Options:
   --out FILE        where to save (default: <clip name>-short.mp4 in the current folder)
   --layout NAME     screen-face (default when --face-box is given): face on top, zoomed screen below
                     screen: the zoomed screen fills the picture
-                    center: a plain centre crop (talking head), no zoom
+                    face: a talking head, cropped once around the speaker's face, no zoom
+                    center: a plain centre crop, no zoom
+  --track FILE      with --layout face: face positions from face-track (default: find them now)
   --face-box X,Y,W,H  where your camera bubble sits inside the recording, in pixels
                     (QuickTime puts it in a corner). It is cut out for the top panel and hidden
                     in the screen panel. It must be inside the picture, and not taller than it is wide.
@@ -35,12 +37,13 @@ Captions use your brand's heading font when it is installed; otherwise Arial Bla
 USAGE
 }
 
-in="" words="" out="" layout="" facebox="" zoom="1.4" hook="" cursor="" brand="" planout=""
+in="" words="" out="" layout="" facebox="" zoom="1.4" hook="" cursor="" brand="" planout="" track=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --words) need_value "$@"; words="$2"; shift 2 ;;
     --out) need_value "$@"; out="$2"; shift 2 ;;
     --layout) need_value "$@"; layout="$2"; shift 2 ;;
+    --track) need_value "$@"; track="$2"; shift 2 ;;
     --face-box) need_value "$@"; facebox="$2"; shift 2 ;;
     --zoom) need_value "$@"; zoom="$2"; shift 2 ;;
     --hook) need_value "$@"; hook="$2"; shift 2 ;;
@@ -57,7 +60,9 @@ sl_init render-short
 need_tools ffmpeg python
 need_file "$in"; need_file "$words"
 [ -z "$cursor" ] || need_file "$cursor"
-case "${layout:-screen-face}" in screen-face|screen|center) ;; *) usage_error "--layout must be screen-face, screen or center." ;; esac
+case "${layout:-screen-face}" in screen-face|screen|center|face) ;; *) usage_error "--layout must be face, screen-face, screen or center." ;; esac
+[ -z "$track" ] || [ "$layout" = "face" ] || usage_error "--track only works with --layout face."
+[ -z "$track" ] || need_file "$track"
 [ -n "$layout" ] || { if [ -n "$facebox" ]; then layout="screen-face"; else layout="screen"; fi; }
 [ "$layout" != "screen-face" ] || [ -n "$facebox" ] || usage_error "The screen-face layout needs --face-box X,Y,W,H (where your camera bubble is)."
 has_stream "$in" video || die "This file has no picture: $in"
@@ -80,9 +85,14 @@ dur="$(duration_of "$in")"
 work="$(mktemp -d "$SHOTLANE_HOME/tmp/render-short.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
+if [ "$layout" = "face" ]; then
+  if [ -n "$track" ]; then track="$(abspath "$track")"
+  else "$BIN_DIR/face-track" "$in" --out "$work/faces.json" || die "I couldn't look for the face. The reason is in the message above."; track="$work/faces.json"; fi
+fi
 say "Planning the Short (captions and zoom path)..."
 args=(plan --video "$in" --words "$words" --work "$work" --ffmpeg "$FFMPEG" --src-size "$size" --duration "$dur" --layout "$layout" --zoom "$zoom")
 [ -z "$facebox" ] || args+=(--face-box "$facebox")
+[ -z "$track" ] || args+=(--track "$track")
 [ -z "$hook" ] || args+=(--hook "$hook")
 [ -z "$cursor" ] || args+=(--cursor "$cursor")
 [ -z "$brand" ] || args+=(--brand "$brand")
