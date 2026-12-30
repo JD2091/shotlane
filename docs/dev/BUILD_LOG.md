@@ -27,9 +27,9 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - `render-short --layout face`: one fixed crop centred on the speaker for the whole clip; runs `face-track` itself, or takes `--track FILE`. Portrait clips are not cropped at the sides; no usable face means the centre crop, and it says so. Notes for: face outside the crop for over 1 s (with times), picture too dark, clip may be sideways, more than one face.
 - Captions in `face` and `center` end above the bottom 35%; in `face` they move back down when they would cover the chin. `screen` and `screen-face` keep their caption height. All layouts: a caption ends with its sentence, and a full caption doesn't end on a tiny word. `--plan-out` also lists the crop, caption height and caption texts.
 - Tests first: 21 new checks (363 -> 384), all failing before the code. They use made-up face positions, so no real face is in the repo. Full selftest 384 passed, 0 failed. Shellcheck clean.
-- **Real check (clips 1, 4, 5, 6, 7), looked at in still frames:** face centred in all; clip 4's camera tilt and clip 7's walk-out were reported with times; clip 6 reported as too dark; clips 1 and 7 got the lower captions. 13 to 111 s per clip while the selftest was running.
+- **Real check (clips 1, 4, 5, 6, 7), looked at in still frames:** face centred in all; clip 4's camera tilt and clip 7's walk-out were reported with times; clip 6 reported as too dark; clips 1 and 7 got the lower captions. 13 to 111 s per clip while the selftest was running. Jeet checked 5 sample reels on the phone: "all good".
 **Not done / carried over:**
-- Jeet's check of the 5 sample reels on the phone. The editor skill doesn't choose `--layout face` yet (step 5).
+- The editor skill doesn't choose `--layout face` yet (step 5, Terminal Debt 12).
 - The sideways warning was tested on made-up positions only. The one real sideways clip (old clip 6) is too dark to judge, so it gets the "too dark" note instead.
 **Versions installed / pinned:**
 - None.
@@ -37,7 +37,7 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - 88 face layout limits, screen layouts unchanged, no real faces in the repo.
 **Problems / workarounds:**
 - Vision's head tilt is wrong in near darkness: upright clip 6 read as lying on its side. The sideways warning is therefore off when the picture is dark.
-**Next step:** Jeet checks the 5 sample reels, then plan 6e step 5 (quality checks and skill wiring).
+**Next step:** Read step 5 in `reports/Talking head to reel flow.md` and write the 6e step 5 plan for Jeet's OK: new critic checks as warnings, `cut-plan` and the face layout wired into the editor skill (Terminal Debt 11 and 12), `render-short` as the default reel captions, still-stretch finder (Decision 83), 450 ms reel pauses, Open Q #45, #48 and #52.
 
 ---
 
