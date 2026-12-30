@@ -213,7 +213,11 @@ def lost_sounds(sd, kept, words):
     """Sounds as loud as speech in the parts that are cut out, with no word in the transcript near them (Open Q #52).
     It can be noise or something the speech tool missed, so the creator is told. Returns [(start, end)] in the recording."""
     known = [False] * sd.n
-    for w in words:                                      # words end up to 0.4 s later than the timings say
+    # Words left out on purpose explain the sound around them (they end up to 0.4 s later than the timings say).
+    # Words that were kept don't: the edges already moved to where they really end, so sound past the edge isn't them.
+    for w in words:
+        if any(x <= (w["start"] + w["end"]) / 2 < y for x, y in kept):
+            continue
         for i in range(max(0, idx(w["start"] - 0.15)), min(sd.n, idx(w["end"] + END_BACK))):
             known[i] = True
     for x, y in kept:

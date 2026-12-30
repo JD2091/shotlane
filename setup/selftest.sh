@@ -483,6 +483,12 @@ if "$PYV" -I -c 'import sys; r=[l.split("\t") for l in open(sys.argv[1]).read().
 if [ -f "$T/tail-tight.removed.tsv" ] && [ "$(wc -l < "$T/tail-tight.removed.tsv" | tr -d ' ')" = 1 ]; then ok "a cut that only removes quiet lists nothing"; else bad "tail-tight.removed.tsv should have no rows"; fi
 "$BIN/cut-plan" "$Q/lost.mp4" --keep "4-5" --words "$T/assets/tail-words.json" --out "$Q/lost-take.mp4" >"$Q/lost-take.txt" 2>&1 || true
 if grep -q "a sound at 0:07" "$Q/lost-take.txt" && ! grep -q "a sound at 0:01" "$Q/lost-take.txt"; then ok "cut-plan lists only sounds without words, not words left out on purpose"; else bad "cut-plan cut-out sounds"; fi
+# a sound just after a word (a cleared throat, or a short word the speech tool missed) is listed too (Open Q #53):
+# words at 1-2 and 4-5 s, and a sound without a word at 2.2-2.33 s
+"$FF" -v error -y -f lavfi -i "color=c=gray:s=320x240:r=30:d=6" -f lavfi -i "sine=f=440:d=6,volume='if(between(t,1,2)+between(t,2.2,2.33)+between(t,4,5),1,0)':eval=frame" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$Q/near.mp4"
+printf '{"words": [{"word": " one", "start": 1.0, "end": 1.95}, {"word": " two", "start": 4.0, "end": 4.95}]}' > "$Q/near.json"
+"$BIN/remove-silence" "$Q/near.mp4" "$Q/near-cut.mp4" --words "$Q/near.json" >"$Q/near.txt" 2>&1 || true
+if grep -q "a sound at 0:02 of your recording" "$Q/near.txt"; then ok "a cut-out sound right after a word is listed too"; else bad "a cut-out sound right after a word is not listed"; fi
 
 # clips for the picture checks: a caption at three heights, and other text low down
 cl() { # cl NAME TEXT HEIGHT AUDIO_SECONDS
