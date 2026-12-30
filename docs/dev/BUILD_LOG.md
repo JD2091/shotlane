@@ -21,6 +21,26 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-30: Phase 6e step 4: face crop and higher captions
+**Done:**
+- New `bin/face-track` (with `bin/_faces.py`): 2 pictures a second, faces, head tilt and brightness from Apple Vision, saved as a small JSON file.
+- `render-short --layout face`: one fixed crop centred on the speaker for the whole clip; runs `face-track` itself, or takes `--track FILE`. Portrait clips are not cropped at the sides; no usable face means the centre crop, and it says so. Notes for: face outside the crop for over 1 s (with times), picture too dark, clip may be sideways, more than one face.
+- Captions in `face` and `center` end above the bottom 35%; in `face` they move back down when they would cover the chin. `screen` and `screen-face` keep their caption height. All layouts: a caption ends with its sentence, and a full caption doesn't end on a tiny word. `--plan-out` also lists the crop, caption height and caption texts.
+- Tests first: 21 new checks (363 -> 384), all failing before the code. They use made-up face positions, so no real face is in the repo. Full selftest 384 passed, 0 failed. Shellcheck clean.
+- **Real check (clips 1, 4, 5, 6, 7), looked at in still frames:** face centred in all; clip 4's camera tilt and clip 7's walk-out were reported with times; clip 6 reported as too dark; clips 1 and 7 got the lower captions. 13 to 111 s per clip while the selftest was running.
+**Not done / carried over:**
+- Jeet's check of the 5 sample reels on the phone. The editor skill doesn't choose `--layout face` yet (step 5).
+- The sideways warning was tested on made-up positions only. The one real sideways clip (old clip 6) is too dark to judge, so it gets the "too dark" note instead.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 88 face layout limits, screen layouts unchanged, no real faces in the repo.
+**Problems / workarounds:**
+- Vision's head tilt is wrong in near darkness: upright clip 6 read as lying on its side. The sideways warning is therefore off when the picture is dark.
+**Next step:** Jeet checks the 5 sample reels, then plan 6e step 5 (quality checks and skill wiring).
+
+---
+
 ## 2026-12-29: Phase 6e step 3 ear check passed, decisions for step 4
 **Done:**
 - Jeet listened to the 16 ear-check files and flagged 01, 02, 03, 06 and 16. The first four were put down to where the samples were trimmed (Jeet: "ignore that"); the samples for 02 and 03 did start or stop in the middle of a phrase. Nothing was reported on the other 11. Step 3 counts as passed.
