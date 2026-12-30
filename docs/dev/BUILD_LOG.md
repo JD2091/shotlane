@@ -21,6 +21,27 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-30: Phase 6e step 5a: reel checks in the critic
+**Done:**
+- `critic-checks`: new checks for picture and sound length, caption height, captions of another cut; with `--cut FILE` also cut points, cut-out sounds and caption words not heard in the finished sound (`--no-listen` skips that one); with `--talking-head` a missing face or a dark picture. `--cut` reads the files next to the cut, so the captions are the right ones. Helpers `critic-cut`, `critic-face` and `critic-heard` in `bin/_sl.py`.
+- `cut-plan` and `remove-silence` list sounds as loud as speech that were cut out and match no word (`<name>.removed.tsv`, and a plain sentence).
+- Open Q #45 fixed: a refused output folder is no longer created in `raw/`.
+- Critic skill, `checks.md` and `edit-plan.md` updated.
+- Tests first: 24 new checks (384 -> 408), all failing before the code. Full selftest 408 passed, 0 failed. Shellcheck clean.
+- **Real check:** clips 1, 4, 5 and 7 through the whole chain (`remove-silence --min-ms 450`, `render-short --layout face`, `export --preview`, `critic-checks`), and the clip 6 reel. No false FAIL (clip 6 failed on loudness, rightly: it was never cleaned). Warnings checked one by one: the missing face in clip 4 was real (head down), the cut-out sounds were the known noise (clip 4) and half take (clip 5), the caption height warning in clip 5 was false (a comma in the text reader's box), fixed with a 1.5% allowance.
+**Not done / carried over:**
+- 5b: skill wiring, `find-stills`, a full reel through the skills. Open Q #53 first.
+- "captions heard" listed "I'm not sure" in clip 1. Not checked by ear; the speech tool probably skipped it the second time.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 89 split of step 5, reel pauses, which checks fail and which warn, card wording.
+**Problems / workarounds:**
+- 0.45 s pauses can cut through sound where the speech tool shows a gap that isn't there (Open Q #53).
+**Next step:** Jeet's answer on Open Q #53, then 6e step 5b, starting with that fix (failing test first).
+
+---
+
 ## 2026-12-30: Phase 6e step 4: face crop and higher captions
 **Done:**
 - New `bin/face-track` (with `bin/_faces.py`): 2 pictures a second, faces, head tilt and brightness from Apple Vision, saved as a small JSON file.

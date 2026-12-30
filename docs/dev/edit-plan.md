@@ -39,6 +39,6 @@ Other fields are ignored, so later versions can add things (crop, hook, caption 
 
 ## Outputs
 
-For `--out work/cut.mp4`: `work/cut.mp4` (the joined video), `work/cut.json` (moved word timings, same format as `transcribe`), `work/cut.srt` (captions) and `work/cut.edges.tsv` (`range`, `edge`, `planned`, `used`, `moved_ms`, `note`). `cut-plan --keep` also writes the plan it used, `work/cut.plan.json`.
+For `--out work/cut.mp4`: `work/cut.mp4` (the joined video), `work/cut.json` (moved word timings, same format as `transcribe`), `work/cut.srt` (captions) and `work/cut.edges.tsv` (`range`, `edge`, `planned`, `used`, `moved_ms`, `note`). `work/cut.removed.tsv` (`start`, `end` in seconds of the recording) lists sounds that were cut out, are within 12 dB of the clip's loud parts for at least 0.1 s, and have no word near them in the transcript; it has only its header line when there are none, and needs word timings. `cut-plan --keep` also writes the plan it used, `work/cut.plan.json`.
 
 The sound of every piece fades in and out over 15 ms, so a join through sound doesn't click and the length doesn't change.
