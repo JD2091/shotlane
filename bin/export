@@ -17,7 +17,8 @@ Presets (in presets/):
 Options:
   --preview         Half-size, quick version for review (videos only). Named preview.mp4 by default.
                     The final render comes later, from the same preset without --preview.
-  --out FILE        Output file (default: the project's exports/ folder, or the current folder)
+  --out FILE        Output file (default: the project's exports/ folder, or the current folder).
+                    A final from a working file (like work/reel.mp4) is named after the project.
   --fit crop|pad    When the shape differs: crop the sides (default) or add black bars
   --start SECS      (gif) start time
   --duration SECS   (gif) length; default and maximum 20 s
@@ -64,6 +65,13 @@ if [ -z "$out" ]; then
   esac
   mkdir -p "$outdir"
   ext=mp4; [ "$KIND" = gif ] && ext=gif
+  # The editor's working files have names that mean nothing to a creator, so use the project's name for those.
+  case "$inabs" in
+    */projects/*/work/*)
+      case "$base" in
+        "$preset"|cut|tight|voiced|clean) base="$(basename "$(dirname "$outdir")")"; base="${base%"-$preset"}" ;;
+      esac ;;
+  esac
   out="$outdir/$base-$preset.$ext"
   [ "$preview" = 1 ] && out="$outdir/preview.mp4"
 fi

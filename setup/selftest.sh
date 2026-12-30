@@ -205,6 +205,15 @@ elif grep -q 'GSAP.*Run /setup' "$T/out.txt"; then ok "render-template says what
 P="$T/ws/projects/selftest-demo/exports/preview.mp4"
 if [ "$(vinfo "$P")" = "540,960,30/1" ]; then ok "export --preview makes a half-size preview.mp4"; else bad "preview size: $(vinfo "$P")"; fi
 
+# a final made from one of the editor's working files is named after the project
+mkdir -p "$T/ws/projects/my-clip-reel/work" "$T/ws/projects/my-clip/work"
+"$FF" -v error -y -f lavfi -i "testsrc2=s=270x480:r=30:d=1" -f lavfi -i "sine=f=300:d=1" -c:v libx264 -pix_fmt yuv420p -c:a aac "$T/ws/projects/my-clip-reel/work/reel.mp4"
+cp "$T/ws/projects/my-clip-reel/work/reel.mp4" "$T/ws/projects/my-clip/work/cut.mp4"
+cp "$T/ws/projects/my-clip-reel/work/reel.mp4" "$T/ws/projects/my-clip/work/short-1.mp4"
+for x in my-clip-reel/work/reel my-clip/work/cut my-clip/work/short-1; do "$BIN/export" "$T/ws/projects/$x.mp4" reel >/dev/null 2>&1 || true; done
+if [ -s "$T/ws/projects/my-clip-reel/exports/my-clip-reel.mp4" ] && [ -s "$T/ws/projects/my-clip/exports/my-clip-reel.mp4" ]; then ok "a final from a working file is named after the project"; else bad "final export names: $(find "$T/ws/projects/my-clip-reel/exports" "$T/ws/projects/my-clip/exports" -name '*.mp4' | tr '\n' ' ')"; fi
+if [ -s "$T/ws/projects/my-clip/exports/short-1-reel.mp4" ]; then ok "other files keep their own name when exported"; else bad "export renamed a file that has its own name"; fi
+
 # critic-checks
 if "$BIN/critic-checks" "$T/assets/bad.mp4" --format reel --ban "Acme" --out "$T/critic-bad" >"$T/critic-bad.txt" 2>&1; then bad "critic fails a faulty clip"; else ok "critic fails a faulty clip (exit code 1)"; fi
 for want in "FAIL  loudness" "FAIL  clipping" "FAIL  black frames" "FAIL  banned on-screen text" "WARN  safe area"; do
