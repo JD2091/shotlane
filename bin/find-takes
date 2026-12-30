@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Find every take of each script sentence in a recording, and turn the chosen ones into an edit plan.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: find-takes <recording> [--script FILE] [--words FILE] [--out DIR]
+       find-takes <recording> --pick suggested|ID,ID,... [--leave-out s3,s5] [--unfinished-ok]
+
+Compares what you said with your script. For each script sentence it lists every take, with
+an ID like s3-b, and suggests one: the last complete take without a repeated or doubtful word.
+Sentences with no complete take come first in the list. Nothing is cut yet.
+Everything runs on your Mac, and your recording is never changed.
+
+Then, with --pick, it writes the edit plan for cut-plan. Sentences you don't name use the
+suggested take. The cut always follows the order of the script.
+
+  --script FILE    the script (default: the project's script.md)
+  --words FILE     word timings from transcribe (default: the project's captions/<name>.json;
+                   made now if it is missing or older than the recording)
+  --out DIR        where to write (default: the project's work/ folder, or the current folder)
+  --pick IDS       "suggested", or the IDs to use instead of the suggested ones, like s2-a,s5-c
+  --leave-out IDS  sentences to leave out of the cut, like s3,s5
+  --unfinished-ok  allow an unfinished take named in --pick (only after the creator said yes)
+  -h, --help       Show this help
+
+Writes takes.json (the list), and with --pick also cut.plan.json (the plan).
+
+It listens twice: to the whole recording, and to each part between pauses alone, because the
+speech tool can hide a restart. A take that only the second listening heard is never suggested.
+A retake in quite different words may not be recognised: it is listed as speech not in the script.
+USAGE
+}
+
+in="" script="" words="" out="" pick="" leave="" unfinished=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --script) need_value "$@"; script="$2"; shift 2 ;;
+    --words) need_value "$@"; words="$2"; shift 2 ;;
+    --out) need_value "$@"; out="$2"; shift 2 ;;
+    --pick) need_value "$@"; pick="$2"; shift 2 ;;
+    --leave-out) need_value "$@"; leave="$2"; shift 2 ;;
+    --unfinished-ok) unfinished=(--unfinished-ok); shift ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$in" ] || usage_error "Give one recording."; in="$1"; shift ;;
+  esac
+done
+[ -n "$in" ] || { usage >&2; exit 2; }
+if [ -z "$pick" ] && { [ -n "$leave" ] || [ ${#unfinished[@]} -gt 0 ]; }; then usage_error "--leave-out and --unfinished-ok go with --pick."; fi
+sl_init find-takes
+need_tools ffmpeg python
+need_file "$in"
+has_stream "$in" audio || die "This recording has no sound, so there are no takes to find."
+
+inabs="$(abspath "$in")"
+proj=""
+case "$inabs" in */projects/*/*) proj="${inabs%%/projects/*}/projects/$(printf '%s' "${inabs#*/projects/}" | cut -d/ -f1)" ;; esac
+name="$(basename "${in%.*}")"
+if [ -z "$script" ]; then
+  [ -n "$proj" ] || usage_error "Say which script to compare with: --script FILE"
+  script="$proj/script.md"
+fi
+need_file "$script"
+if [ -z "$out" ]; then
+  if [ -n "$proj" ]; then out="$proj/work"; else out="$PWD"; fi
+fi
+refuse_protected_dir "$out"
+mkdir -p "$out"
+
+if [ -n "$pick" ]; then
+  [ -f "$out/takes.json" ] || die "There is no list of takes yet. Run find-takes on this recording without --pick first."
+  "$PY" -I "$BIN_DIR/_takes.py" pick --takes "$out/takes.json" --source "$in" --script "$script" --pick "$pick" --leave-out "$leave" \
+    ${unfinished[@]+"${unfinished[@]}"} --plan-out "$out/cut.plan.json" 2>>"$SL_LOG" || die "$(tail -n 1 "$SL_LOG")"
+  exit 0
+fi
+
+lock="$REPO_DIR/setup/versions.lock"
+# shellcheck disable=SC1090
+. "$lock"
+model="$SHOTLANE_HOME/models/$WHISPER_MODEL_NAME"
+[ -f "$model/weights.safetensors" ] || die "The speech model isn't installed. Run /setup first."
+
+if [ -n "$words" ]; then
+  need_file "$words"
+else
+  if [ -n "$proj" ]; then caps="$proj/captions"; else caps="$out"; fi
+  words="$caps/$name.json"
+  if [ ! -f "$words" ] || [ "$in" -nt "$words" ]; then "$BIN_DIR/transcribe" "$in" --out "$caps"; fi
+fi
+glossary=""; d="$(profile_dir)"
+if [ -n "$d" ] && [ -f "$d/glossary.txt" ]; then glossary="$d/glossary.txt"; fi
+say "Listening again, one part at a time, to find restarts..."
+"$PY" -I "$BIN_DIR/_takes.py" find --source "$in" --script "$script" --words "$words" --model "$model" --ffmpeg "$FFMPEG" \
+  --glossary "$glossary" --out "$out/takes.json" 2>>"$SL_LOG" \
+  || { msg="$(tail -n 1 "$SL_LOG")"; case "$msg" in "takes: "*) die "${msg#takes: }" ;; *) die "I couldn't compare the recording with the script. If this keeps happening, run /doctor." ;; esac; }

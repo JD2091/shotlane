@@ -4,10 +4,13 @@ For one recording of the creator talking to the camera. Work in the project fold
 
 1. **Clean the sound:** `clean-audio raw/<file> work/clean.mp4`
 2. **Get the words:** `transcribe work/clean.mp4`. Writes `captions/clean.json` and `.srt`.
-3. **Leave out false starts, repeats and asides,** if there are any. Pick the parts that match the script: the last *complete* take of each sentence, in script order. Take the times from `captions/clean.json`, then
-   `cut-plan work/clean.mp4 --words captions/clean.json --keep "START-END,..." --out work/cut.mp4`
-   Edges move to the nearest quiet moment by themselves. The speech tool can fill in a first word that was never said, so if two takes look complete, prefer the one without a long pause or another take right before it.
-   No false starts: skip this step, and use `work/clean.mp4` and `captions/clean.json` below.
+3. **Choose the takes:** `find-takes work/clean.mp4`. It lists every take of each script sentence with an ID like `s3-b`, suggests one (`>`), and lists speech that isn't in the script. Nothing is cut yet.
+   - **No complete take:** tell the creator which sentence. They record it again or leave it out (`--leave-out s4`). Use an unfinished take only after they say yes (`--unfinished-ok`).
+   - **Doubtful take:** read the reason and what was heard. If another complete take has no doubt, use that one. If not, tell the creator the time to listen to.
+   - **Speech that isn't in the script:** check it for a retake in other words. If the creator wants that version, change the script first (it needs a new approval), then run `find-takes` again.
+   - Choose by ID only. Never work out times yourself. Keep the suggestion unless you have a reason you can name.
+   Then `find-takes work/clean.mp4 --pick suggested` (or `--pick s2-a,s5-c` for the ones you change), and `cut-plan --plan work/cut.plan.json`, which writes `work/cut.mp4`. Tell the creator every sentence it says is NOT in the cut.
+   If there is one take of everything and no other speech, skip the cut, and use `work/clean.mp4` and `captions/clean.json` below.
 4. **Get the words of the cut, and fix them now:** `transcribe work/cut.mp4`, which writes `captions/cut.json` and `.srt`. Always do this after a cut: on a long recording with repeats the speech tool can stop writing full stops, and the captions need them to keep sentences apart.
    Compare `captions/cut.srt` with the approved script. The captions get burned into the picture, so a wrong word can't be fixed later. For a misheard name, copy the profile's `glossary.txt` to `work/glossary.txt`, add a line `wrong => Right`, and run `transcribe` again with `--glossary work/glossary.txt`. Add only words that are really wrong: every line can change how the speech tool writes the rest, and capitals don't matter because the captions are all capitals. Then check the full stops again.
    Where the creator said something slightly different from the script, the captions follow what they said. Ask if you aren't sure what was said.
@@ -18,7 +21,7 @@ For one recording of the creator talking to the camera. Work in the project fold
 7. **Preview:** `export work/reel.mp4 reel --preview`, which writes `exports/preview.mp4`.
 8. **Critic:** hand over with `--cut work/tight.mp4 --talking-head`.
 
-Tell the creator every sound the scripts say they cut out "that I couldn't match to any words", with its time. If it was speech, put it back: add its range to step 3 and carry on from there.
+Tell the creator every sound the scripts say they cut out "that I couldn't match to any words", with its time. If it was speech, put it back: choose the take that has it in step 3 (or add its range to the plan's times with `cut-plan --keep`) and carry on from there.
 
 If something is wrong in the reel, go back to the step that made it and run the later steps again. Never run `remove-silence` or `transcribe` on `work/reel.mp4` to fix it.
 

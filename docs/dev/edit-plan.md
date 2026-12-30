@@ -1,6 +1,6 @@
 # Edit plan format (version 1)
 
-An edit plan is a small JSON file that says which parts of a recording go into the cut, and in what order. `bin/cut-plan` reads it, cuts and joins the parts, and moves the word timings so the captions still match. Pause trimming, the take finder and Shorts picking (phase 6e, Decisions 72 and 80) all write this same file. Plans are written by scripts (`cut-plan --keep`, later `find-takes` and `pick-clips`), not by hand.
+An edit plan is a small JSON file that says which parts of a recording go into the cut, and in what order. `bin/cut-plan` reads it, cuts and joins the parts, and moves the word timings so the captions still match. Pause trimming, the take finder and Shorts picking (phase 6e, Decisions 72 and 80) all write this same file. Plans are written by scripts (`cut-plan --keep`, `find-takes --pick`, later `pick-clips`), not by hand.
 
 ```json
 {
@@ -22,7 +22,7 @@ An edit plan is a small JSON file that says which parts of a recording go into t
 | `ranges` | yes | The parts to keep, **in the order they play**. Any order is allowed, so the best take of sentence 2 can come from before sentence 1 |
 | `ranges[].src` | yes | Index into `sources` (always `0` in version 1) |
 | `ranges[].a`, `ranges[].b` | yes | Start and end in seconds **of the original recording**. Changing a take never breaks caption times |
-| `ranges[].sentence`, `take`, `reason` | no | Labels for the take finder and the cut card. `cut-plan` ignores them |
+| `ranges[].sentence`, `take`, `reason` | no | Labels from the take finder. `cut-plan` ignores them. Sentences said in one breath share a range, with labels like `s3+s4` and `s3-a+s4-a` |
 | `pad` | no | Seconds of quiet to keep next to the speech at a moved edge (default 0.05; `remove-silence` writes its `--keep-ms`, 0.15 by default) |
 | `snap` | no | `false` keeps every edge exactly as planned (as `cut-plan --no-snap`). Default: edges move to the sound |
 

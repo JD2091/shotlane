@@ -21,6 +21,27 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-30: Phase 6e step 6: the take finder
+**Done:**
+- `bin/find-takes` with `bin/_takes.py`: compares a recording with the script, lists every take of each sentence with an ID, suggests one, and reports sentences without a complete take and speech that isn't in the script. `--pick` writes `work/cut.plan.json` for `cut-plan`, in script order. It writes `work/takes.json`, and refuses to use it after the script or the recording changed.
+- Reads the same spoken lines as the teleprompter (`parse_beats`). Works on Hindi, accented and Japanese text (made-up word lists, no real recordings).
+- Editor skill: `find-takes` in `allowed-tools`, and step 3 of `talking-head.md` now uses it.
+- `make-samples.sh`: a spoken clip with retakes (`takes.mp4`) and its script.
+- Tests first: 21 new checks; 441 in all, 0 failed. Shellcheck clean.
+- **Real check, clip 5:** suggests the same takes as the reel Jeet approved, and the cut has the same words and length (17.2 s). On the raw file, whose transcript misses the take at 0:35, that take is listed as unfinished and not chosen. 16 s for a 79 s clip. Matching 12.6 minutes of made-up speech against 60 sentences takes 1.5 s.
+**Not done / carried over:**
+- Tried on one real recording only. The values marked [T] in `_takes.py` come from it.
+- A restart with no pause that both listenings hide is not found. A retake in quite different words is listed as speech not in the script. Languages without spaces other than Japanese and Chinese (Thai, for example) are not handled.
+- A last word written differently ("five" heard as "5") makes the take unfinished; the note says what was heard.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 93 how a take is judged.
+**Problems / workarounds:**
+- A misheard name at the start ("slot line") made the take begin one word late, which would have cut the name off. Up to three unmatched words right before a take now stay in it, with a note.
+- The matcher lives in `_takes.py`, not `_sl.py` as planned (same pattern as `_stills.py`).
+**Next step:** 6e stage B, step 7: write the failing Studio test that shows `takes.md` on the cut card, and that changing a take voids the approval.
+
 ## 2026-12-30: Phase 6e step 5b: skill wiring and the first full reel
 **Done:**
 - `skills/editor/references/talking-head.md`: the whole reel route (clean sound, words, best takes, words of the cut, pauses with `--min-ms 450`, `render-short --layout face`, preview, critic). `render-short` captions are now the reel default in the editor skill and the pipeline rules.

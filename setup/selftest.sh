@@ -78,7 +78,7 @@ json.dump({"before_image": f"{t}/assets/logo.png", "after_image": f"{t}/assets/l
 PY
 
 # Every script answers --help
-for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short cut-plan face-track find-stills; do
+for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short cut-plan face-track find-stills find-takes; do
   check "$s --help" "$BIN/$s" --help
 done
 
@@ -568,6 +568,116 @@ want "critic --talking-head looks for the face in the video" good "^WARN  face i
 mkdir -p "$T/ws/projects/q45/raw"
 if "$BIN/critic-checks" "$Q/good.mp4" --out "$T/ws/projects/q45/raw/critic" >/dev/null 2>&1 || [ -e "$T/ws/projects/q45/raw/critic" ]; then bad "critic-checks leaves a folder in raw/ before refusing"; else ok "critic-checks refuses raw/ without creating a folder there"; fi
 
+# find-takes: matching speech to the script (6e step 6). These use made-up word lists, so no speech tool is needed.
+takes_test() { # takes_test "label" <<python; gets W(text, start, gap) -> words, find(), pick()
+  local label="$1"
+  { cat <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from _takes import find, choose, TakesError, tokens, sentences
+def W(text, at=0.0, step=0.3):
+    return [{"word": " " + w, "start": round(at + i * step, 3), "end": round(at + i * step + step - 0.02, 3)} for i, w in enumerate(text.split())]
+def by_id(r):
+    return {t["id"]: t for s in r["sentences"] for t in s["takes"]}
+PY
+    cat; } > "$T/takes-unit.py"
+  if "$PYV" -I "$T/takes-unit.py" "$BIN" >"$T/takes-unit.txt" 2>&1; then ok "$label"; else bad "$label"; tail -n 4 "$T/takes-unit.txt" | sed 's/^/        /'; fi
+}
+takes_test "find-takes reads only the spoken lines of a script, one sentence at a time" <<'PY'
+s = sentences("# Title\n\n## Hook (0:00-0:03)\nOne simple idea works. It costs 3.5 dollars today!\nOn-screen: NOPE\n<!-- not\nthis -->\n> nor this\nVisual: no\n\n## CTA\nTry it now. Really.\n")
+assert [x["text"] for x in s] == ["One simple idea works.", "It costs 3.5 dollars today!", "Try it now. Really."], s
+assert [x["beat"] for x in s] == ["Hook", "Hook", "CTA"], s
+PY
+takes_test "find-takes picks the last complete take, never a later one that was cut short" <<'PY'
+S = "## A\nWrite the plan on a small piece of paper.\n"
+full = W("Write the plan on a small piece of paper.", 0) + W("Write the plan on a small piece of paper.", 6) + W("Write the plan on a", 12)
+r = find(S, full, full)
+s = r["sentences"][0]
+assert [t["id"] for t in s["takes"]] == ["s1-a", "s1-b", "s1-c"], s
+assert [t["complete"] for t in s["takes"]] == [True, True, False], s
+assert s["suggested"] == "s1-b", s
+PY
+takes_test "find-takes shows a restart the full transcript hid, and starts the take after it" <<'PY'
+S = "## A\nWrite the plan on a small piece of paper.\n"
+full = W("Write the plan on a small piece of paper.", 0, 0.6)
+parts = W("Write the plan on", 0) + W("Write the plan on a small piece of paper.", 2.4)
+r = find(S, full, parts)
+s = r["sentences"][0]
+assert len(s["takes"]) == 2 and s["suggested"] == "s1-b", s
+assert abs(s["takes"][1]["a"] - 2.4) < 0.01 and not s["takes"][0]["complete"], s
+PY
+takes_test "find-takes never picks a take that only the second listening heard (Decision 80)" <<'PY'
+S = "## A\nWrite the plan on a small piece of paper.\n"
+full = W("Write the plan on a small piece of paper.", 0)
+r = find(S, full, full + W("Write the plan on a small piece of paper.", 8))
+s = r["sentences"][0]
+assert s["suggested"] == "s1-a" and len(s["takes"]) == 2 and not s["takes"][1]["complete"], s
+r = find(S, [], full)
+assert r["sentences"][0]["suggested"] is None, r
+PY
+takes_test "find-takes prefers a take without a repeated word over a later stumble" <<'PY'
+S = "## A\nCaptions are checked against your glossary before you see the cut.\n"
+full = W("Captions are checked against your glossary before you see the cut", 0) + W("Captions are checked against against your glossary before you see the cut", 8)
+s = find(S, full, full)["sentences"][0]
+assert s["suggested"] == "s1-a" and s["takes"][1]["complete"] and "against" in s["takes"][1]["note"], s
+PY
+takes_test "find-takes reports a missing sentence and speech that isn't in the script" <<'PY'
+S = "## A\nWrite the plan on a small piece of paper.\nSend it to your friend tomorrow morning.\n"
+full = W("Write the plan on a small piece of paper.", 0) + W("Sorry, let me start over", 6)
+r = find(S, full, full)
+assert r["missing"] == ["s2"] and r["sentences"][1]["takes"] == [], r
+assert len(r["unmatched"]) == 1 and "Sorry" in r["unmatched"][0]["text"], r
+PY
+takes_test "find-takes matches Hindi, accented and Japanese text" <<'PY'
+S = "## A\nहर वीडियो एक छोटे विचार से शुरू होता है।\nEl café está más allá del jardín.\n毎日動画を作ります。\n"
+full = W("हर वीडियो एक छोटे विचार से शुरू होता है।", 0) + W("El cafe esta mas alla del jardín", 5) + W("毎日 動画 を 作り ます。", 10)
+r = find(S, full, full)
+assert [s["suggested"] for s in r["sentences"]] == ["s1-a", "s2-a", "s3-a"], r
+assert tokens("वीडियो") == ["वीडियो"] and tokens("विचार") != tokens("वचर"), tokens("वीडियो")
+cut = find(S, W("हर वीडियो एक छोटे विचार", 0), [])
+assert cut["sentences"][0]["takes"] and cut["sentences"][0]["suggested"] is None, cut
+PY
+takes_test "find-takes: chosen IDs give ranges in script order, and an unfinished take is refused" <<'PY'
+S = "## A\nWrite the plan on a small piece of paper.\nRecord everything in a quiet room.\n"
+full = W("Record everything in a quiet room.", 0) + W("Write the plan on a small piece of paper.", 5) + W("Write the plan on a small piece of paper.", 10) + W("Record everything in a", 15)
+r = find(S, full, full)
+rs, gone = choose(r, [], [])
+assert [x["take"] for x in rs] == ["s1-b", "s2-a"] and rs[0]["a"] > rs[1]["a"] and gone == [], rs
+assert [x["take"] for x in choose(r, ["s1-a"], [])[0]] == ["s1-a", "s2-a"]
+assert [x["take"] for x in choose(r, [], ["s2"])[0]] == ["s1-b"]
+for bad_ids in (["s2-b"], ["s9-a"], ["s1-a", "s1-b"]):
+    try:
+        choose(r, bad_ids, [])
+    except TakesError:
+        continue
+    raise AssertionError(bad_ids)
+assert choose(r, ["s2-b"], [], unfinished_ok=True)[0][1]["take"] == "s2-b"
+PY
+takes_test "find-takes joins sentences said in one breath into one range" <<'PY'
+S = "## A\nWrite the plan on a small piece of paper.\nRecord everything in a quiet room.\n"
+full = W("Write the plan on a small piece of paper. Record everything in a quiet room.", 0)
+rs, _ = choose(find(S, full, full), [], [])
+assert len(rs) == 1 and rs[0]["take"] == "s1-a+s2-a" and rs[0]["a"] == 0 and rs[0]["b"] > 4.3, rs
+PY
+
+takes_test "find-takes keeps a misheard first word in the take, and shows a misheard last one" <<'PY'
+S = "## A\nZyntrel keeps your raw files safe.\n"
+full = W("Let me start", 0) + W("sin trell keeps your raw files safe", 5) + W("then stop", 12)
+t = find(S, full, full)["sentences"][0]["takes"][0]
+assert t["complete"] and t["doubt"] and t["a"] == 5 and "sin trell" in t["note"], t
+t = find(S, W("Okay so Zyntrel keeps your raw files safe", 0), [])["sentences"][0]["takes"][0]
+assert abs(t["a"] - 0.6) < 0.01 and not t["doubt"], t
+S = "## A\nThis is the take for clip five.\n"
+t = find(S, W("This is the take for clip 5.", 0), [])["sentences"][0]["takes"][0]
+assert not t["complete"] and t["b"] > 2.0 and "5" in t["note"], t
+PY
+takes_test "find-takes ignores a few common words that happen to match" <<'PY'
+S = "## A\nCaptions are checked against your glossary before you see the cut.\n"
+r = find(S, W("when you approve the cut we go on", 0), [])
+assert r["missing"] == ["s1"] and r["unmatched"], r
+assert find(S, W("captions are checked", 0), [])["sentences"][0]["takes"], "a short start must be listed"
+PY
+
 # find-stills: dead time in silent screen recordings (Decision 83). type.mp4: a small square moves 0-2 s, nothing 2-6 s,
 # "typing" 6-10 s (a letter-sized mark every half second), nothing 10-14 s. Typing must never count as dead time.
 marks=""; for i in 0 1 2 3 4 5 6 7; do marks="$marks,drawbox=x=$((200 + i * 12)):y=300:w=8:h=16:color=white:t=fill:enable='gte(t,$(awk -v i="$i" 'BEGIN { print 6 + i / 2 }'))'"; done
@@ -1046,6 +1156,38 @@ PY2
 then ok "teardown-stats works out pace, hook text, pauses and cuts"; else bad "teardown-stats numbers"; fi
 
 if [ "$QUICK" = 0 ]; then
+  # find-takes on a spoken recording: one sentence three times, the last one cut short, one never said
+  FT="$T/ws/projects/takes"; mkdir -p "$FT/raw" "$FT/work"
+  cp "$T/assets/takes.mp4" "$FT/raw/takes.mp4"; cp "$T/assets/takes-script.md" "$FT/script.md"
+  TAKES_MD5="$(md5 -q "$FT/raw/takes.mp4")"
+  if "$BIN/find-takes" "$FT/raw/takes.mp4" >"$T/takes.txt" 2>&1; then ok "find-takes on a recording with retakes"; else bad "find-takes"; tail -n 4 "$T/takes.txt" | sed 's/^/        /'; fi
+  if "$PYV" -I - "$FT/work/takes.json" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))
+s = {x["id"]: x for x in r["sentences"]}
+t = s["s2"]["takes"]
+assert len(t) == 3 and [x["complete"] for x in t] == [True, True, False], t
+assert s["s2"]["suggested"] == "s2-b" and s["s1"]["suggested"] == "s1-a" and s["s3"]["suggested"] == "s3-a", s
+assert r["missing"] == ["s4"], r["missing"]
+PY
+  then ok "find-takes groups three takes and never picks the short one"; else bad "find-takes grouping"; sed 's/^/        /' "$T/takes.txt"; fi
+  if grep -q "tomorrow" "$T/takes.txt" && grep -qi "no complete take" "$T/takes.txt" && grep -qi "sorry" "$T/takes.txt"; then ok "find-takes reports the sentence that was never said, and the aside"; else bad "find-takes missing sentence report"; fi
+  if "$BIN/find-takes" "$FT/raw/takes.mp4" --pick s2-c >"$T/takes-no.txt" 2>&1; then bad "find-takes must refuse an unfinished take"; elif grep -q "s2-c" "$T/takes-no.txt"; then ok "find-takes refuses an unfinished take"; else bad "find-takes refusal message"; fi
+  check "find-takes --pick writes the edit plan" "$BIN/find-takes" "$FT/raw/takes.mp4" --pick s2-a
+  check "cut-plan cuts the chosen takes" "$BIN/cut-plan" --plan "$FT/work/cut.plan.json"
+  if "$PYV" -I - "$FT/work/cut.json" "$BIN" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[2])
+from _takes import tokens
+w = tokens(json.load(open(sys.argv[1]))["text"])
+assert w.count("plan") == 1 and w.count("paper") == 1 and "sorry" not in w, w
+assert w.index("idea") < w.index("plan") < w.index("room"), w
+PY
+  then ok "the cut has each sentence once, in script order"; else bad "find-takes cut words"; fi
+  printf '\nOne more line was added here.\n' >> "$FT/script.md"
+  if "$BIN/find-takes" "$FT/raw/takes.mp4" --pick suggested >"$T/takes-old.txt" 2>&1; then bad "find-takes must notice a changed script"; elif grep -q "script" "$T/takes-old.txt"; then ok "find-takes asks for a new look when the script changed"; else bad "find-takes changed-script message"; fi
+  if [ "$(md5 -q "$FT/raw/takes.mp4")" = "$TAKES_MD5" ] && [ "$(find "$FT/raw" -mindepth 1 | wc -l | tr -d ' ')" = 1 ]; then ok "find-takes leaves raw/ alone"; else bad "find-takes changed raw/"; fi
+
   # transcribe + glossary
   check "transcribe" "$BIN/transcribe" "$RAW"
   CAP="$T/ws/projects/selftest-demo/captions/selftest-demo"

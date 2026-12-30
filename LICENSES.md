@@ -32,3 +32,7 @@ HyperFrames draws templates in a Chrome-type browser. ShotLane uses Google Chrom
 ## Stock media and music
 
 ## Notes for creators who earn money
+
+## Ideas we learned from
+
+The take finder (`bin/find-takes`) uses a method described by [Ghost Editor](https://github.com/kurbaitaev/ghost-editor): list every attempt at a script sentence, then choose by ID. The code is ShotLane's own, and nothing was copied.

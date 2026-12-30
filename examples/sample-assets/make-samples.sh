@@ -19,6 +19,8 @@ Creates in <output-folder>:
   rotated.mp4  the same picture stored sideways with a rotation flag, the way phones save portrait video
   vfr.mp4      12 s clip whose frame rate changes part-way (like a phone or screen recording). The
                picture is black and turns white at 9 s, so a test can see if sound and picture drift
+  takes.mp4    a spoken recording with retakes: sentence 1 once, sentence 2 three times (the last one stops
+               halfway), an aside, then sentence 3. Goes with takes-script.md, whose sentence 4 is never said
 USAGE
 }
 
@@ -74,5 +76,24 @@ dur="$("$(dirname "$ffmpeg")/ffprobe" -v error -show_entries format=duration -of
   -f lavfi -i "sine=frequency=330:duration=12" \
   -vf "drawbox=x=0:y=0:w=iw:h=ih:color=white:t=fill:enable='gte(t,9)',select='lt(t,4)+not(mod(n,6))'" -fps_mode vfr \
   -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 128k "$out/vfr.mp4"
-rm -f "$out/voice.aiff" "$out/sideways.mp4"
+
+say -o "$out/takes.aiff" "Every good video starts with one simple idea. [[slnc 1500]] Write the plan on a small piece of paper. [[slnc 1500]] Write the plan on a small piece of paper. [[slnc 1500]] Write the plan on a [[slnc 1800]] Sorry, let me try that again later. [[slnc 1500]] Record everything in a quiet room."
+"$ffmpeg" -nostdin -hide_banner -loglevel error -y \
+  -f lavfi -i "testsrc2=size=640x360:rate=30" -i "$out/takes.aiff" \
+  -af "aformat=sample_rates=48000:channel_layouts=mono" -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 160k -shortest "$out/takes.mp4"
+cat > "$out/takes-script.md" <<'SCRIPT'
+# A test script
+
+## Hook (0:00-0:04)
+Every good video starts with one simple idea.
+On-screen: One simple idea
+
+## Build (0:04-0:12)
+Write the plan on a small piece of paper. Record everything in a quiet room.
+Visual: a desk
+
+## CTA (0:12-0:15)
+Send the finished version to your best friend tomorrow.
+SCRIPT
+rm -f "$out/voice.aiff" "$out/takes.aiff" "$out/sideways.mp4"
 echo "Sample files are in: $out"
