@@ -20,6 +20,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _sl import DARK_LUMA  # noqa: E402
+
 OUT_W, OUT_H, FPS = 1080, 1920, 30
 # Phone apps cover the bottom 20% and top 8% of a vertical video with buttons and names, and critic-checks
 # warns about text there. Text must stay between y=154 and y=1536.
@@ -31,7 +34,6 @@ CAP_LINE_H = 125         # height of one caption line
 HOOK_TOP = 165           # highest place the hook text may start
 MIN_PANEL_H = 300        # the screen panel needs at least this much height to be readable
 BAR_H = 10               # progress bar height
-DARK_LUMA = 40           # average brightness (0-255) under which faces are missed (dim test clip: 25, well-lit: 150)
 MIN_FACE_SHARE = 0.2     # a face must be in this share of the samples, otherwise it is a stray detection
 FALLBACK_FONT = ("Arial Black", "/System/Library/Fonts/Supplemental/Arial Black.ttf")
 

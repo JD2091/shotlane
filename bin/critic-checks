@@ -7,19 +7,29 @@ set -euo pipefail
 usage() {
   cat <<'USAGE'
 Usage: critic-checks <video> [--format reel|demo|square|gif] [--captions FILE.srt] [--ban TEXT]...
-                     [--expect-logo] [--logo FILE] [--out FOLDER]
+                     [--expect-logo] [--logo FILE] [--cut FILE]
+                     [--talking-head] [--no-listen] [--out FOLDER]
 
 Checks the video and prints one line each: PASS, WARN or FAIL.
   - loudness close to -14 LUFS (within 2.5 dB), no clipping, there is sound
+  - picture and sound are equally long
   - black or frozen stretches
   - length against the format (reel and square about 45 s, demo about 3 min, gif under 20 s)
   - captions spell every glossary term correctly (captions file, if there is one)
   - on-screen text (read by macOS Vision) stays in the safe area and never shows a banned word
+  - burned-in captions stay clear of the buttons the apps show, and belong to this cut
   - the logo is in place (only with --expect-logo)
+With --cut also: every cut lands in a quiet moment, sounds that were cut out without matching any
+words, and whether the caption words are really heard in the finished sound.
+With --talking-head also: the face isn't missing for more than a second.
 
 Options:
   --format F       reel, demo, square or gif. Default: reel
   --captions FILE  Caption file (.srt). Default: captions/<name>.srt in the same project, if it exists
+  --cut FILE       The cut this video was made from (from remove-silence or cut-plan, like work/tight.mp4).
+                   Its captions and cut points are read from the files next to it
+  --talking-head   Check that the speaker's face stays in the picture
+  --no-listen      Skip listening to the finished sound again (the slowest check)
   --ban TEXT       A word or phrase that must never appear on screen (can repeat). The profile's
                    compliance.banned_on_screen_text list is added automatically.
   --expect-logo    Check that the brand logo is visible in its corner
@@ -34,12 +44,15 @@ Exit code: 0 = no FAIL lines, 1 = at least one FAIL.
 USAGE
 }
 
-in="" fmt=reel caps="" out="" logo="" expect_logo=0
+in="" fmt=reel caps="" out="" logo="" expect_logo=0 cut="" face=0 listen=1
 bans=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --format) need_value "$@"; fmt="$2"; shift 2 ;;
     --captions) need_value "$@"; caps="$2"; shift 2 ;;
+    --cut) need_value "$@"; cut="$2"; shift 2 ;;
+    --talking-head) face=1; shift ;;
+    --no-listen) listen=0; shift ;;
     --ban) need_value "$@"; bans+=("$2"); shift 2 ;;
     --expect-logo) expect_logo=1; shift ;;
     --logo) need_value "$@"; logo="$2"; shift 2 ;;
@@ -55,6 +68,8 @@ sl_init critic-checks
 need_tools ffmpeg python
 need_file "$in"
 has_stream "$in" video || die "This file has no picture to check."
+[ -z "$cut" ] || need_file "$cut"
+cutstem="${cut%.*}"
 
 inabs="$(abspath "$in")"
 proj=""
@@ -62,10 +77,11 @@ case "$inabs" in
   */projects/*/*) proj="${inabs%%/projects/*}/projects/$(printf '%s' "${inabs#*/projects/}" | cut -d/ -f1)" ;;
 esac
 [ -n "$out" ] || { if [ -n "$proj" ]; then out="$proj/work/critic"; else out="$PWD/critic"; fi; }
+refuse_protected_dir "$out"
 mkdir -p "$out"
-refuse_protected_output "$out/x"
 rm -rf "$out/frames"; mkdir -p "$out/frames"
 base="$(basename "${in%.*}")"
+if [ -z "$caps" ] && [ -n "$cut" ] && [ -f "$cutstem.srt" ]; then caps="$cutstem.srt"; fi
 if [ -z "$caps" ] && [ -n "$proj" ]; then
   for c in "$proj/captions/$base.srt" "$proj/captions/$base"*.srt; do [ -f "$c" ] && { caps="$c"; break; }; done
   # A preview.mp4 has no captions of its own: use the project's main captions (not a translation like name.es.srt)
@@ -113,6 +129,16 @@ else
   line FAIL loudness "the video has no sound track"
 fi
 
+# Picture and sound equally long (a difference means that something went wrong while cutting)
+stream_secs() { "$FFPROBE" -v error -select_streams "$1:0" -show_entries stream=duration -of csv=p=0 "$in" | head -n 1; }
+if has_stream "$in" audio; then
+  vs="$(stream_secs v)" as="$(stream_secs a)"
+  if awk -v v="$vs" -v a="$as" 'BEGIN { exit !(v+0 > 0 && a+0 > 0) }'; then
+    if awk -v v="$vs" -v a="$as" 'BEGIN { d=v-a; if (d<0) d=-d; exit !(d <= 0.25) }'; then line PASS "picture and sound" "equally long"
+    else line FAIL "picture and sound" "the picture is $(fmt_secs "$vs") long and the sound $(fmt_secs "$as"). Make the cut again from the recording."; fi
+  fi
+fi
+
 # 2. Black and frozen stretches
 bl="$("$FFMPEG" -nostdin -hide_banner -i "$in" -an -vf "blackdetect=d=0.5:pix_th=0.10" -f null - 2>&1 | grep "black_duration" || true)"
 if [ -z "$bl" ]; then line PASS "black frames" "no black stretch over 0.5 s"
@@ -155,12 +181,34 @@ PY
 # banned words from the profile (exact text to look for) plus --ban
 while IFS= read -r b; do [ -n "$b" ] && bans+=("$b"); done < <(profile_get compliance.banned_on_screen_text "")
 args=(--ocr "$out/ocr.json" --frames-per-sec "$fps" --portrait "$([ "$vh" -gt "$vw" ] && echo 1 || echo 0)")
+args+=(--duration "$dur")
 [ -n "$caps" ] && args+=(--captions "$caps")
 pd="$(profile_dir)"; [ -n "$pd" ] && [ -f "$pd/glossary.txt" ] && args+=(--glossary "$pd/glossary.txt")
 for b in ${bans[@]+"${bans[@]}"}; do args+=(--ban "$b"); done
-while IFS='|' read -r lvl label detail_txt; do
-  [ -n "$lvl" ] && line "$lvl" "$label" "$detail_txt"
-done < <("$PY" -I "$HELPER" critic-text "${args[@]}")
+report() { # report HELPER_COMMAND ARGS...: prints the lines a helper found
+  local lvl label detail_txt found
+  found="$("$PY" -I "$HELPER" "$@" 2>>"$SL_LOG")" || { line WARN "${1#critic-}" "this check could not run. Details are in the log"; return 0; }
+  while IFS='|' read -r lvl label detail_txt; do
+    [ -z "$lvl" ] || line "$lvl" "$label" "$detail_txt"
+  done <<<"$found"
+}
+report critic-text "${args[@]}"
+
+# The cut itself: cut points, sounds that were cut out, and the caption words against the finished sound
+if [ -n "$cut" ]; then
+  report critic-cut "$cutstem.edges.tsv" "$cutstem.removed.tsv"
+  if [ "$listen" = 1 ] && [ -f "$cutstem.json" ] && has_stream "$in" audio; then
+    say "Listening to the finished sound..."
+    if "$BIN_DIR/transcribe" "$in" --out "$out/heard" >>"$SL_LOG" 2>&1; then report critic-heard "$cutstem.json" "$out/heard/$base.json"
+    else line WARN "captions heard" "I couldn't listen to the finished sound, so the captions were not compared with it"; fi
+  fi
+fi
+
+# The speaker's face
+if [ "$face" = 1 ]; then
+  if "$BIN_DIR/face-track" "$in" --out "$out/faces.json" >>"$SL_LOG" 2>&1; then report critic-face "$out/faces.json"
+  else line WARN "face in picture" "I couldn't look for the face in this video"; fi
+fi
 
 # 5. Logo
 if [ "$expect_logo" = 1 ]; then

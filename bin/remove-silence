@@ -25,7 +25,8 @@ Options:
 Prints the length before and after. The original is never changed. The output must be
 an .mp4 and can't be inside raw/ or inbox/. The captions move with the cut: next to the
 output you get <name>.json and <name>.srt, plus <name>.plan.json (what was kept) and
-<name>.edges.tsv (where each cut landed).
+<name>.edges.tsv (where each cut landed). If a sound as loud as speech was cut out but
+matches no word, you are told where it was (also in <name>.removed.tsv).
 USAGE
 }
 
@@ -101,7 +102,7 @@ if has_stream "$in" video; then
   if ! "$BIN_DIR/cut-plan" --plan "$stem.plan.json" --out "$out" >"$msgs" 2>&1; then
     cat "$msgs" >&2; exit 1
   fi
-  grep -E "HDR|no quiet moment|^  range" "$msgs" | while IFS= read -r l; do say "$l"; done || true
+  grep -E "HDR|no quiet moment|^  range|match to any words" "$msgs" | while IFS= read -r l; do say "$l"; done || true
   after="$(duration_of "$out")"
 else
   run_ff -i "$in" -vn -/filter:a "$af" -c:a aac -b:a 192k "$out"

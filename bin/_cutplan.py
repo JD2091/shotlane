@@ -4,7 +4,7 @@
                                                          write a plan from time ranges
   _cutplan.py source --plan P                            print the source's full path
   _cutplan.py prepare --plan P --duration D --fps F --audio 0|1 --ffmpeg FF [--words W] [--no-snap]
-                      [--pre-filter F] --filter-out F --words-out J --srt-out S --edges-out E
+                      [--pre-filter F] --filter-out F --words-out J --srt-out S --edges-out E --removed-out R
                                                          check the plan, move edges to quiet points in the
                                                          sound, write the FFmpeg filter, the moved words,
                                                          captions and the edge table
@@ -35,6 +35,8 @@ SILENT_DB = -50.0      # sound that never gets louder than this is treated as si
 END_AHEAD, END_BACK = 0.5, 0.4      # how far an end edge may move later / look back
 START_BACK, START_AHEAD = 0.4, 0.4  # how far a start edge may move earlier / look ahead
 PAD = 0.05             # default quiet kept next to the speech (a plan's "pad" overrides it)
+LOUD_DB = 12.0         # a cut-out sound counts when it is within 12 dB of the clip's loud parts (speech level) [T]
+MIN_LOUD = 10          # ...for at least 100 ms in all [T]
 FADE = 0.015           # fade at each join, so a cut through sound doesn't click
 
 
@@ -141,7 +143,7 @@ class Sound:
         hop = int(16000 * HOP)
         n = len(x) // hop
         if n == 0:
-            self.silent, self.quiet, self.n = True, [], 0
+            self.silent, self.quiet, self.loud, self.n = True, [], [], 0
             return
         db = 20 * np.log10(np.sqrt(np.mean(x[:n * hop].reshape(n, hop) ** 2, axis=1)) + 1e-9)
         self.silent = bool(db.max() < SILENT_DB)
@@ -152,6 +154,7 @@ class Sound:
         thr = floor + QUIET_DB if loud - floor >= 2 * QUIET_DB else loud - 2 * QUIET_DB
         thr = max(thr, QUIET_FLOOR_DB)
         self.quiet = (db < thr).tolist()
+        self.loud = (db > loud - LOUD_DB).tolist()
         self.n = n
 
     def q(self, i):
@@ -204,6 +207,27 @@ def snap_start(sd, a, pad):
             s, e = sd.run_around(j)
             return max((e + 1) * HOP - pad, s * HOP), "snapped"
     return a, "no quiet point"
+
+
+def lost_sounds(sd, kept, words):
+    """Sounds as loud as speech in the parts that are cut out, with no word in the transcript near them (Open Q #52).
+    It can be noise or something the speech tool missed, so the creator is told. Returns [(start, end)] in the recording."""
+    known = [False] * sd.n
+    for w in words:                                      # words end up to 0.4 s later than the timings say
+        for i in range(max(0, idx(w["start"] - 0.15)), min(sd.n, idx(w["end"] + END_BACK))):
+            known[i] = True
+    for x, y in kept:
+        for i in range(max(0, idx(x)), min(sd.n, idx(y) + 1)):
+            known[i] = True
+    out, run = [], []
+    for i in [i for i in range(sd.n) if sd.loud[i] and not known[i]] + [None]:
+        if run and (i is None or i - run[-1] > 50):      # half a second without sound starts a new entry
+            if len(run) >= MIN_LOUD:
+                out.append((run[0] * HOP, (run[-1] + 1) * HOP))
+            run = []
+        if i is not None:
+            run.append(i)
+    return out
 
 
 def cmd_prepare(a):
@@ -292,7 +316,7 @@ def cmd_prepare(a):
 
     # Words: each goes with the range that holds its midpoint, trimmed to the range edges.
     words_path = a.words or (str(resolve(a.plan, plan["words"])) if plan.get("words") else "")
-    kept = 0
+    kept, lost = 0, []
     total = sum(c["tb"] - c["ta"] for c in checked)
     if words_path:
         if not Path(words_path).is_file():
@@ -300,6 +324,9 @@ def cmd_prepare(a):
         if Path(words_path).resolve() == Path(a.words_out).resolve():
             raise PlanError("The moved word timings would replace the originals. Choose another name with --out.")
         src = json.loads(Path(words_path).read_text(encoding="utf-8"))
+        if a.audio == "1":
+            sd = sd or Sound(a.ffmpeg, resolve(a.plan, plan["sources"][0]))
+            lost = [] if sd.silent else lost_sounds(sd, [(c["ta"], c["tb"]) for c in checked], src.get("words", []))
         moved, offset = [], 0.0
         for c in checked:
             for w in src.get("words", []):
@@ -315,6 +342,7 @@ def cmd_prepare(a):
             {"language": src.get("language"), "text": "".join(w["word"] for w in moved).strip(), "words": moved},
             ensure_ascii=False, indent=1), encoding="utf-8")
         write_srt(make_cues(moved), Path(a.srt_out))
+    Path(a.removed_out).write_text("start\tend\n" + "".join(f"{x:.2f}\t{y:.2f}\n" for x, y in lost), encoding="utf-8")
     print(json.dumps({"ranges": n, "seconds": round(total, 3), "words": kept if words_path else None,
                       "flagged": flagged, "snapped": bool(snap and not sd.silent)}))
 
@@ -344,6 +372,7 @@ def main():
     p.add_argument("--words-out", required=True)
     p.add_argument("--srt-out", required=True)
     p.add_argument("--edges-out", required=True)
+    p.add_argument("--removed-out", required=True)
     a = ap.parse_args()
     try:
         {"make": cmd_make, "source": cmd_source, "prepare": cmd_prepare}[a.cmd](a)

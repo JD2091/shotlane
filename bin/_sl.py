@@ -11,6 +11,9 @@ Commands:
   ocr IMAGE...                       read on-screen text with macOS Vision, print JSON (see critic-checks)
   loudnorm-stats                     read FFmpeg loudnorm output on stdin, print "LUFS TRUEPEAK"
   critic-text ...                    text checks for the critic (captions, banned words, safe areas)
+  critic-cut EDGES REMOVED           cut points and cut-out sounds for the critic (files written by cut-plan)
+  critic-face TRACK                  is the speaker's face in the picture (file written by face-track)
+  critic-heard CAPTIONS HEARD        caption words that aren't in the finished sound (two word-timing files)
   teardown-stats ...                 pacing numbers for a reference video (see teardown-stats)
   analytics-stats ...                numbers for the monthly review (see analytics-stats)
   glossary-words GLOSSARY OUT        one correct spelling per line (see glossary-export)
@@ -19,6 +22,8 @@ import json
 import re
 import sys
 from pathlib import Path
+
+DARK_LUMA = 40  # average brightness (0-255) under which faces are missed (dim test clip: 25, well-lit: 150)
 
 
 def _dig(data, key):
@@ -452,8 +457,101 @@ def _caption_findings(srt_path, glossary_path):
     return out
 
 
+def _emit(lvl, label, detail):
+    print("%s|%s|%s" % (lvl, label, detail))
+
+
+def _tokens(text):
+    return re.findall(r"\w+", text.lower().replace("'", "").replace("’", ""))
+
+
+def _some(items, n=5):
+    return ", ".join(items[:n]) + (" and %d more" % (len(items) - n) if len(items) > n else "")
+
+
+def _srt_secs(t):
+    h, m, s = t.replace(",", ".").split(":")
+    return int(h) * 3600 + int(m) * 60 + float(s)
+
+
+def cmd_critic_cut(args):
+    """critic-cut EDGES_TSV REMOVED_TSV (written by cut-plan). A missing file is skipped."""
+    edges, removed = Path(args[0]), Path(args[1])
+    if edges.is_file():
+        done, start, at = 0.0, 0.0, []
+        for row in edges.read_text(encoding="utf-8").splitlines()[1:]:
+            _, edge, _, used, _, note = row.split("\t")
+            used = float(used)
+            if edge == "start":
+                start, t = used, done
+            else:
+                done += used - start
+                t = done
+            if note == "no quiet point" and _mmss(t) not in at:
+                at.append(_mmss(t))
+        if at:
+            _emit("WARN", "cut points", "no quiet moment near the cut at %s, so a word may be cut off. Listen there." % _some(at))
+        else:
+            _emit("PASS", "cut points", "every cut lands in a quiet moment")
+    if removed.is_file():
+        rows = removed.read_text(encoding="utf-8").splitlines()[1:]
+        for row in rows[:10]:
+            _emit("WARN", "cut-out sounds", "I cut out a sound at %s of your recording that I couldn't match to any words. "
+                  "Please check it wasn't something you said." % _mmss(float(row.split("\t")[0])))
+        if len(rows) > 10:
+            _emit("WARN", "cut-out sounds", "%d more like this are listed in %s" % (len(rows) - 10, removed.name))
+        if not rows:
+            _emit("PASS", "cut-out sounds", "nothing as loud as speech was cut out without matching words")
+
+
+def cmd_critic_face(args):
+    """critic-face TRACK.json (written by face-track): warns when the face is gone for over a second."""
+    d = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+    fps, samples = float(d["fps"]), d["samples"]
+    gone, dark, run = [], 0, []
+    for s in samples + [None]:
+        if s and not s["faces"]:
+            run.append(s)
+            continue
+        if len(run) / fps > 1:
+            if sum(1 for r in run if r["luma"] < DARK_LUMA) * 2 > len(run):
+                dark += 1
+            else:
+                gone.append("%s-%s" % (_mmss(run[0]["t"]), _mmss(run[-1]["t"] + 1 / fps)))
+        run = []
+    if dark:
+        _emit("WARN", "face in picture", "the picture is too dark to see the face reliably. More light on the face would help")
+    if gone and not any(s["faces"] for s in samples):
+        _emit("WARN", "face in picture", "no face found in the video. Fine if none should be there")
+    elif gone:
+        _emit("WARN", "face in picture", "no face for over a second at %s. Fine if something else is shown there" % _some(gone))
+    if not dark and not gone:
+        _emit("PASS", "face in picture", "the face is never gone for more than a second")
+
+
+def cmd_critic_heard(args):
+    """critic-heard CAPTION_WORDS.json HEARD_WORDS.json: runs of 3 or more caption words missing from the finished
+    sound. Other wording for the same words is normal between two transcriptions and is not reported."""
+    import difflib
+
+    def load(p):
+        return [(t, w["start"]) for w in json.loads(Path(p).read_text(encoding="utf-8"))["words"] for t in _tokens(w["word"])]
+
+    want, got = load(args[0]), load(args[1])
+    sm = difflib.SequenceMatcher(None, [w for w, _ in want], [w for w, _ in got], autojunk=False)
+    lost = []
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op != "equal" and (i2 - i1) - (j2 - j1) >= 3:
+            text = " ".join(w for w, _ in want[i1:i2][:8])
+            lost.append("%s '%s'" % (_mmss(want[i1][1]), text))
+    if lost:
+        _emit("WARN", "captions heard", "these caption words weren't heard in the finished sound: %s. Listen there." % _some(lost))
+    else:
+        _emit("PASS", "captions heard", "the captions match what is said in the finished sound")
+
+
 def cmd_critic_text(args):
-    """critic-text --ocr OCR.json --frames-per-sec F [--captions SRT --glossary FILE] [--ban TERM]... --portrait 0|1
+    """critic-text --ocr OCR.json --frames-per-sec F [--captions SRT --glossary FILE] [--duration S] [--ban TERM]... --portrait 0|1
     Prints lines LEVEL|label|detail. LEVEL is PASS, WARN or FAIL."""
     opts = {"ban": []}
     it = iter(args)
@@ -475,13 +573,25 @@ def cmd_critic_text(args):
     else:
         emit("WARN", "caption spelling", "no caption file found, so spelling was not checked")
 
+    cues = []
+    if opts.get("captions") and Path(opts["captions"]).is_file():
+        cues = [(_srt_secs(c["start"]), _srt_secs(c["end"]), set(_tokens(c["text"])))
+                for c in parse_srt(Path(opts["captions"]).read_text(encoding="utf-8"))]
+    if cues and opts.get("duration"):
+        last, dur = max(c[1] for c in cues), float(opts["duration"])
+        if last > dur + 1:
+            emit("WARN", "caption timing", "the captions run to %s but the video ends at %s, so they probably belong to another cut (%s)"
+                 % (_mmss(last), _mmss(dur), Path(opts["captions"]).name))
+        else:
+            emit("PASS", "caption timing", "the captions fit the length of the video")
+
     frames = json.loads(Path(opts["ocr"]).read_text(encoding="utf-8")) if opts.get("ocr") else []
     fps = float(opts.get("frames-per-sec", "0.5") or 0.5)
     portrait = opts.get("portrait", "0") == "1"
     x0, x1 = 0.05, 0.95
     y0, y1 = (0.08, 0.80) if portrait else (0.05, 0.95)
     bans = [b.strip().lower() for b in opts["ban"] if b.strip()]
-    bad_ban, bad_area = [], []
+    bad_ban, bad_area, cap_low, cap_mid, cap_seen = [], [], [], [], False
     for idx, fr in enumerate(frames):
         t = idx / fps if fps else 0
         for ln in fr["lines"]:
@@ -489,6 +599,18 @@ def cmd_critic_text(args):
             for b in bans:
                 if b in low:
                     bad_ban.append("'%s' on screen at about %s" % (b, _mmss(t)))
+            # our own burned-in captions: the words spoken around this moment (samples can be a second off)
+            said = set().union(*[c[2] for c in cues if c[0] - 2 <= t <= c[1] + 2]) if portrait else set()
+            toks = _tokens(ln["text"])
+            if toks and said.issuperset(toks) and ln["y"] > 0.3:
+                cap_seen = True
+                foot = ln["y"] + ln["h"]
+                # the text reader's boxes reach up to 1.5% below the letters (a comma does it), so allow for that
+                if foot > y1 + 0.015:
+                    cap_low.append(_mmss(t))
+                    continue
+                if foot > 0.68:
+                    cap_mid.append(_mmss(t))
             if ln["x"] < x0 or ln["x"] + ln["w"] > x1 or ln["y"] < y0 or ln["y"] + ln["h"] > y1:
                 bad_area.append("'%s' at about %s" % (ln["text"][:40], _mmss(t)))
     if bans:
@@ -499,11 +621,17 @@ def cmd_critic_text(args):
             emit("PASS", "banned on-screen text", "none of %d banned terms found in %d sampled frames" % (len(bans), len(frames)))
     else:
         emit("WARN", "banned on-screen text", "the profile lists no exact words to look for, so only the OCR text dump was made for review")
+    if cap_low:
+        emit("FAIL", "caption height", "captions sit in the bottom 20%%, where the apps put their buttons, at %s. Render the reel again with render-short" % _some(cap_low))
+    elif cap_mid:
+        emit("WARN", "caption height", "some captions sit between 20% and 35% from the bottom. Most apps keep that clear, but Instagram can cover it")
+    elif cap_seen:
+        emit("PASS", "caption height", "captions stay above the bottom 35%")
     if bad_area:
         for m in sorted(set(bad_area))[:6]:
             emit("WARN", "safe area", "text outside the safe area: " + m)
     else:
-        emit("PASS", "safe area", "all text found stays inside the safe area (%s)" % ("portrait: bottom 20%% and top 8%% kept clear" if portrait else "5% margins"))
+        emit("PASS", "safe area", "all text found stays inside the safe area (%s)" % ("portrait: bottom 20% and top 8% kept clear" if portrait else "5% margins"))
 
 
 # ---------------------------------------------------------------- teardown-stats
@@ -785,6 +913,9 @@ COMMANDS = {
     "ocr": cmd_ocr,
     "loudnorm-stats": cmd_loudnorm_stats,
     "critic-text": cmd_critic_text,
+    "critic-cut": cmd_critic_cut,
+    "critic-face": cmd_critic_face,
+    "critic-heard": cmd_critic_heard,
     "teardown-stats": cmd_teardown_stats,
     "analytics-stats": cmd_analytics_stats,
     "glossary-words": cmd_glossary_words,

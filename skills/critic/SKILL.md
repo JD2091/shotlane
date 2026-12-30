@@ -13,6 +13,7 @@ Runs after the editor, before the cut goes to the creator. Plain checks come fro
 3. Run the checks, with the format from the project's brief (reel, demo, square or gif):
    `"${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" <project>/exports/preview.mp4 --format <format>`
    Add `--expect-logo` when the profile's `brand.json` has a `logo_path` and the editor was asked to add it. Details of each check: `references/checks.md`.
+   If the preview was made from a cut (`work/tight.mp4` or `work/cut.mp4`), add `--cut <that file>`: it brings the right captions and checks the cut points, the sounds that were cut out and the caption words. Add `--talking-head` when the creator's face should be in the picture throughout.
    If the project has a `stock/` folder, also run `"${CLAUDE_PLUGIN_ROOT}/bin/stock-credit" check <slug>`. A clip with no credit line is a **Fix first** item in `qa.md`.
 4. Read `<project>/work/critic/checks.txt` (the report) and `ocr.txt` (all on-screen text, with times). Don't read frames or the whole transcript. Search them.
 5. Judge what a script can't:
@@ -21,8 +22,9 @@ Runs after the editor, before the cut goes to the creator. Plain checks come fro
 6. Fix what you can, at most **two rounds**:
    - loudness or clipping: `clean-audio`; missing logo: `overlay-logo`; dead air: `remove-silence`; then re-export the preview with `export`. Never write into `raw/` or `inbox/`.
    - caption spellings: correct them with the profile glossary.
+   - A reel from `render-short` has its captions burned in. Pauses and caption words can't be fixed in the finished reel: make the cut or the captions again, then render again.
    - Run `critic-checks` again after fixes. If a check still fails after two rounds, stop and list it. Don't keep trying.
-7. Write `<project>/qa.md` in the layout from `references/qa-format.md`. The Studio shows this file on the cut approval card, so write it for the creator, in plain words.
+7. Write `<project>/qa.md` in the layout from `references/qa-format.md`. The Studio shows this file on the cut approval card, so write it for the creator, in plain words. Copy every "cut-out sounds" line word for word under **Needs your eye**: only the creator knows if it was something they said.
 8. Tell the creator, in two or three sentences, what is fixed and what still needs their eye, and point to the Studio (`/review`).
 
 Rules:

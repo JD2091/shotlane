@@ -473,6 +473,86 @@ if awk -v d="$(secs "$T/cp/gap.mp4" 2>/dev/null || echo 0)" 'BEGIN { exit !(d >=
 check "cut-plan on a recording with silent sound" "$BIN/cut-plan" "$T/assets/silent.mp4" --keep "1-2,3-4" --out "$T/cp/silent.mp4"
 if near "$(secs "$T/cp/silent.mp4" 2>/dev/null || echo 0)" 2.0 0.05 && grep -q "silent" "$T/cp/silent.edges.tsv" 2>/dev/null; then ok "silent recordings are cut exactly as planned"; else bad "silent recording: $(secs "$T/cp/silent.mp4" 2>/dev/null) s"; fi
 
+# Reel checks in critic-checks (6e step 5a): one bad clip per check, and a good clip that passes them all.
+Q="$T/crit"; mkdir -p "$Q"
+# sounds that are cut out but have no words: tones with words at 1-2 and 4-5 s, and one without at 7.0-7.6 s
+"$FF" -v error -y -f lavfi -i "color=c=gray:s=320x240:r=30:d=9" -f lavfi -i "sine=f=440:d=9,volume='if(between(t,1,2)+between(t,4,5)+between(t,7,7.6),1,0)':eval=frame" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$Q/lost.mp4"
+"$BIN/remove-silence" "$Q/lost.mp4" "$Q/lost-cut.mp4" --words "$T/assets/tail-words.json" >"$Q/lost.txt" 2>&1 || true
+if grep -q "a sound at 0:07 of your recording that I couldn't match to any words" "$Q/lost.txt"; then ok "remove-silence says when it cuts out a sound with no words"; else bad "remove-silence is silent about a cut-out sound"; tail -n 3 "$Q/lost.txt" | sed 's/^/        /'; fi
+if "$PYV" -I -c 'import sys; r=[l.split("\t") for l in open(sys.argv[1]).read().splitlines()[1:]]; assert len(r)==1 and abs(float(r[0][0])-7)<.1 and abs(float(r[0][1])-7.6)<.1, r' "$Q/lost-cut.removed.tsv" 2>/dev/null; then ok "the cut-out sound is listed with its times"; else bad "removed.tsv: $(tr '\n\t' '| ' < "$Q/lost-cut.removed.tsv" 2>/dev/null)"; fi
+if [ -f "$T/tail-tight.removed.tsv" ] && [ "$(wc -l < "$T/tail-tight.removed.tsv" | tr -d ' ')" = 1 ]; then ok "a cut that only removes quiet lists nothing"; else bad "tail-tight.removed.tsv should have no rows"; fi
+"$BIN/cut-plan" "$Q/lost.mp4" --keep "4-5" --words "$T/assets/tail-words.json" --out "$Q/lost-take.mp4" >"$Q/lost-take.txt" 2>&1 || true
+if grep -q "a sound at 0:07" "$Q/lost-take.txt" && ! grep -q "a sound at 0:01" "$Q/lost-take.txt"; then ok "cut-plan lists only sounds without words, not words left out on purpose"; else bad "cut-plan cut-out sounds"; fi
+
+# clips for the picture checks: a caption at three heights, and other text low down
+cl() { # cl NAME TEXT HEIGHT AUDIO_SECONDS
+  "$FF" -v error -y -f lavfi -i "gradients=s=540x960:r=30:d=6:speed=0.05" -f lavfi -i "sine=f=300:d=$4" \
+    -vf "drawbox=x=0:y=ih*$3-20:w=iw:h=100:color=black:t=fill,drawtext=text='$2':fontcolor=white:fontsize=48:x=(w-tw)/2:y=h*$3" \
+    -af "volume=3" -c:v libx264 -pix_fmt yuv420p -c:a aac "$Q/$1.mp4" 2>/dev/null
+  "$PYV" -I - "$Q/$1" <<'PY'
+import json, sys
+json.dump({"words": [{"word": " Hello", "start": 0.0, "end": 3.0}, {"word": " there", "start": 3.0, "end": 5.9}]}, open(sys.argv[1] + ".json", "w"))
+open(sys.argv[1] + ".srt", "w").write("1\n00:00:00,000 --> 00:00:05,900\nHello there\n")
+open(sys.argv[1] + ".edges.tsv", "w").write("range\tedge\tplanned\tused\tmoved_ms\tnote\n1\tstart\t0\t0\t+0\tstart of recording\n1\tend\t2\t2\t+0\tsnapped\n2\tstart\t4\t4\t+0\tsnapped\n2\tend\t8\t8\t+0\tend of recording\n")
+open(sys.argv[1] + ".removed.tsv", "w").write("start\tend\n")
+PY
+}
+cl good "HELLO THERE" 0.55 6; cl mid "HELLO THERE" 0.70 6; cl low "HELLO THERE" 0.86 6; cl other "ACME CORP" 0.86 6; cl short "HELLO THERE" 0.55 4
+crit() { # crit NAME [extra options]: run the checks without the speech step
+  local n="$1"; shift
+  "$BIN/critic-checks" "$Q/$n.mp4" --format reel --cut "$Q/$n.mp4" --no-listen --out "$Q/out-$n" "$@" >"$Q/$n.txt" 2>&1 || true
+}
+crit good & crit mid & crit low & crit other & crit short & wait
+want() { # want "label" NAME "regular expression"
+  if grep -qE "$3" "$Q/$2.txt"; then ok "$1"; else bad "$1"; grep -E '^(PASS|WARN|FAIL)|nknown|wrong' "$Q/$2.txt" | cut -c1-160 | sed 's/^/        /' || true; fi
+}
+want "critic passes a good reel: length of picture and sound" good "^PASS  picture and sound"
+want "critic passes a good reel: caption height" good "^PASS  caption height"
+want "critic passes a good reel: cut points" good "^PASS  cut points"
+want "critic passes a good reel: cut-out sounds" good "^PASS  cut-out sounds"
+want "critic passes a good reel: captions fit the video" good "^PASS  caption timing"
+want "critic fails a video whose sound is shorter than the picture" short "^FAIL  picture and sound"
+want "critic fails captions in the bottom 20%" low "^FAIL  caption height"
+if [ "$(grep -c "^WARN  caption height" "$Q/mid.txt")" = 1 ] && ! grep -q "^FAIL  caption height" "$Q/mid.txt"; then ok "critic warns once about captions between 20% and 35%"; else bad "caption height between 20% and 35%"; fi
+if grep -q "^WARN  safe area.*ACME" "$Q/other.txt" && ! grep -q "^FAIL  caption height" "$Q/other.txt"; then ok "other text low on the screen is still only a warning"; else bad "other text low on the screen"; fi
+# side files of the cut: a join with no quiet moment (1.5 s into the cut), a cut-out sound, captions of another cut
+for n in join sound wrongcap; do for x in mp4 json srt edges.tsv removed.tsv; do cp "$Q/good.$x" "$Q/$n.$x"; done; done
+printf 'range\tedge\tplanned\tused\tmoved_ms\tnote\n1\tstart\t0\t0\t+0\tstart of recording\n1\tend\t1.5\t1.5\t+0\tno quiet point\n2\tstart\t4\t4\t+0\tsnapped\n2\tend\t8.5\t8.5\t+0\tend of recording\n' > "$Q/join.edges.tsv"
+printf 'start\tend\n31.2\t31.6\n' > "$Q/sound.removed.tsv"
+printf '1\n00:00:01,000 --> 00:00:20,000\nHello there\n' > "$Q/wrongcap.srt"
+crit join & crit sound & crit wrongcap & wait
+want "critic warns about a cut with no quiet moment, with its time in the video" join "^WARN  cut points: .*0:01"
+want "critic passes on the cut-out sound in the agreed words" sound "^WARN  cut-out sounds: I cut out a sound at 0:31 of your recording that I couldn't match to any words. Please check it wasn't something you said."
+want "critic notices captions that belong to another cut" wrongcap "^WARN  caption timing"
+# face missing: made-up tracks, two samples a second
+"$PYV" -I - "$Q" <<'PY'
+import json, sys
+f = [{"x": .4, "y": .2, "w": .2, "h": .2, "roll": 0, "conf": .9}]
+def save(n, on, luma=150):
+    json.dump({"version": 1, "fps": 2, "samples": [{"t": i / 2, "luma": luma, "faces": f if o else []} for i, o in enumerate(on)]}, open(f"{sys.argv[1]}/f-{n}.json", "w"))
+save("ok", [1] * 6 + [0, 0] + [1] * 12); save("gone", [1] * 6 + [0] * 5 + [1] * 9); save("dark", [1] * 6 + [0] * 5 + [1] * 9, 25); save("none", [0] * 20)
+def words(n, text):
+    json.dump({"words": [{"word": " " + w, "start": i * .5, "end": i * .5 + .4} for i, w in enumerate(text.split())]}, open(f"{sys.argv[1]}/w-{n}.json", "w"))
+words("caps", "Hello, this is the clip number 4 and today we look at captions together")
+words("same", "hello this is a clip number four and today we looked at captions together")
+words("lost", "Hello this is the clip number 4 and captions together")
+PY
+hcheck() { # hcheck "label" "regular expression" helper arguments...
+  local l="$1" r="$2"; shift 2
+  if grep -qE "$r" <<<"$("$PYV" -I "$BIN/_sl.py" "$@" 2>&1 | tail -n 3)"; then ok "$l"; else bad "$l"; fi
+}
+hcheck "face check: a second without a face is fine" "^PASS\|face in picture" critic-face "$Q/f-ok.json"
+hcheck "face check: warns with the time when the face is gone for over 1 s" "^WARN\|face in picture\|.*0:03" critic-face "$Q/f-gone.json"
+hcheck "face check: in a dark picture it says too dark" "^WARN\|face in picture\|.*too dark" critic-face "$Q/f-dark.json"
+hcheck "face check: no face at all" "^WARN\|face in picture\|.*no face" critic-face "$Q/f-none.json"
+hcheck "caption words: different wording is not a missing word" "^PASS\|captions heard" critic-heard "$Q/w-caps.json" "$Q/w-same.json"
+hcheck "caption words: 3 or more in a row that aren't heard are listed with the time" "^WARN\|captions heard\|.*0:04.*today we look at" critic-heard "$Q/w-caps.json" "$Q/w-lost.json"
+crit good --talking-head
+want "critic --talking-head looks for the face in the video" good "^WARN  face in picture: .*no face"
+# Open Q #45: a refused output folder must not be created
+mkdir -p "$T/ws/projects/q45/raw"
+if "$BIN/critic-checks" "$Q/good.mp4" --out "$T/ws/projects/q45/raw/critic" >/dev/null 2>&1 || [ -e "$T/ws/projects/q45/raw/critic" ]; then bad "critic-checks leaves a folder in raw/ before refusing"; else ok "critic-checks refuses raw/ without creating a folder there"; fi
+
 # HDR phone video (HLG, BT.2020, 10-bit, like an iPhone in its default settings) gets normal colours from every
 # script that re-encodes it (Decision 84). Before, the output kept HDR tags on 8-bit video and the colours washed out.
 "$FF" -v error -y -f lavfi -i "smptehdbars=s=1080x1920:r=30:d=3" -f lavfi -i "sine=f=300:d=3" -vf "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,format=yuv420p,zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=arib-std-b67:p=bt2020:m=bt2020nc:r=tv,format=yuv420p10le" \

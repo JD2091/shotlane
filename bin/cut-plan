@@ -29,8 +29,9 @@ never cut off (speech tools mark word ends a little early). An edge with no quie
 stays where it was and is listed. Recordings with silent sound are cut exactly as planned.
 Joins fade over 15 ms, so they don't click. Edges are rounded to whole frames.
 
-Also writes next to the video: <name>.json (moved word timings), <name>.srt (captions) and
-<name>.edges.tsv (where each edge was planned, where it went, and why).
+Also writes next to the video: <name>.json (moved word timings), <name>.srt (captions),
+<name>.edges.tsv (where each edge was planned, where it went, and why) and <name>.removed.tsv
+(sounds as loud as speech that were cut out but match no word: noise, or words that were missed).
 Safe to run again. Never writes into raw/ or inbox/.
 USAGE
 }
@@ -105,7 +106,7 @@ trap 'rm -rf "$work"' EXIT
 hdr_setup "$src"
 summary="$("${CP[@]}" prepare --plan "$plan" --pre-filter "$HDR_VF" --duration "$dur" --fps "$fps" --audio "$audio" --words "$words" \
   --ffmpeg "$FFMPEG" ${nosnap[@]+"${nosnap[@]}"} --filter-out "$work/filter.txt" --words-out "$stem.json" --srt-out "$stem.srt" \
-  --edges-out "$stem.edges.tsv" 2>>"$SL_LOG")" \
+  --edges-out "$stem.edges.tsv" --removed-out "$stem.removed.tsv" 2>>"$SL_LOG")" \
   || die "$(tail -n 1 "$SL_LOG")"
 detail "plan=$plan source=$src fps=$fps duration=$dur $summary"
 
@@ -125,6 +126,9 @@ if [ "$flagged" != 0 ]; then
   say "$flagged edge(s) had no quiet moment nearby (speech, music or noise goes on), so they stay where planned:"
   awk -F'\t' '$6 == "no quiet point" { printf "  range %s %s at %.2f s\n", $1, $2, $3 }' "$stem.edges.tsv" | head -n 10 | while IFS= read -r l; do say "$l"; done
 fi
+awk -F'\t' 'NR > 1 { printf "%d:%02d\n", $1 / 60, $1 % 60 }' "$stem.removed.tsv" | head -n 10 | while IFS= read -r l; do
+  say "I cut out a sound at $l of your recording that I couldn't match to any words. Please check it wasn't something you said."
+done
 if grep -q '"words": null' <<<"$summary"; then
   say "No word timings were given, so the cut has no captions. Run transcribe on it if you need them."
 else
