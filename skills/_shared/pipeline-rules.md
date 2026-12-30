@@ -33,13 +33,13 @@ IDEA DISCOVERY (+ reference teardowns, YouTube signals) → [creator picks a top
 | Job | Tool |
 |---|---|
 | Trim, crop, merge, reframe, loudness, export | FFmpeg Skill plus `bin/export` |
-| Talking-head take → reel | ShotLane-native flow (planned; ideas from Ghost Editor, Decision 65) |
+| Talking-head take → reel | `skills/editor/references/talking-head.md`: `remove-silence`, `cut-plan`, `render-short --layout face` |
 | Long video → Shorts | ShotLane-native flow with `bin/render-short` (Decisions 57, 58) |
 | Titles, lower-thirds, callouts, intro and outro, thumbnails | HyperFrames templates |
 | Captions | `bin/transcribe` (glossary applied). Add-ons' captions are also corrected with the glossary |
 | Audio | `bin/clean-audio` |
 - Use templates rather than animating from scratch. Use the creator's own voice by default, and a local voice model or paid API only as the profile allows. A local voice model (`bin/voiceover`, VoiceStudio add-on) may only use the creator's own cloned voice, never anyone else's. No music by default.
-- Captions: `word-captions` (animated) by default for reels, plain captions for demos, and translated captions only for the languages in the profile.
+- Captions: `render-short` (burned in, word by word) by default for reels, plain captions for demos, and translated captions only for the languages in the profile.
 - Use `remove-silence` and `overlay-logo` as the profile sets. Stock B-roll and music only if the provider is on, with each clip approved and credited.
 - Render a low-resolution preview first. The **critic** runs on it and writes `qa.md`. Then the cut goes to the creator's approval card. Render the final only after the cut is approved.
 

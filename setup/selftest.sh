@@ -78,7 +78,7 @@ json.dump({"before_image": f"{t}/assets/logo.png", "after_image": f"{t}/assets/l
 PY
 
 # Every script answers --help
-for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short cut-plan face-track; do
+for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short cut-plan face-track find-stills; do
   check "$s --help" "$BIN/$s" --help
 done
 
@@ -558,6 +558,25 @@ want "critic --talking-head looks for the face in the video" good "^WARN  face i
 # Open Q #45: a refused output folder must not be created
 mkdir -p "$T/ws/projects/q45/raw"
 if "$BIN/critic-checks" "$Q/good.mp4" --out "$T/ws/projects/q45/raw/critic" >/dev/null 2>&1 || [ -e "$T/ws/projects/q45/raw/critic" ]; then bad "critic-checks leaves a folder in raw/ before refusing"; else ok "critic-checks refuses raw/ without creating a folder there"; fi
+
+# find-stills: dead time in silent screen recordings (Decision 83). type.mp4: a small square moves 0-2 s, nothing 2-6 s,
+# "typing" 6-10 s (a letter-sized mark every half second), nothing 10-14 s. Typing must never count as dead time.
+marks=""; for i in 0 1 2 3 4 5 6 7; do marks="$marks,drawbox=x=$((200 + i * 12)):y=300:w=8:h=16:color=white:t=fill:enable='gte(t,$(awk -v i="$i" 'BEGIN { print 6 + i / 2 }'))'"; done
+"$FF" -v error -y -f lavfi -i "color=c=0x20242c:s=1512x982:r=30:d=14" -f lavfi -i "color=c=white:s=16x16:r=30:d=14" -filter_complex "[0:v][1:v]overlay=x='100+200*min(t,2)':y=700:eval=frame${marks}[v]" -map "[v]" -c:v libx264 -pix_fmt yuv420p "$T/assets/type.mp4"
+check "find-stills on a silent recording" "$BIN/find-stills" "$T/assets/type.mp4"
+cp "$T/out.txt" "$T/stills.txt"
+if [ "$(grep -cE '^ *[0-9]+ +0:' "$T/stills.txt")" = 2 ] && grep -qE '^ *1 +0:02\.[0-3] +0:0(5\.[89]|6\.0)' "$T/stills.txt" && grep -qE '^ *2 +0:(09\.[4-7]|10\.0) +0:1[34]\.' "$T/stills.txt"; then ok "find-stills finds the still stretches, and typing or a moving cursor isn't one"; else bad "find-stills stretches"; sed 's/^/        /' "$T/stills.txt"; fi
+keep="$(sed -nE 's/^Suggested cut: --keep "(.*)"$/\1/p' "$T/stills.txt")"
+check "cut-plan accepts the suggested cut" "$BIN/cut-plan" "$T/assets/type.mp4" --keep "${keep:-none}" --out "$T/type-cut.mp4"
+if awk -v d="$(secs "$T/type-cut.mp4" 2>/dev/null || echo 0)" 'BEGIN { exit !(d > 7 && d < 8.6) }'; then ok "the suggested cut leaves a short still on each side"; else bad "suggested cut: $(secs "$T/type-cut.mp4" 2>/dev/null) s"; fi
+"$BIN/find-stills" "$T/assets/type.mp4" --leave-in 1 >"$T/stills-in.txt" 2>&1 || true
+if grep -qE '^Suggested cut: --keep "0-10' "$T/stills-in.txt"; then ok "find-stills --leave-in keeps a still the script needs"; else bad "find-stills --leave-in"; fi
+"$BIN/find-stills" "$T/assets/snap.mp4" >"$T/stills-snd.txt" 2>&1 || true
+if grep -q "has sound" "$T/stills-snd.txt" && ! grep -q "Suggested cut" "$T/stills-snd.txt"; then ok "find-stills suggests no cut when the recording has sound"; else bad "find-stills on a recording with sound"; fi
+"$BIN/find-stills" "$SCR" >"$T/stills-none.txt" 2>&1 || true
+if grep -q "No still stretch" "$T/stills-none.txt"; then ok "find-stills says when there is nothing to cut"; else bad "find-stills with nothing to cut"; fi
+# the reel route is wired into the skills
+if grep -q 'references/talking-head.md' "$REPO/skills/editor/SKILL.md" && [ -s "$REPO/skills/editor/references/talking-head.md" ] && ! grep -rqE 'word-captions.*(default for reels|by default for reels)' "$REPO/skills"; then ok "the editor skill has the talking-head route, with render-short captions as the reel default"; else bad "the editor skill's talking-head route"; fi
 
 # HDR phone video (HLG, BT.2020, 10-bit, like an iPhone in its default settings) gets normal colours from every
 # script that re-encodes it (Decision 84). Before, the output kept HDR tags on 8-bit video and the colours washed out.

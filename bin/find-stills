@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Find dead time in a silent screen recording: stretches where nothing on the screen changes.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: find-stills <recording> [--min SECONDS] [--leave SECONDS] [--leave-in N,N,...]
+
+Lists the stretches where nothing on the screen changes, and suggests a cut for cut-plan.
+It only looks. Nothing is cut until the creator agrees. A moving cursor, typing or a blinking
+text cursor counts as change, so those stretches are never listed.
+For silent screen recordings. With sound, it lists the stretches but suggests no cut.
+
+Options:
+  --min SECONDS    Shortest still stretch to list (default 2)
+  --leave SECONDS  How much stillness to leave on each side of a cut (default 0.5)
+  --leave-in N,N   Numbers from the list that should stay in, for example a still the script needs
+  -h, --help       Show this help
+USAGE
+}
+
+in="" min=2 leave=0.5 leavein=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --min) need_value "$@"; min="$2"; shift 2 ;;
+    --leave) need_value "$@"; leave="$2"; shift 2 ;;
+    --leave-in) need_value "$@"; leavein="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$in" ] || usage_error "Only one recording at a time."; in="$1"; shift ;;
+  esac
+done
+[ -n "$in" ] || { usage >&2; exit 2; }
+for v in "$min" "$leave"; do [[ "$v" =~ ^[0-9]+(\.[0-9]+)?$ ]] || usage_error "--min and --leave need a number of seconds."; done
+[[ "$leavein" =~ ^[0-9,]*$ ]] || usage_error "--leave-in needs numbers from the list, like 1,3."
+sl_init find-stills
+need_tools ffmpeg python
+need_file "$in"
+has_stream "$in" video || die "This file has no picture: $in"
+dur="$(duration_of "$in")"
+sound=0
+if has_stream "$in" audio; then
+  # louder than -50 dB anywhere = real sound (the same limit cut-plan uses for silent recordings)
+  peak="$("$FFMPEG" -nostdin -hide_banner -i "$in" -vn -af volumedetect -f null - 2>&1 | sed -nE 's/.*max_volume: (-?[0-9.inf]+) dB.*/\1/p' | tail -n 1)"
+  if awk -v p="${peak:--91}" 'BEGIN { exit !(p != "-inf" && p > -50) }'; then sound=1; fi
+fi
+out="$("$PY" -I "$BIN_DIR/_stills.py" "$FFMPEG" "$in" "$dur" "$min" "$leave" "$leavein" "$sound" 2>>"$SL_LOG")" || die "I couldn't look through this recording."
+say "$out"
