@@ -28,17 +28,18 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - Open Q #45 fixed: a refused output folder is no longer created in `raw/`.
 - Critic skill, `checks.md` and `edit-plan.md` updated.
 - Tests first: 24 new checks (384 -> 408), all failing before the code. Full selftest 408 passed, 0 failed. Shellcheck clean.
+- Follow-up (Decision 90): a cut-out sound right after a word is now listed too. One more check (409), shown to fail on the old code. In 273 simulated missed words, 121 were cut and 120 of those gave a warning (116 listed with a time, 58 before).
 - **Real check:** clips 1, 4, 5 and 7 through the whole chain (`remove-silence --min-ms 450`, `render-short --layout face`, `export --preview`, `critic-checks`), and the clip 6 reel. No false FAIL (clip 6 failed on loudness, rightly: it was never cleaned). Warnings checked one by one: the missing face in clip 4 was real (head down), the cut-out sounds were the known noise (clip 4) and half take (clip 5), the caption height warning in clip 5 was false (a comma in the text reader's box), fixed with a 1.5% allowance.
 **Not done / carried over:**
-- 5b: skill wiring, `find-stills`, a full reel through the skills. Open Q #53 first.
+- 5b: skill wiring, `find-stills`, a full reel through the skills.
 - "captions heard" listed "I'm not sure" in clip 1. Not checked by ear; the speech tool probably skipped it the second time.
 **Versions installed / pinned:**
 - None.
 **Decisions:** (also added to DECISIONS.md)
-- 89 split of step 5, reel pauses, which checks fail and which warn, card wording.
+- 89 split of step 5, reel pauses, which checks fail and which warn, card wording. 90 sounds without words are cut and always listed.
 **Problems / workarounds:**
-- 0.45 s pauses can cut through sound where the speech tool shows a gap that isn't there (Open Q #53).
-**Next step:** Jeet's answer on Open Q #53, then 6e step 5b, starting with that fix (failing test first).
+- A sound the speech tool gives no word to is cut, whatever it is (Open Q #53, closed by Decision 90).
+**Next step:** 6e step 5b: write `skills/editor/references/talking-head.md` (clean sound, cut pauses with `--min-ms 450`, fix caption words, `render-short --layout face`, preview, `critic-checks --cut --talking-head`), then `render-short` as the reel default, `find-stills`, and one full reel through the skills (clip 5 will do).
 
 ---
 
