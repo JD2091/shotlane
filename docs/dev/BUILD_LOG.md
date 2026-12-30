@@ -27,21 +27,21 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - `bin/find-stills` (with `bin/_stills.py`): lists dead time in silent recordings and suggests a `--keep` cut. It never cuts, and suggests nothing when the recording has sound. On the real Finder recording: 3 stretches, 5.5 s to save.
 - Editor `allowed-tools`: `cut-plan`, `find-stills`. Terminal Debt 11 and 12 fixed.
 - Tests first: 8 new checks, all failing before the code; 418 in all, 0 failed. Shellcheck clean.
+- Follow-up: a final from a working file is named after the project (`clip5-reel.mp4`, was `reel-reel.mp4`). Two more checks (420 in all).
 - **Real check:** clip 5 from the inbox to the final render, following the skills, with Jeet approving the script and the cut in the Studio. 1:19 became 0:17, 1080x1920. The critic had nothing to fix on the preview or the final.
 **Not done / carried over:**
 - The 0.45 s pause step had nothing to cut in this reel (leaving out the repeats had removed the long gaps). It ran on clips 1, 4, 5 and 7 in step 5a.
 - `find-stills` hasn't been used in a full silent-recording edit yet.
-- `export` names the final after its input, so `work/reel.mp4` becomes `exports/reel-reel.mp4`. Works, but not a nice name for a creator.
 - The final was rendered on Jeet's request in chat; the "Render final" button in the Studio was not used.
 **Versions installed / pinned:**
 - None.
 **Decisions:** (also added to DECISIONS.md)
-- 91 own still finder instead of `freezedetect`; transcribe again after the cut.
+- 91 own still finder instead of `freezedetect`; transcribe again after the cut. 92 order: 6e stages B and C, R1 to R4, then Phase 7.
 **Problems / workarounds:**
 - Whisper loses full stops on a long recording with repeats: transcribe the cut again.
 - Every glossary line changes Whisper's prompt and so its style: an unneeded line (`RAW => raw`) turned full stops into commas. The guide says to add only words that are really wrong.
 - Whisper added a "The" to a take that starts at "hardest". The guide warns about it.
-**Next step:** plan 6e stage B (many takes) or go to Phase 7 (`/setup` wizard): Jeet decides.
+**Next step:** 6e stage B, step 6: write the failing selftest for `bin/find-takes` (one sentence spoken three times, one cut short), once Jeet has approved the plan. Clip 5 is the real test: its take at 0:35 has no "The", and the full transcript of the raw file misses that take completely.
 
 ---
 
