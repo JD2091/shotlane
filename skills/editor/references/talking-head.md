@@ -10,6 +10,7 @@ For one recording of the creator talking to the camera. Work in the project fold
    - **Speech that isn't in the script:** check it for a retake in other words. If the creator wants that version, change the script first (it needs a new approval), then run `find-takes` again.
    - Choose by ID only. Never work out times yourself. Keep the suggestion unless you have a reason you can name.
    Then `find-takes work/clean.mp4 --pick suggested` (or `--pick s2-a,s5-c` for the ones you change), and `cut-plan --plan work/cut.plan.json`, which writes `work/cut.mp4`. Tell the creator every sentence it says is NOT in the cut.
+   `--pick` also writes `takes.md`, which the creator sees on the cut card. Never edit it by hand.
    If there is one take of everything and no other speech, skip the cut, and use `work/clean.mp4` and `captions/clean.json` below.
 4. **Get the words of the cut, and fix them now:** `transcribe work/cut.mp4`, which writes `captions/cut.json` and `.srt`. Always do this after a cut: on a long recording with repeats the speech tool can stop writing full stops, and the captions need them to keep sentences apart.
    Compare `captions/cut.srt` with the approved script. The captions get burned into the picture, so a wrong word can't be fixed later. For a misheard name, copy the profile's `glossary.txt` to `work/glossary.txt`, add a line `wrong => Right`, and run `transcribe` again with `--glossary work/glossary.txt`. Add only words that are really wrong: every line can change how the speech tool writes the rest, and capitals don't matter because the captions are all capitals. Then check the full stops again.
@@ -22,6 +23,10 @@ For one recording of the creator talking to the camera. Work in the project fold
 8. **Critic:** hand over with `--cut work/tight.mp4 --talking-head`.
 
 Tell the creator every sound the scripts say they cut out "that I couldn't match to any words", with its time. If it was speech, put it back: choose the take that has it in step 3 (or add its range to the plan's times with `cut-plan --keep`) and carry on from there.
+
+**The creator asks for another take** (a note on the cut card, like "sentence 2, take B", which is `s2-b`):
+1. Run `find-takes work/clean.mp4 --pick ...` with **every** change so far, not only the new one. It puts each sentence you don't name back to the suggested take. `takes.md` shows the earlier changes ("picked instead of", "Left out on purpose"). If it prints UNDONE and the creator didn't ask for that, run it again with those named too.
+2. Run `cut-plan --plan work/cut.plan.json`, then steps 4 to 8 again. The cut card stays hidden until the new preview exists, and then needs a new approval.
 
 If something is wrong in the reel, go back to the step that made it and run the later steps again. Never run `remove-silence` or `transcribe` on `work/reel.mp4` to fix it.
 

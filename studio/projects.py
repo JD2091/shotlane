@@ -64,7 +64,7 @@ def info(ws, slug):
     elif has("script.md"):
         if cards["script"] != "approved":
             stage = "script-approval"
-        elif not has("exports/preview.mp4"):
+        elif cards["cut"] == "not-ready":
             stage = "recording-editing"
         elif cards["cut"] != "approved":
             stage = "cut-approval"

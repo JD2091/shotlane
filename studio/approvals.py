@@ -14,7 +14,7 @@ import time
 # Other files are included when they exist.
 CARDS = {
     "script": {"title": "Script", "files": ["script.md", "shotlist.md"]},
-    "cut": {"title": "Cut", "files": ["exports/preview.mp4", "qa.md", "script.md", "credits.md"]},
+    "cut": {"title": "Cut", "files": ["exports/preview.mp4", "takes.md", "qa.md", "script.md", "credits.md"]},
 }
 
 _lock = threading.Lock()
@@ -39,6 +39,10 @@ def card_files(proj, kind):
     names = CARDS[kind]["files"]
     first = os.path.join(proj, names[0])
     if not os.path.isfile(first):
+        return None
+    # Another take was chosen, but the preview still shows the old one: no card until the new preview is there.
+    takes = os.path.join(proj, "takes.md")
+    if kind == "cut" and os.path.isfile(takes) and os.stat(takes).st_mtime_ns > os.stat(first).st_mtime_ns:
         return None
     return {n: sha256_file(os.path.join(proj, n)) for n in names if os.path.isfile(os.path.join(proj, n))}
 

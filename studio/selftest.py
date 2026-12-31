@@ -194,6 +194,36 @@ try:
     check("credits.md is part of the cut card", "credits.md" in (approvals.card_files(proj, "cut") or {}))
     os.remove(os.path.join(proj, "credits.md"))
 
+    # takes.md on the cut card (6e step 7)
+    def cut_card():
+        cards = [c for c in jreq(port, "GET", "/api/project/demo")[1]["cards"] if c["kind"] == "cut"]
+        return cards[0] if cards else None
+
+    def write(name, data, at):
+        with open(os.path.join(proj, name), "wb") as f:
+            f.write(data)
+        os.utime(os.path.join(proj, name), (at, at))
+
+    write("exports/preview.mp4", b"first cut", 1000)
+    jreq(port, "POST", "/api/project/demo/approve", {"kind": "script"}, token=token)
+    st, _ = jreq(port, "POST", "/api/project/demo/approve", {"kind": "cut"}, token=token)
+    card = cut_card()
+    check("a project without takes.md has the same cut card as before", st == 200 and card["status"] == "approved" and "takes.md" not in card["texts"])
+    write("takes.md", b"Used: take A\n", 900)
+    card = cut_card()
+    check("the cut card shows takes.md", card["texts"].get("takes.md") == "Used: take A\n" and "takes.md" in [f["path"] for f in card["files"]])
+    jreq(port, "POST", "/api/project/demo/approve", {"kind": "cut"}, token=token)
+    check("a cut with takes.md can be approved", cut_card()["status"] == "approved")
+    write("takes.md", b"Used: take B\n", 2000)
+    st, _ = jreq(port, "POST", "/api/project/demo/approve", {"kind": "cut"}, token=token)
+    st2, _ = jreq(port, "POST", "/api/project/demo/render-final", {}, token=token)
+    check("after a take changed, the old video can't be approved or rendered", cut_card() is None and st == 400 and st2 == 400)
+    p = jreq(port, "GET", "/api/projects")[1]["projects"][0]
+    check("the project then waits for a new cut, not for the creator", p["stage"] == "recording-editing" and p["waiting_on_you"] == [])
+    write("exports/preview.mp4", b"second cut", 3000)
+    check("the new preview brings the card back, and the approval no longer counts", (cut_card() or {}).get("status") == "stale")
+    os.remove(os.path.join(proj, "takes.md"))
+
     srv.shutdown()
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
