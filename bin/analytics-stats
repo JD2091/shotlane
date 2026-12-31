@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Numbers for the monthly review, from a YouTube Studio CSV export.
+# Numbers for the monthly review, from a YouTube Studio CSV export or a table of Instagram numbers.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=_lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
@@ -7,17 +7,29 @@ set -euo pipefail
 usage() {
   cat <<'USAGE'
 Usage: analytics-stats <export.csv> [--out FILE] [--min N] [--retention FILE --script FILE [--video-seconds N]]
+                       [--projects DIR [--matches FILE]]
+       analytics-stats --instagram <reels.csv> [--out FILE] [--min N] [--projects DIR]
 
 Reads a YouTube Studio content export (CSV) and prints the numbers for the monthly review:
 medians, top and bottom videos by click-through rate, share of the video watched and views,
 views outliers, and a small-sample warning. Column names are matched loosely, and any
 column it can't find is listed under "columns_missing" (nothing is made up).
 
-Needs at least 8 videos, so patterns don't mislead. Stops with a plain message if there are fewer.
+Needs at least 8 long videos or 8 Shorts, so patterns don't mislead. Stops with a plain message if there
+are fewer. With enough Shorts but too few long videos, the numbers are about the Shorts only.
+
+With --instagram, reads a table the creator's own numbers were typed into (columns: reel, project, viewers,
+shares, follows, skip_rate) and works out shares and follows per 100 people reached, and the share still
+watching at 3 seconds. Needs at least 8 reels. Missing numbers are listed, never guessed.
 
 Options:
   --out FILE             Write the numbers to a file (default: print them)
   --min N                Fewest videos needed (default 8)
+  --instagram FILE       Instagram numbers instead of a YouTube export
+  --projects DIR         Also group the videos by the hook pattern saved in each project (hook-options.md).
+                         Numbers are shown only when 2 patterns have 3 videos each. Never a score
+  --matches FILE         Which video belongs to which project, for titles that changed
+                         (CSV: video, project. The video is its id or title, the project can be "none")
   --retention FILE       One video's audience-retention numbers (CSV: position, percent kept)
   --script FILE          That video's script.md, to show the drop-off for each beat
   --video-seconds N      Length of that video (needed when positions are percentages)
@@ -26,7 +38,7 @@ Options:
 USAGE
 }
 
-csv="" out="" min="" demo=0 ret="" scr="" vsec=""
+csv="" out="" min="" demo=0 ret="" scr="" vsec="" ig="" projects="" matches=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) need_value "$@"; out="$2"; shift 2 ;;
@@ -34,29 +46,58 @@ while [ $# -gt 0 ]; do
     --retention) need_value "$@"; ret="$2"; shift 2 ;;
     --script) need_value "$@"; scr="$2"; shift 2 ;;
     --video-seconds) need_value "$@"; vsec="$2"; shift 2 ;;
+    --instagram) need_value "$@"; ig="$2"; shift 2 ;;
+    --projects) need_value "$@"; projects="$2"; shift 2 ;;
+    --matches) need_value "$@"; matches="$2"; shift 2 ;;
     --demo) demo=1; shift ;;
     -h|--help) usage; exit 0 ;;
     -*) usage_error "Unknown option: $1" ;;
     *) [ -z "$csv" ] || usage_error "Only one export file at a time."; csv="$1"; shift ;;
   esac
 done
-[ -n "$csv" ] || { usage >&2; exit 2; }
+[ -n "$csv$ig" ] || { usage >&2; exit 2; }
+[ -z "$csv" ] || [ -z "$ig" ] || usage_error "Give a YouTube export or --instagram, not both."
+[ -z "$ig" ] || [ -z "$ret$scr$vsec$matches" ] || usage_error "--retention, --script, --video-seconds and --matches are for a YouTube export."
+[ -z "$matches" ] || [ -n "$projects" ] || usage_error "--matches needs --projects."
 sl_init analytics-stats
 need_tools python
-need_file "$csv"
-args=(--csv "$csv")
-[ -z "$min" ] || args+=(--min "$min")
-[ "$demo" = 0 ] || args+=(--demo)
-[ -z "$ret" ] || { need_file "$ret"; args+=(--retention "$ret"); }
-[ -z "$scr" ] || { need_file "$scr"; args+=(--beats "$scr"); }
-[ -z "$vsec" ] || args+=(--video-seconds "$vsec")
+need_file "$csv$ig"
+[ -z "$projects" ] || [ -d "$projects" ] || die "I can't find the projects folder: $projects"
+[ -z "$matches" ] || need_file "$matches"
 
-rc=0
-res="$("$PY" -I "$HELPER" analytics-stats "${args[@]}")" || rc=$?
-if [ "$rc" -ne 0 ]; then
-  msg="$(printf '%s' "$res" | "$PY" -I -c 'import json,sys; print(json.load(sys.stdin).get("error",""))' 2>/dev/null || true)"
-  [ -n "$msg" ] || msg="I could not read this export."
-  die "$msg"
+review() { # review <arguments for _review.py>; prints the numbers, or stops with its one plain sentence
+  local msg
+  if "$PY" -I "$BIN_DIR/_review.py" "$@" 2>>"$SL_LOG"; then return 0; fi
+  msg="$(tail -n 1 "$SL_LOG")"
+  case "$msg" in "review: "*) die "${msg#review: }" ;; *) die "I couldn't work out these numbers. If this keeps happening, run /doctor." ;; esac
+}
+
+if [ -n "$ig" ]; then
+  args=("$ig")
+  [ -z "$min" ] || args+=(--min "$min")
+  [ "$demo" = 0 ] || args+=(--demo)
+  [ -z "$projects" ] || args+=(--projects "$projects")
+  res="$(review instagram "${args[@]}")"
+else
+  args=(--csv "$csv")
+  [ -z "$min" ] || args+=(--min "$min")
+  [ "$demo" = 0 ] || args+=(--demo)
+  [ -z "$ret" ] || { need_file "$ret"; args+=(--retention "$ret"); }
+  [ -z "$scr" ] || { need_file "$scr"; args+=(--beats "$scr"); }
+  [ -z "$vsec" ] || args+=(--video-seconds "$vsec")
+
+  rc=0
+  res="$("$PY" -I "$HELPER" analytics-stats "${args[@]}")" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    msg="$(printf '%s' "$res" | "$PY" -I -c 'import json,sys; print(json.load(sys.stdin).get("error",""))' 2>/dev/null || true)"
+    [ -n "$msg" ] || msg="I could not read this export."
+    die "$msg"
+  fi
+  if [ -n "$projects" ]; then
+    args=(--csv "$csv" --projects "$projects")
+    [ -z "$matches" ] || args+=(--matches "$matches")
+    res="$(review hooks <(printf '%s' "$res") "${args[@]}")"
+  fi
 fi
 if [ -n "$out" ]; then
   refuse_protected_output "$out"

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Check the post text in publish.md: characters, hashtags, calls to action, chapters and the opening words.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: check-post <publish.md>
+
+Checks the text for each platform before the creator pastes it:
+  - the number of characters and hashtags, against the platform's own limits
+  - a character count written under the text that is wrong
+  - more than one call to action (LinkedIn, Instagram and platforms it has no rules for)
+  - YouTube chapters that YouTube would not show
+It also shows roughly the first 125 characters, which is about what a reader sees before "more".
+
+It never scores a post, never changes a file and never sends anything anywhere.
+Calls to action: it knows cta_options from the profile in any language, and common English ones.
+It says so when a text is in another language and has to be read by a person or by Claude.
+
+  -h, --help   Show this help
+
+Exit code: 0 = ready (there may be things to look at), 3 = something to fix, 1 = something went wrong.
+USAGE
+}
+
+file=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$file" ] || usage_error "Give one file."; file="$1"; shift ;;
+  esac
+done
+[ -n "$file" ] || { usage >&2; exit 2; }
+sl_init check-post
+need_tools python
+need_file "$file"
+
+rc=0
+"$PY" -I "$BIN_DIR/_post.py" "$file" --ctas <(profile_get cta_options "") 2>>"$SL_LOG" || rc=$?
+case "$rc" in
+  0|3) exit "$rc" ;;
+  *) msg="$(tail -n 1 "$SL_LOG")"
+     case "$msg" in "post: "*) die "${msg#post: }" ;; *) die "I couldn't check this text. If this keeps happening, run /doctor." ;; esac ;;
+esac

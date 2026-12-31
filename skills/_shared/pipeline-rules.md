@@ -47,18 +47,18 @@ IDEA DISCOVERY (+ reference teardowns, YouTube signals) → [creator picks a top
 
 ## Stage 4: Publisher (manual upload)
 - **Never upload, post or schedule anything.** The creator uploads.
-- `publish.md`, per platform in the profile:
+- `publish.md`, per platform in the profile, counted by `check-post` and not by eye:
   - **LinkedIn:** at most 1,300 characters, a hook in the first 2 lines, 3 hashtags at most, no engagement bait
-  - **YouTube:** title of at most 60 characters, chapters from the script beats, and tags
+  - **YouTube:** title of at most 60 characters, chapters from the script beats (only where each lasts 10 seconds or more), and tags
   - **Instagram:** caption plus 5 hashtags at most
   - Thumbnail text (4 words at most) plus the rendered thumbnail, and alt text for GIFs
   - Optional blog or newsletter draft, plus `credits.md` (stock clips and music, with attribution)
 - Final exports come from the presets.
 
 ## Monthly analytics review
-- Only once 8–10 videos have been published. Inputs: the YouTube Studio export, optional LinkedIn figures, plus each project's `publish.md` and `script.md`.
+- Only once 8–10 videos have been published. Inputs: the YouTube Studio export, Instagram numbers the creator supplies, optional LinkedIn figures, plus each project's `publish.md` and `script.md`.
 - All maths in code (Python or `jq`).
-- Covers: top and bottom videos (retention and click-through rate before views), patterns (with small-sample caveats), retention drop-off against the script beats, 3–5 recommendations, 2–3 single-variable experiments and a backlog re-score.
+- Covers: top and bottom videos (retention and click-through rate before views), patterns (with small-sample caveats), hook patterns from each project's `hook-options.md` (grouped, never scored), retention drop-off against the script beats, 3–5 recommendations, 2–3 single-variable experiments and a backlog re-score.
 - Outputs: `analytics/reviews/YYYY-MM.md`, plus 3–5 dated bullet points in `learnings.md` (kept under 50 lines).
 - No revenue projections. Never optimise for views at the expense of accuracy or credibility.
 

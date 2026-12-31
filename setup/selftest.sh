@@ -1300,6 +1300,264 @@ then ok "analytics-stats maps retention onto the script beats"; else bad "retent
 printf 'Content,Foo\nx,1\n' > "$T/bad.csv"
 if "$BIN/analytics-stats" "$T/bad.csv" --demo >/dev/null 2>&1; then bad "analytics-stats rejects an unknown export layout"; else ok "analytics-stats rejects an unknown export layout"; fi
 
+# --- R2: post text, hook patterns, Instagram numbers (Decision 97) ---
+RW="$T/r2-ws"; mkdir -p "$RW/profile" "$RW/projects"
+printf 'voice_and_tone:\n  language: en\ncta_options:\n  - "Follow for more bread"\n  - "मुझे फॉलो करें"\n' > "$RW/profile/profile.yaml"
+r2_test() { # r2_test "label" <<python; gets the functions of _post.py and _review.py
+  local label="$1"
+  { printf 'import sys\nsys.path.insert(0, sys.argv[1])\nT = sys.argv[2]\nfrom _post import *\nfrom _review import *\n'; cat; } > "$T/r2-unit.py"
+  if "$PYV" -I "$T/r2-unit.py" "$BIN" "$T" >"$T/r2-unit.txt" 2>&1; then ok "$label"; else bad "$label"; tail -n 4 "$T/r2-unit.txt" | sed 's/^/        /'; fi
+}
+post() { SHOTLANE_WORKSPACE="$RW" "$BIN/check-post" "$@"; }
+post_case() { # post_case "label" <expected exit code> <text expected in the output> < publish.md
+  local label="$1" want="$2" text="$3" rc=0
+  cat > "$RW/publish.md"
+  post "$RW/publish.md" >"$T/post.txt" 2>&1 || rc=$?
+  if [ "$rc" = "$want" ] && grep -qF -- "$text" "$T/post.txt"; then ok "$label"; else bad "$label (exit $rc)"; sed 's/^/        /' "$T/post.txt"; fi
+}
+check "check-post --help" "$BIN/check-post" --help
+r2_test "check-post counts emoji the cautious way, and Hindi and Japanese character by character" <<'PY'
+assert characters("abc") == 3 and characters("नमस्ते") == 6 and characters("日本語") == 3
+assert characters("👍") == 2 and characters("👨‍👩‍👧") == 8 and characters("🇮🇳") == 4
+assert characters("a\r\nb") == 3, "a line break is one character"
+PY
+r2_test "check-post counts hashtags in any script, and not links" <<'PY'
+assert hashtags("#bread #रोटी ＃パン #2026 #a_b") == 5
+assert hashtags("https://example.com/#top example.com/page#part C# is a language, # alone") == 0
+assert hashtags("#one#two") == 2
+PY
+r2_test "check-post finds each call to action once" <<'PY'
+own = ["Follow for more bread", "मुझे फॉलो करें"]
+def n(t): return len(calls(t, own))
+assert n("Cold kitchens make flat bread. Follow for more bread.") == 1, "the profile's own words are one, not two"
+assert n("Follow for more bread. Link in bio.") == 2
+assert n("Follow for more bread!\nFOLLOW FOR MORE BREAD") == 2
+assert n("Like, comment and subscribe!") == 3
+assert n("Save this for later and share it with a friend.") == 2
+assert n("यह रोटी देखिए। मुझे फॉलो करें। मुझे फॉलो करें।") == 2
+assert n("I follow this recipe every week. The comments were kind. People like the crust.") == 0
+assert n("Don't follow this advice blindly.") == 0
+assert n("Use a pan like this. Turn it like, a quarter turn. I show how to follow along.") == 0
+assert n("Double tap if you agree. Check the link below.") == 2
+PY
+r2_test "check-post knows when it can't read the language" <<'PY'
+assert not english("Mi cocina estaba fría y el pan no subía. Sígueme para más recetas de pan.")
+assert not english("आज मैं रोटी बना रही हूँ। कृपया चैनल को सब्सक्राइब करें।")
+assert english("My kitchen was cold and the bread did not rise. Here is what I changed.")
+PY
+r2_test "check-post checks chapters the way YouTube describes them" <<'PY'
+assert chapter_problems("Hi\n0:00 Start\n0:10 Mix\n1:05 Bake") == []
+assert chapter_problems("no chapters here, only 5:30 in the text") == []
+assert any("10 seconds" in p for p in chapter_problems("0:00 Hook\n0:05 Problem\n0:15 Build"))
+assert any("0:00" in p for p in chapter_problems("0:03 Hook\n0:20 Mix\n0:50 Bake"))
+assert any("three" in p for p in chapter_problems("0:00 Hook\n0:20 Mix"))
+assert any("order" in p for p in chapter_problems("0:00 A\n0:40 B\n0:20 C"))
+PY
+r2_test "check-post counts YouTube tags with their separators and quotes" <<'PY'
+assert tag_characters("bread, sourdough bread") == 5 + 1 + 15 + 2
+PY
+post_case "check-post passes a good post" 0 "Ready to paste" <<'MD'
+## LinkedIn
+```text
+My kitchen was cold and the bread stayed flat. #bread
+```
+53 characters
+MD
+post_case "check-post catches a wrong character count" 3 "says 60 characters, but it is 53" <<'MD'
+## LinkedIn
+```text
+My kitchen was cold and the bread stayed flat. #bread
+```
+60 characters
+MD
+post_case "check-post warns about a second call to action, without blocking" 0 "2 calls to action" <<'MD'
+## Instagram
+```text
+My kitchen was cold and the bread stayed flat. Follow for more bread. Save this for later.
+```
+90 characters
+MD
+post_case "check-post stops six hashtags on Instagram" 3 "6 hashtags" <<'MD'
+## Instagram
+```text
+Flat bread? #a #b #c #d #e #f
+```
+29 characters
+MD
+post_case "check-post says when it can't look for a call to action" 0 "Read this one yourself" <<'MD'
+## Instagram (Spanish)
+```text
+Mi cocina estaba fría y el pan no subía. Sígueme para más recetas de pan.
+```
+73 characters
+MD
+post_case "check-post gives a count for a platform it has no rules for" 0 "no limit known" <<'MD'
+## Mastodon
+```text
+Flat bread is a cold kitchen.
+```
+29 characters
+MD
+post_case "check-post doesn't count calls to action on YouTube" 0 "Ready to paste" <<'MD'
+## YouTube
+### Title
+```text
+Why your bread is flat
+```
+22 characters
+### Description
+```text
+Subscribe for more. Download the recipe.
+```
+40 characters
+### Tags
+```text
+bread, sourdough bread
+```
+23 characters
+
+## Thumbnail text
+Cold kitchen
+MD
+post_case "check-post stops chapters that are too short" 3 "10 seconds" <<'MD'
+## YouTube
+### Description
+```text
+0:00 Hook
+0:05 Problem
+0:15 Build
+```
+33 characters
+MD
+post_case "check-post won't pass a section with no text block" 3 "text block" <<'MD'
+## LinkedIn
+My kitchen was cold.
+MD
+post_case "check-post won't pass a block that never ends" 3 "never ends" <<'MD'
+## LinkedIn
+```text
+My kitchen was cold.
+MD
+post_case "check-post shows the opening text a reader sees" 0 "before \"more\"" <<'MD'
+## Instagram
+```text
+My kitchen was cold and the bread stayed flat.
+```
+46 characters
+MD
+"$PYV" -I - "$RW" <<'PY'
+import sys
+t = "a" * 2201
+open(sys.argv[1] + "/long.md", "w").write(f"## Instagram\n```text\n{t}\n```\n2201 characters\n")
+t = "a " * 700
+open(sys.argv[1] + "/advice.md", "w").write(f"## LinkedIn\n```text\n{t}b\n```\n1401 characters\n")
+PY
+rc=0; post "$RW/long.md" >"$T/post.txt" 2>&1 || rc=$?
+if [ "$rc" = 3 ] && grep -q "2,200" "$T/post.txt"; then ok "check-post stops a caption over the platform's limit"; else bad "check-post over the limit (exit $rc)"; fi
+if post "$RW/advice.md" >"$T/post.txt" 2>&1 && grep -q "1,300" "$T/post.txt"; then ok "check-post only warns over ShotLane's own shorter length"; else bad "check-post advice length"; fi
+printf '# publish\n' > "$RW/none.md"
+if post "$RW/none.md" >/dev/null 2>&1; then bad "check-post must refuse a file with no platforms"; else ok "check-post refuses a file with no platforms"; fi
+
+# hook patterns: from hook-options.md, and older projects without one still work
+r2_test "the picked hook pattern is read from hook-options.md" <<'PY'
+import os
+def hook(text):
+    d = f"{T}/hook-p"; os.makedirs(d, exist_ok=True)
+    open(d + "/hook-options.md", "w").write(text)
+    return hook_pattern(d)
+assert hook("x\n\nPicked: 3. The mistake I made\n") == "The mistake I made"
+assert hook("- **Picked:** 3\n") == "The mistake I made"
+assert hook("Picked: the mistake i made\n") == "The mistake I made"
+assert hook("Picked: 1. The wrong suspect\nPicked: 4. Side by side\n") == "Side by side", "the last pick counts"
+assert hook("Picked: 1. The wrong suspect + 4. Side by side\n") == MIXED
+assert hook("Picked: own words\n") == OWN
+assert hook("Picked: 40. Something else\n") == NOT_RECORDED
+assert hook("Three hooks, no pick line\n") == NOT_RECORDED
+assert hook_pattern(f"{T}/no-such-project") == NOT_RECORDED
+PY
+"$PYV" -I - "$RW" <<'PY'
+import os, sys
+ws = sys.argv[1]
+rows = ["Content,Video title,Video publish time,Duration,Views,Average percentage viewed (%)"]
+hooks = ["3. The mistake I made"] * 3 + ["4. Side by side"] * 3 + ["9. I tried it", None]
+for i, h in enumerate(hooks, 1):
+    d = f"{ws}/projects/p{i}"; os.makedirs(d, exist_ok=True)
+    open(d + "/publish.md", "w").write(f"## YouTube\n### Title\n```text\nVideo {i}\n```\n7 characters\n")
+    if h: open(d + "/hook-options.md", "w").write(f"Picked: {h}\n")
+    rows.append(f'v{i},Video {i},"Dec {i}, 2026",30,{i}00,{i}0')
+open(f"{ws}/shorts.csv", "w").write("\n".join(rows + ['v9,Renamed later,"Dec 9, 2026",40,900,90']) + "\n")
+open(f"{ws}/few.csv", "w").write("\n".join(rows[:5]) + "\n")
+open(f"{ws}/video-projects.csv", "w").write("video,project\nv9,p7\n")
+r = ["reel,project,viewers,shares,follows,skip_rate"]
+for i in range(1, 9):
+    r.append(f"Reel {i},p{i},{i}000,{i * 10},{0 if i == 8 else i * 2},{20 + i}")
+open(f"{ws}/reels.csv", "w").write("\n".join(r) + "\n")
+r[1] = "Reel 1,p1,1000,,abc,"
+open(f"{ws}/gaps.csv", "w").write("\n".join(r) + "\n")
+PY
+stats() { SHOTLANE_WORKSPACE="$RW" "$BIN/analytics-stats" "$@"; }
+check "analytics-stats: 8 Shorts are enough for a review" stats "$RW/shorts.csv" --out "$T/r2-plain.json"
+if stats "$RW/few.csv" >/dev/null 2>&1; then bad "analytics-stats must refuse 4 Shorts"; else ok "analytics-stats refuses 4 Shorts"; fi
+stats "$RW/shorts.csv" --projects "$RW/projects" --out "$T/r2-hooks.json" >/dev/null 2>&1 || true
+stats "$RW/shorts.csv" --projects "$RW/projects" --matches "$RW/video-projects.csv" --out "$T/r2-matched.json" >/dev/null 2>&1 || true
+r2_test "a review groups the creator's videos by hook pattern, and never ranks them" <<'PY'
+import json
+d = json.load(open(f"{T}/r2-plain.json"))
+assert "hooks" not in d and d["videos"] == 0 and d["shorts"]["videos"] == 9 and "Shorts" in d["caveat"], d
+assert d["shorts"]["top_by_avg_percent_viewed"][0]["title"] == "Renamed later"
+h = json.load(open(f"{T}/r2-hooks.json"))["hooks"]
+assert h["unmatched_videos"] == [{"video": "Renamed later", "id": "v9"}], h
+s = h["shorts"]
+g = {x["pattern"]: x for x in s["patterns"]}
+assert g["The mistake I made"]["videos"] == 3 and g["The mistake I made"]["medians"]["avp"] == 20, g
+assert g["Side by side"]["medians"]["avp"] == 50 and s["can_compare"] is True
+assert g["I tried it"]["videos"] == 1 and g["I tried it"]["medians"] is None, "one video is not a pattern"
+assert g[NOT_RECORDED]["videos"] == 1 and g[NOT_RECORDED]["medians"] is None
+assert "score" not in json.dumps(h) and "best" not in json.dumps(h)
+m = json.load(open(f"{T}/r2-matched.json"))["hooks"]
+assert m["unmatched_videos"] == [] and {x["pattern"]: x["videos"] for x in m["shorts"]["patterns"]}["I tried it"] == 2
+PY
+r2_test "a review says when there are too few videos to compare hook patterns" <<'PY'
+rows = [{"pattern": "Side by side", "title": str(i), "avp": 50} for i in range(5)] + [{"pattern": "I tried it", "title": "x", "avp": 10}]
+g = group(rows, ("avp",))
+assert g["can_compare"] is False and "Too few" in g["note"] and all(p["medians"] is None for p in g["patterns"])
+PY
+check "analytics-stats --instagram" stats --instagram "$RW/reels.csv" --projects "$RW/projects" --out "$T/r2-ig.json"
+check "analytics-stats --instagram with missing numbers" stats --instagram "$RW/gaps.csv" --out "$T/r2-gaps.json"
+r2_test "Instagram: shares and follows per person reached, and who is left at 3 seconds" <<'PY'
+import json
+d = json.load(open(f"{T}/r2-ig.json"))
+r = {x["reel"]: x for x in d["reels"]}
+assert r["Reel 2"]["shares_per_100_viewers"] == 1.0 and r["Reel 2"]["follows_per_100_viewers"] == 0.2, r["Reel 2"]
+assert r["Reel 2"]["still_watching_at_3s_percent"] == 78
+assert d["views_without_follows"]["reels"] == ["Reel 8"] and "could" in d["views_without_follows"]["note"]
+assert d["hooks"]["instagram"]["can_compare"] is True
+g = json.load(open(f"{T}/r2-gaps.json"))
+a = g["reels"][0]
+assert a["shares_per_100_viewers"] is None and a["follows_per_100_viewers"] is None and a["still_watching_at_3s_percent"] is None
+assert g["numbers_missing"] == [{"reel": "Reel 1", "missing": ["shares", "skip_rate"], "unreadable": ["follows"]}], g["numbers_missing"]
+assert "hooks" not in g
+PY
+r2_test "Instagram numbers are read as the app shows them, and nonsense is refused" <<'PY'
+assert number("1,234") == 1234 and number("12.5K") == 12500 and number("1.2M") == 1200000 and number("35%") == 35
+assert number("") is None and number("-") is None
+for x in ("abc", "nan", "-5", "1.234.5"): assert number(x) == "unreadable", x
+PY
+printf 'reel,viewers,shares,follows,skip_rate\nA,1.234,5,1,130\n' > "$RW/typo.csv"
+stats --instagram "$RW/typo.csv" --demo --out "$T/r2-typo.json" >/dev/null 2>&1 || true
+r2_test "Instagram: 1.234 people and a skip rate of 130% are pointed out, not used" <<'PY'
+import json
+d = json.load(open(f"{T}/r2-typo.json"))
+assert d["numbers_missing"] == [{"reel": "A", "missing": [], "unreadable": ["viewers", "skip_rate"]}], d["numbers_missing"]
+assert d["reels"][0]["shares_per_100_viewers"] is None
+PY
+head -4 "$RW/reels.csv" > "$RW/three.csv"
+if stats --instagram "$RW/three.csv" >/dev/null 2>&1; then bad "analytics-stats must refuse 3 reels"; else ok "analytics-stats refuses fewer than 8 reels"; fi
+if grep -q '^Picked: ' "$REPO/skills/writer/references/hooks.md" && grep -q 'Picked:' "$REPO/skills/writer/SKILL.md"; then ok "the writer skill saves the picked pattern in a fixed line"; else bad "the writer skill's Picked line"; fi
+if grep -q 'script ready' "$REPO/skills/idea-discovery/references/backlog-format.md" && grep -q 'script ready' "$REPO/skills/idea-discovery/SKILL.md" && grep -q 'backlog' "$REPO/skills/writer/SKILL.md"; then ok "the backlog has a script ready state"; else bad "the backlog's script ready state"; fi
+if grep -q 'bin/check-post' "$REPO/skills/publisher/SKILL.md"; then ok "the publisher skill checks the post text with code"; else bad "the publisher skill doesn't run check-post"; fi
+# --- end of R2 ---
+
 # teardown-stats numbers (from a words file, no speech step)
 "$PYV" -I - "$T" <<'PY2'
 import json, sys

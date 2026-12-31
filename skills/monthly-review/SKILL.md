@@ -1,6 +1,6 @@
 ---
 name: monthly-review
-description: Run the monthly analytics review of published videos. Use when the user types /monthly-review or asks how their videos performed this month.
+description: Run the monthly analytics review of published videos (YouTube export, Instagram numbers). Use when the user types /monthly-review or asks how their videos performed this month.
 allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/analytics-stats" *)
 ---
 
