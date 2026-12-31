@@ -2,6 +2,8 @@
 
 An edit plan is a small JSON file that says which parts of a recording go into the cut, and in what order. `bin/cut-plan` reads it, cuts and joins the parts, and moves the word timings so the captions still match. Pause trimming, the take finder and Shorts picking (phase 6e, Decisions 72 and 80) all write this same file. Plans are written by scripts (`cut-plan --keep`, `find-takes --pick`, later `pick-clips`), not by hand.
 
+`find-takes --pick` also writes `takes.md` (the takes in the cut, for the creator's cut card). Its last line names the plan and its SHA-256. The Studio shows `takes.md` only while that plan is unchanged, so a later `cut-plan --keep` that replaces the plan takes it off the card (Decision 94).
+
 ```json
 {
   "version": 1,

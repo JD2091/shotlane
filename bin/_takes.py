@@ -433,8 +433,9 @@ def cmd_find(a):
     print(f"\nList saved: {a.out}")
 
 
-def takes_md(found, picks, leave_out, source):
-    """takes.md: which take is in the cut for each sentence and why, for the creator. What needs a look comes first."""
+def takes_md(found, picks, leave_out, source, plan_ref, plan_sha):
+    """takes.md: which take is in the cut for each sentence and why, for the creator. What needs a look comes first.
+    Its last line ties it to the plan, so the Studio can tell when it is old and hide that line."""
     def times(t):
         return f"{clock(t['a'])} to {clock(t['b'])}"
 
@@ -481,6 +482,7 @@ def takes_md(found, picks, leave_out, source):
     if found["unmatched"]:
         out += ["", "NOT IN THE SCRIPT", "", "You also said this. It is left out of the cut."]
         out += [f"  {times(u)}: {u['text']}" for u in found["unmatched"]]
+    out += ["", f"<!-- plan: {plan_ref} sha256:{plan_sha} -->"]
     return "\n".join(out) + "\n"
 
 
@@ -518,8 +520,10 @@ def cmd_pick(a):
     back = undone(Path(a.plan_out), Path(a.takes), ranges, {x.split("-")[0] for x in picks})
     plan = {"version": 1, "sources": [rel(a.source, out)], "words": rel(base / found["words"], out), "ranges": ranges}
     Path(a.plan_out).write_text(json.dumps(plan, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    md, shown = Path(a.md_out), rel(a.source, Path(a.md_out).resolve().parent)
-    text = takes_md(found, picks, leave, Path(shown).name if shown.startswith("..") else shown)
+    md = Path(a.md_out)
+    here, shown = md.resolve().parent, rel(a.source, md.resolve().parent)
+    sha = hashlib.sha256(Path(a.plan_out).read_bytes()).hexdigest()
+    text = takes_md(found, picks, leave, Path(shown).name if shown.startswith("..") else shown, rel(a.plan_out, here), sha)
     # The same choices leave the file alone, so the Studio keeps the approval and the card.
     if not md.is_file() or md.read_text(encoding="utf-8") != text:
         md.write_text(text, encoding="utf-8")

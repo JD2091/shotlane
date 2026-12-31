@@ -25,9 +25,10 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 **Done:**
 - `find-takes --pick` also writes `takes.md` in the project: the take used for each sentence, why, the other takes with their times, sentences not in the cut, and speech that isn't in the script. What needs a look comes first. The same picks leave the file alone.
 - The cut card shows it, open, as "Takes used". Changing a take voids the approval. While `takes.md` is newer than the preview, the card is hidden and can't be approved (`studio/approvals.py`, `studio/projects.py`). Projects without `takes.md` are unchanged.
+- `takes.md` ends with a hidden line naming the edit plan and its checksum. If the plan is replaced later (`cut-plan --keep`), the list is left off the card.
 - `--pick` says UNDONE when it drops an earlier swap or left-out sentence that wasn't named again.
 - Review skill and `talking-head.md`: how to handle "sentence 2, take B".
-- Tests first: 9 new checks; 450 in all, 0 failed. Shellcheck clean. Looked at in a browser with the generated spoken sample: swap, card hidden, new preview, "Changed since you approved it".
+- Checks for every part, from both versions; 460 in all, 0 failed. Shellcheck clean. Looked at in a browser with the generated spoken sample: swap, card hidden, new preview, "Changed since you approved it".
 **Not done / carried over:**
 - Not tried on a real recording, nor with Claude following the skill text from a real "Request changes" note.
 - The times belong to the recording, not the finished video, and there are no play or swap buttons. To hear another take the creator opens the recording. Decide after a real reel whether text is enough.
@@ -38,6 +39,7 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - 94 the takes list on the cut card, and hiding the card until the new preview exists.
 **Problems / workarounds:**
 - The Studio shows `.md` files as plain text, so `takes.md` has no `#` headings.
+- Step 7 was built twice at the same time, once on `main` and once on a branch. Combined here: the plan checksum and Decision 94 from `main`; the hidden card, UNDONE, reasons and order, and the review skill text from the branch.
 **Next step:** 6e stage B is built. Use it on one real recording with retakes (Open Q #54), then stage C, step 8.
 
 ## 2026-12-30: Phase 6e step 6: the take finder

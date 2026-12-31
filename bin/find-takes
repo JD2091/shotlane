@@ -28,7 +28,9 @@ The cut always follows the order of the script.
   -h, --help       Show this help
 
 Writes takes.json (the list), and with --pick also cut.plan.json (the plan) and takes.md (the
-list the creator sees on the cut card; in the project folder, or in DIR with --out).
+takes in the cut, which the Studio shows on the cut card; in the project folder for a recording
+in a project, otherwise next to the plan). Choosing other takes rewrites takes.md, so an approved
+cut must be approved again.
 
 It listens twice: to the whole recording, and to each part between pauses alone, because the
 speech tool can hide a restart. A take that only the second listening heard is never suggested.
@@ -66,16 +68,15 @@ if [ -z "$script" ]; then
   script="$proj/script.md"
 fi
 need_file "$script"
-md=""
 if [ -z "$out" ]; then
-  if [ -n "$proj" ]; then out="$proj/work"; md="$proj/takes.md"; else out="$PWD"; fi
+  if [ -n "$proj" ]; then out="$proj/work"; else out="$PWD"; fi
 fi
-[ -n "$md" ] || md="$out/takes.md"
 refuse_protected_dir "$out"
 mkdir -p "$out"
 
 if [ -n "$pick" ]; then
   [ -f "$out/takes.json" ] || die "There is no list of takes yet. Run find-takes on this recording without --pick first."
+  if [ -n "$proj" ]; then md="$proj/takes.md"; else md="$out/takes.md"; fi
   "$PY" -I "$BIN_DIR/_takes.py" pick --takes "$out/takes.json" --source "$in" --script "$script" --pick "$pick" --leave-out "$leave" \
     ${unfinished[@]+"${unfinished[@]}"} --plan-out "$out/cut.plan.json" --md-out "$md" 2>>"$SL_LOG" || die "$(tail -n 1 "$SL_LOG")"
   exit 0

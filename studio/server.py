@@ -58,6 +58,8 @@ class Studio:
             for p in files:
                 if p.endswith(".md"):
                     card["texts"][p] = self.read_text(proj, p) or ""
+            if "takes.md" in card["texts"]:   # the plan line is for the Studio, not the creator
+                card["texts"]["takes.md"] = approvals.PLAN_LINE.sub("", card["texts"]["takes.md"]).rstrip() + "\n"
             if "exports/preview.mp4" in files:
                 card["video"] = "/file/%s/exports/preview.mp4?v=%s" % (slug, files["exports/preview.mp4"][:8])
             cards.append(card)

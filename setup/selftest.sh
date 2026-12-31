@@ -574,7 +574,7 @@ takes_test() { # takes_test "label" <<python; gets W(text, start, gap) -> words,
   { cat <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
-from _takes import find, choose, TakesError, tokens, sentences
+from _takes import find, choose, TakesError, tokens, sentences, takes_md
 def W(text, at=0.0, step=0.3):
     return [{"word": " " + w, "start": round(at + i * step, 3), "end": round(at + i * step + step - 0.02, 3)} for i, w in enumerate(text.split())]
 def by_id(r):
@@ -653,6 +653,22 @@ for bad_ids in (["s2-b"], ["s9-a"], ["s1-a", "s1-b"]):
     raise AssertionError(bad_ids)
 assert choose(r, ["s2-b"], [], unfinished_ok=True)[0][1]["take"] == "s2-b"
 PY
+takes_test "takes.md lists the takes in the cut, the others, what is left out, and its plan" <<'PY'
+S = "## A\nWrite the plan on a small piece of paper.\nSend it to your friend tomorrow morning.\nRecord everything in a quiet room.\n"
+full = W("Write the plan on a small piece of paper.", 0) + W("Write the plan on a small piece of paper.", 5) + W("Sorry, let me start over", 10) + W("Record everything in a quiet room.", 14)
+r = find(S, full, full)
+md = takes_md(r, ["s1-a"], [], "raw/clip.mp4", "work/cut.plan.json", "ab" * 32)
+top, out = md.split("NOT IN THE CUT")
+out, rest = out.split("THE REST")
+assert "Sentence 1" in top and "Used: take A" in top and "Other takes: B" in top, md
+assert "Sentence 3" in rest and "Used: take A" in rest, md
+assert "Sentence 2" in out and "tomorrow" in out and "Never heard" in out, md
+assert "Sorry" in md.split("NOT IN THE SCRIPT")[1], md
+assert "raw/clip.mp4" in md and "Request changes" in md, md
+assert md.rstrip().splitlines()[-1] == "<!-- plan: work/cut.plan.json sha256:" + "ab" * 32 + " -->", md
+md2 = takes_md(r, [], ["s3"], "raw/clip.mp4", "work/cut.plan.json", "cd" * 32)
+assert "Used: take B" in md2.split("Sentence 1")[1] and "Left out on purpose" in md2.split("Sentence 3")[1], md2
+PY
 takes_test "find-takes joins sentences said in one breath into one range" <<'PY'
 S = "## A\nWrite the plan on a small piece of paper.\nRecord everything in a quiet room.\n"
 full = W("Write the plan on a small piece of paper. Record everything in a quiet room.", 0)
@@ -661,12 +677,11 @@ assert len(rs) == 1 and rs[0]["take"] == "s1-a+s2-a" and rs[0]["a"] == 0 and rs[
 PY
 
 takes_test "takes.md puts what needs a look first, then what is not in the cut, then the rest" <<'PY'
-from _takes import takes_md
 S = "## A\nWrite the plan on a small piece of paper.\nRecord everything in a quiet room.\nCaptions are checked against your glossary before you see it.\nSend it to your friend tomorrow morning.\n"
 full = (W("Write the plan on a small piece of paper.", 0) + W("Write the plan on a small piece of paper.", 6) + W("Record everything in a quiet room.", 12)
         + W("Record everything in a", 18) + W("Captions are checked against against your glossary before you see it.", 24) + W("Sorry let me start over", 65))
 r = find(S, full, full)
-md = takes_md(r, [], [], "work/clean.mp4")
+md = takes_md(r, [], [], "work/clean.mp4", "work/cut.plan.json", "ab" * 32)
 order = [md.index(x) for x in ("PLEASE CHECK", 'Sentence 3: "Captions', "NOT IN THE CUT", 'Sentence 4: "Send', "THE REST", 'Sentence 1: "Write', 'Sentence 2: "Record', "NOT IN THE SCRIPT", "Sorry let me start over")]
 assert order == sorted(order), md
 assert "work/clean.mp4" in md and "against" in md.split("Why:")[1].split("\n")[0], md
@@ -674,12 +689,12 @@ one = md[md.index("Sentence 1:"):md.index("Sentence 2:")]
 assert "Used: take B, 0:06.0 to 0:08.7" in one and "A, 0:00.0 to 0:02.7, complete" in one, md
 assert "unfinished" in md[md.index("Sentence 2:"):], md
 assert "1:05.0" in md and "never heard" in md.lower(), md
-assert md == takes_md(r, ["s1-b"], [], "work/clean.mp4"), "naming the suggested take is not a change"
-swap = takes_md(r, ["s1-a"], ["s2"], "work/clean.mp4")
+assert md == takes_md(r, ["s1-b"], [], "work/clean.mp4", "work/cut.plan.json", "ab" * 32), "naming the suggested take is not a change"
+swap = takes_md(r, ["s1-a"], ["s2"], "work/clean.mp4", "work/cut.plan.json", "ab" * 32)
 top = swap[:swap.index("NOT IN THE CUT")]
 assert "Used: take A" in top and "instead of the suggested take B" in top, swap
 assert "on purpose" in swap[swap.index("Sentence 2:"):].split("Sentence")[1], swap
-half = takes_md(r, ["s2-b"], [], "work/clean.mp4")
+half = takes_md(r, ["s2-b"], [], "work/clean.mp4", "work/cut.plan.json", "ab" * 32)
 assert "Used: take B" in half[:half.index("NOT IN THE CUT")] and "unfinished" in half[:half.index("NOT IN THE CUT")], half
 PY
 takes_test "find-takes --pick says when an earlier swap or left-out sentence is undone" <<'PY'
@@ -1238,6 +1253,19 @@ assert w.count("plan") == 1 and w.count("paper") == 1 and "sorry" not in w, w
 assert w.index("idea") < w.index("plan") < w.index("room"), w
 PY
   then ok "the cut has each sentence once, in script order"; else bad "find-takes cut words"; fi
+  if "$PYV" -I - "$FT" <<'PY'
+import hashlib, os, re, sys
+d = sys.argv[1]
+md = open(os.path.join(d, "takes.md"), encoding="utf-8").read()
+m = re.search(r"<!-- plan: (\S+) sha256:([0-9a-f]{64}) -->\s*$", md)
+assert m and m.group(1) == "work/cut.plan.json", md
+assert m.group(2) == hashlib.sha256(open(os.path.join(d, m.group(1)), "rb").read()).hexdigest()
+assert "Used: take A" in md.split("NOT IN THE CUT")[0] and "Sentence 4" in md.split("NOT IN THE CUT")[1], md
+PY
+  then ok "find-takes --pick writes takes.md in the project, tied to its plan"; else bad "find-takes takes.md"; fi
+  OLD_TAKES_MD="$(md5 -q "$FT/takes.md")"
+  check "find-takes --pick with another take" "$BIN/find-takes" "$FT/raw/takes.mp4" --pick suggested
+  if [ "$(md5 -q "$FT/takes.md")" != "$OLD_TAKES_MD" ] && grep -q "Used: take B" "$FT/takes.md"; then ok "another take rewrites takes.md"; else bad "takes.md after a new pick"; fi
   printf '\nOne more line was added here.\n' >> "$FT/script.md"
   if "$BIN/find-takes" "$FT/raw/takes.mp4" --pick suggested >"$T/takes-old.txt" 2>&1; then bad "find-takes must notice a changed script"; elif grep -q "script" "$T/takes-old.txt"; then ok "find-takes asks for a new look when the script changed"; else bad "find-takes changed-script message"; fi
   if [ "$(md5 -q "$FT/raw/takes.mp4")" = "$TAKES_MD5" ] && [ "$(find "$FT/raw" -mindepth 1 | wc -l | tr -d ' ')" = 1 ]; then ok "find-takes leaves raw/ alone"; else bad "find-takes changed raw/"; fi
