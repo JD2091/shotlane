@@ -359,7 +359,7 @@ IDEA DISCOVERY (+ reference teardowns, YouTube signals) → [creator picks a top
 |---|---|
 | Trim, crop, merge, reframe, loudness, export | FFmpeg Skill plus `bin/export` |
 | Talking-head take → reel | ShotLane-native flow (planned; ideas from Ghost Editor, Decision 65) |
-| Long video → Shorts | ShotLane-native flow with `bin/render-short` (Decisions 57, 58) |
+| Long video → Shorts | `skills/shorts` with `bin/pick-clips` and `bin/render-short` (Decisions 57, 58, 96) |
 | Titles, lower-thirds, callouts, intro and outro, thumbnails | HyperFrames templates |
 | Captions | `bin/transcribe` (glossary applied). Add-ons' captions are also corrected with the glossary |
 | Audio | `bin/clean-audio` |

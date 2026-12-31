@@ -14,6 +14,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/new-video" *), Bash("${CLAUDE_PLU
    - no recording yet → director (brief and shot checklist), then writer, then the teleprompter (`/studio`)
    - a recording and no script → director, then writer (script from what was said)
    - a script already → straight to the Studio script card
+   - one long recording to make Shorts from → the `shorts` skill (no brief or script needed first)
 6. Open the Studio (`"${CLAUDE_PLUGIN_ROOT}/bin/studio"`) when something needs their approval, and say what is waiting.
 
 Rules:

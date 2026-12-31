@@ -21,6 +21,29 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-31: Phase 6e step 8, part 1: picking Shorts from a long video
+**Done:**
+- `bin/pick-clips` with `bin/_clips.py`. Without `--clip` it lists a long recording as numbered lines (`work/lines.txt`). With `--clip NAME --lines L012-L019 --hook "..."` it makes a project for that moment: `work/source.mp4`, `captions/source.json`, `clip.plan.json`, `script.md` and `work/frame.png` (a frame with a pixel grid, to find a camera bubble). It reuses `cut-plan` for the cutting and the edges.
+- Refuses unknown lines, backwards, overlapping or out-of-order parts, over 60 s, a moment another clip uses, another project's name and an edited script. `--replace` moves everything old to `work/old/`, so an old preview can't be approved.
+- New `skills/shorts/` (what to look for, how to make the Short). The editor and new-video skills lead to it. `new-video --no-files` makes a project without touching `inbox/`.
+- `camera-box.json` is defined in `edit-plan.md` for part 2. Nothing reads it yet.
+- Word starts are corrected where the speech tool stretches a word over a pause (found on generated speech: 0.8 s off).
+- Tests first: 43 new checks in one block; the block was run before the code existed and failed. Full self-test: 520 passed, 0 failed. Shellcheck clean.
+- **Tried by hand:** the list on clip 5 (18 lines, 8 s, on a copy). The skill's steps through to a preview and the critic on a generated spoken clip with a moving "bubble".
+**Not done / carried over:**
+- **No real long recording yet** (Open Q #58): clip choice, a real bubble, Cap's zooms and the time it takes are untested. Jeet has a recording script.
+- Nobody has run the skill in a fresh session: whether Claude picks good moments is not tested at all.
+- A square bubble leaves the screen only 17% of the picture (Open Q #62). `remove-silence` can miss a pause (Open Q #60).
+- Part 2: the drag-a-box step in the Studio.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 96 how clips are picked, stored and changed, and the camera-box contract.
+**Problems / workarounds:**
+- `render-short --layout screen` follows a moving camera bubble instead of the cursor, so the skill always gives it the box.
+- The long project itself stays on "planning" in the Studio, because it has no script. Harmless, but it may look unfinished.
+**Next step:** Jeet records the 8 to 12 minute video. Then run the `shorts` skill on it in a fresh session (without the answer key) and compare its picks.
+
 ## 2026-12-31: Phase 6e step 7: takes on the cut card, two versions combined
 **Done:**
 - `find-takes --pick` also writes `takes.md` in the project: the take used for each sentence, why, the other takes with their times, sentences not in the cut, and speech that isn't in the script. What needs a look comes first. The same picks leave the file alone.

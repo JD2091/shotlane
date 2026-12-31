@@ -36,7 +36,7 @@ IDEA DISCOVERY (+ reference teardowns, YouTube signals) → [creator picks a top
 |---|---|
 | Trim, crop, merge, reframe, loudness, export | FFmpeg Skill plus `bin/export` |
 | Talking-head take → reel | `skills/editor/references/talking-head.md`: `remove-silence`, `cut-plan`, `render-short --layout face` |
-| Long video → Shorts | ShotLane-native flow with `bin/render-short` (Decisions 57, 58) |
+| Long video → Shorts | `skills/shorts`: `pick-clips` makes one project per chosen moment, with the words that were said as its script and one suggested on-screen hook (no three options). 60 s or less unless the creator says yes. Then `skills/shorts/references/make-the-short.md` |
 | Titles, lower-thirds, callouts, intro and outro, thumbnails | HyperFrames templates |
 | Captions | `bin/transcribe` (glossary applied). Add-ons' captions are also corrected with the glossary |
 | Audio | `bin/clean-audio` |

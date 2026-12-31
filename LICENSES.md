@@ -37,4 +37,6 @@ HyperFrames draws templates in a Chrome-type browser. ShotLane uses Google Chrom
 
 The take finder (`bin/find-takes`) uses a method described by [Ghost Editor](https://github.com/kurbaitaev/ghost-editor): list every attempt at a script sentence, then choose by ID. The code is ShotLane's own, and nothing was copied.
 
+The clip picker (`bin/pick-clips` and the `shorts` skill) follows the outline of [Claude Shorts](https://github.com/AgriciDaniel/claude-shorts) (MIT): Claude picks moments from a transcript, and the cuts move to quiet points. The code and the text are ShotLane's own, and nothing was copied.
+
 The script timer (`bin/script-timer`) and the "trap" beside each hook pattern in the writer skill use ideas from [instagram-agent-skill](https://github.com/Jakeschincariol/instagram-agent-skill) (MIT). The code, the patterns and the examples are ShotLane's own, and nothing was copied.

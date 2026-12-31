@@ -6,7 +6,7 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: new-video <slug> [--all | --match TEXT] [--workspace DIR]
+Usage: new-video <slug> [--all | --match TEXT | --no-files] [--workspace DIR]
 
 Creates <workspace>/projects/<slug>/ and moves recordings from inbox/ into its raw/ folder.
 Each file is copied, checked against the original (SHA-256), and only then removed from inbox/.
@@ -15,6 +15,7 @@ Which files are moved:
   default        files in inbox/ whose name contains the slug
   --match TEXT   files whose name contains TEXT
   --all          every file in inbox/
+  --no-files     none: only make the folder (for a clip from a long recording)
 
 If nothing matches, the files left in inbox/ are listed. Recordings from Cap, for example, are named by date,
 so use --all or --match for those.
@@ -26,10 +27,11 @@ Options:
 USAGE
 }
 
-slug="" match="" all=0
+slug="" match="" all=0 nofiles=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --all) all=1; shift ;;
+    --no-files) nofiles=1; shift ;;
     --match) need_value "$@"; match="$2"; shift 2 ;;
     --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -41,6 +43,7 @@ done
 case "$slug" in
   *[!a-z0-9-]*|-*|"") usage_error "The project name can only use lowercase letters, numbers and dashes (example: my-first-reel)." ;;
 esac
+if [ "$nofiles" = 1 ] && { [ "$all" = 1 ] || [ -n "$match" ]; }; then usage_error "--no-files can't be combined with --all or --match."; fi
 sl_init new-video
 
 proj="$SHOTLANE_WORKSPACE/projects/$slug"
@@ -48,6 +51,7 @@ inbox="$SHOTLANE_WORKSPACE/inbox"
 mkdir -p "$inbox"
 for d in raw work captions exports thumbnails; do mkdir -p "$proj/$d"; done
 say "Project folder ready: $proj"
+[ "$nofiles" = 0 ] || exit 0
 
 [ "$all" = 1 ] || match="${match:-$slug}"
 moved=0 kept=0 skipped=0 unmatched=()

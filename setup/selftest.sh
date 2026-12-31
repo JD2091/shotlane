@@ -1425,6 +1425,132 @@ PY
   check "translate-subs apply" "$BIN/translate-subs" apply "$CAP.srt" es
 fi
 
+# pick-clips (long video to Shorts, 6e step 8 part 1). First with a made-up recording: each "line" is 4 s of tone and 1 s of quiet.
+check "pick-clips --help" "$BIN/pick-clips" --help
+LONGV="$T/ws/projects/long-talk"; mkdir -p "$LONGV/raw" "$LONGV/captions"
+"$FF" -nostdin -loglevel error -y -f lavfi -i "testsrc2=size=320x180:rate=30:duration=100" \
+  -f lavfi -i "aevalsrc='0.3*sin(2*PI*330*t)*lt(mod(t,5),4)':d=100" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest "$LONGV/raw/my long talk.mp4"
+cp "$LONGV/raw/my long talk.mp4" "$LONGV/raw/hindi.mp4"; cp "$LONGV/raw/my long talk.mp4" "$LONGV/raw/japanese.mp4"
+LONG_MD5="$(md5 -q "$LONGV/raw/my long talk.mp4")"
+"$PYV" -I - "$LONGV/captions" <<'PY'
+import json, sys
+def save(name, lines, sep):
+    words = []
+    for i, line in enumerate(lines):
+        parts = line.split(" ")
+        for k, p in enumerate(parts):
+            words.append({"word": sep + p, "start": round(i * 5 + k * 4 / len(parts), 3), "end": round(i * 5 + (k + 1) * 4 / len(parts), 3)})
+    json.dump({"language": name, "text": "", "words": words}, open(f"{sys.argv[1]}/{name}.json", "w"), ensure_ascii=False)
+save("my long talk", [f"This is number {n} of twenty." for n in "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()], " ")
+save("hindi", ["यह पहली बात है।", "फ़ाइल के नाम में तारीख लिखो।", "बस इतना ही।"], " ")
+save("japanese", ["これ は 最初 の 話 です。", "名前 に 日付 を 入れ ます。", "終わり です。"], "")
+PY
+PC() { "$BIN/pick-clips" "$LONGV/raw/my long talk.mp4" "$@"; }
+if PC --clip too-early --lines L001 --hook "Too early" >"$T/pc.txt" 2>&1; then bad "pick-clips needs the list first"; elif grep -q "without --clip first" "$T/pc.txt"; then ok "pick-clips asks for the list of lines first"; else bad "pick-clips message without a list"; fi
+check "pick-clips lists the lines of a long recording" PC
+if grep -q "^L002 0:05-0:09 This is number two of twenty\.$" "$LONGV/work/lines.txt" && [ "$(grep -c '^L0' "$LONGV/work/lines.txt")" = 20 ] && [ "$(wc -c < "$LONGV/work/lines.txt")" -lt "$(($(wc -c < "$LONGV/captions/my long talk.json") / 3))" ]; then ok "the list is compact, with a number and times for each line"; else bad "pick-clips list"; fi
+
+cp "$SAMPLE" "$T/ws/inbox/clip-two-raw.mp4"
+check "pick-clips makes a project for a clip" PC --clip clip-two --lines L002-L004 --hook "Two to four"
+CL="$T/ws/projects/clip-two"
+if [ -f "$T/ws/inbox/clip-two-raw.mp4" ] && [ -z "$(ls -A "$CL/raw")" ]; then ok "a clip project takes nothing from inbox/"; else bad "pick-clips touched inbox/"; fi
+rm -f "$T/ws/inbox/clip-two-raw.mp4"
+if near "$(secs "$CL/work/source.mp4")" 14.1 0.15; then ok "the clip runs from the first line to the last, with its edges on the sound"; else bad "clip length: $(secs "$CL/work/source.mp4")"; fi
+if "$PYV" -I - "$CL" "$REPO" <<'PY'
+import json, os, sys
+d = sys.argv[1]; sys.path.insert(0, sys.argv[2])
+from studio.teleprompter import parse_beats
+from studio import approvals
+md = open(f"{d}/script.md", encoding="utf-8").read()
+said = " ".join(" ".join(b["paragraphs"]) for b in parse_beats(md))
+assert said == "This is number two of twenty. This is number three of twenty. This is number four of twenty.", said
+assert "On-screen: Two to four" in md and "0:05" in md and "my long talk.mp4" in md, md
+p = json.load(open(f"{d}/clip.plan.json"))
+assert p["version"] == 1 and os.path.realpath(os.path.join(d, p["sources"][0])).endswith("long-talk/raw/my long talk.mp4")
+assert [(r["a"], r["b"]) for r in p["ranges"]] == [(5, 19)], p["ranges"]
+assert approvals.status(d, "script") == "waiting" and approvals.status(d, "cut") == "not-ready"
+assert not os.path.exists(f"{d}/approvals.json") and os.path.isfile(f"{d}/work/frame.png")
+PY
+then ok "the clip has its own script card, with only the words that were said"; else bad "clip project contents"; fi
+
+# Requests that must be refused, with nothing left behind
+refused() { # refused "label" "words in the message" options...
+  local label="$1" want="$2"; shift 2
+  if PC "$@" >"$T/pc.txt" 2>&1; then bad "$label"; elif grep -qi -- "$want" "$T/pc.txt" && [ ! -e "$T/ws/projects/no-clip" ]; then ok "$label"; else bad "$label (message or leftovers)"; sed 's/^/        /' "$T/pc.txt" | tail -n 3; fi
+}
+refused "pick-clips refuses a line that doesn't exist" "L021" --clip no-clip --lines L020-L021 --hook "No"
+refused "pick-clips refuses a backwards range" "before" --clip no-clip --lines L009-L007 --hook "No"
+refused "pick-clips refuses parts out of order" "order" --clip no-clip --lines L009,L007 --hook "No"
+refused "pick-clips refuses parts that overlap" "order" --clip no-clip --lines L007-L009,L009-L010 --hook "No"
+refused "pick-clips refuses times instead of line numbers" "line numbers" --clip no-clip --lines 0:10-0:20 --hook "No"
+refused "pick-clips refuses more than 60 s" "60 s" --clip no-clip --lines L005-L020 --hook "No"
+refused "pick-clips refuses a moment another clip uses" "clip-two" --clip no-clip --lines L004-L006 --hook "No"
+refused "pick-clips refuses a long on-screen hook" "6 words" --clip no-clip --lines L006 --hook "This one is much too long really"
+refused "pick-clips refuses a name that isn't a project name" "lowercase" --clip "No Clip" --lines L006 --hook "No"
+refused "pick-clips never writes over another project" "long-talk" --clip long-talk --lines L006 --hook "No"
+check "pick-clips --long-ok allows more than 60 s" PC --clip clip-long --lines L005-L018 --hook "The long one" --long-ok
+check "pick-clips --shared-ok allows a shared moment, in two parts" PC --clip clip-parts --lines L002,L010-L011 --hook "Two parts" --shared-ok
+if near "$(secs "$T/ws/projects/clip-parts/work/source.mp4")" 13.2 0.2 && grep -q "2 parts" "$T/ws/projects/clip-parts/script.md"; then ok "a clip in two parts says so on its script card"; else bad "clip in two parts"; fi
+
+# Again with the same lines, then with other lines
+CLIP_SCRIPT="$(md5 -q "$CL/script.md")"
+check "pick-clips is safe to run again" PC --clip clip-two --lines L002-L004 --hook "Something else"
+if [ "$(md5 -q "$CL/script.md")" = "$CLIP_SCRIPT" ]; then ok "running it again leaves the script alone"; else bad "pick-clips rewrote the script"; fi
+cp "$CL/work/source.mp4" "$CL/exports/preview.mp4"
+"$PYV" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from studio import approvals as a; a.record(sys.argv[2], "script", "approve"); a.record(sys.argv[2], "cut", "approve")' "$REPO" "$CL"
+if PC --clip clip-two --lines L003-L004 --hook "Three" >"$T/pc.txt" 2>&1; then bad "pick-clips must not change a clip without --replace"; elif grep -q -- "--replace" "$T/pc.txt"; then ok "other lines need --replace"; else bad "pick-clips --replace message"; fi
+APPROVALS_MD5="$(md5 -q "$CL/approvals.json")"
+check "pick-clips --replace changes the clip" PC --clip clip-two --lines L003-L004 --hook "Three" --replace
+if "$PYV" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from studio import approvals as a; assert a.status(sys.argv[2], "script") == "stale" and a.status(sys.argv[2], "cut") == "not-ready"' "$REPO" "$CL" && [ "$(md5 -q "$CL/approvals.json")" = "$APPROVALS_MD5" ] && near "$(secs "$CL/work/source.mp4")" 9.1 0.15 && [ -n "$(find "$CL/work/old" -name preview.mp4)" ]; then ok "a changed clip needs a new approval, and its old preview can't be approved"; else bad "state after --replace"; fi
+printf '\nNote: my own change\n' >> "$CL/script.md"
+if PC --clip clip-two --lines L002-L003 --hook "Two" --shared-ok --replace >"$T/pc.txt" 2>&1; then bad "pick-clips must not lose an edited script"; elif grep -q -- "--edited-ok" "$T/pc.txt" && grep -q "my own change" "$CL/script.md"; then ok "pick-clips refuses to replace a script the creator edited"; else bad "pick-clips edited-script message"; fi
+check "pick-clips --edited-ok" PC --clip clip-two --lines L002-L003 --hook "Two" --shared-ok --replace --edited-ok
+if grep -rq "my own change" "$CL/work/old" && ! grep -q "my own change" "$CL/script.md"; then ok "--edited-ok keeps a copy of the edited script"; else bad "copy of the edited script"; fi
+
+# Hindi and Japanese (made-up word lists)
+for l in hindi japanese; do
+  "$BIN/pick-clips" "$LONGV/raw/$l.mp4" >/dev/null 2>&1 || true
+  "$BIN/pick-clips" "$LONGV/raw/$l.mp4" --clip "clip-$l" --lines L002 --hook "नाम 日付" >/dev/null 2>&1 || true
+done
+if grep -q "^फ़ाइल के नाम में तारीख लिखो।$" "$T/ws/projects/clip-hindi/script.md" && grep -q "^名前に日付を入れます。$" "$T/ws/projects/clip-japanese/script.md"; then ok "pick-clips works on Hindi and Japanese text"; else bad "pick-clips on other languages"; fi
+
+touch "$LONGV/raw/my long talk.mp4"
+if PC --clip no-clip --lines L012 --hook "No" >"$T/pc.txt" 2>&1; then bad "pick-clips must notice a changed recording"; elif grep -q "changed" "$T/pc.txt"; then ok "pick-clips asks for a new list when the recording changed"; else bad "pick-clips changed-recording message"; fi
+if [ "$(md5 -q "$LONGV/raw/my long talk.mp4")" = "$LONG_MD5" ] && [ "$(find "$LONGV/raw" -mindepth 1 | wc -l | tr -d ' ')" = 3 ]; then ok "pick-clips never changes the long recording"; else bad "pick-clips changed raw/"; fi
+check "new-video --no-files makes an empty project" "$BIN/new-video" selftest-empty --no-files
+if "$BIN/new-video" selftest-empty --no-files --all >/dev/null 2>&1; then bad "new-video --no-files with --all"; else ok "new-video refuses --no-files together with --all"; fi
+if grep -q 'clip.plan.json' "$REPO/skills/editor/SKILL.md" && grep -q 'shorts' "$REPO/skills/new-video/SKILL.md" && [ -s "$REPO/skills/shorts/SKILL.md" ]; then ok "the editor and new-video skills lead to the shorts skill"; else bad "routing to the shorts skill"; fi
+
+if [ "$QUICK" = 0 ]; then
+  # A spoken recording with small talk around three moments, through to a preview for each clip
+  SV="$T/ws/projects/spoken"; mkdir -p "$SV/raw"; cp "$T/assets/long.mp4" "$SV/raw/long.mp4"
+  check "pick-clips transcribes a long recording" "$BIN/pick-clips" "$SV/raw/long.mp4"
+  line_of() { grep -i -m1 -- "$1" "$SV/work/lines.txt" | cut -d' ' -f1; }
+  if [ "$(line_of "never put")" != "$(line_of "easy to find")" ]; then ok "a pause starts a new line, also without a full stop"; else bad "two sentences in one line"; fi
+  n=0
+  for want in "never put|easy to find" "renamed|undo it" "five minutes\|5 minutes|every year"; do
+    n=$((n + 1)); a="$(line_of "${want%|*}")"; b="$(line_of "${want##*|}")"
+    check "pick-clips cuts spoken moment $n ($a-$b)" "$BIN/pick-clips" "$SV/raw/long.mp4" --clip "spoken-$n" --lines "$a-$b" --hook "Moment $n"
+    P="$T/ws/projects/spoken-$n"
+    "$BIN/transcribe" "$P/work/source.mp4" --out "$T/heard" >/dev/null 2>&1 || true
+    cp "$T/heard/source.json" "$T/heard/$n.json" 2>/dev/null || true
+    "$BIN/render-short" "$P/work/source.mp4" --words "$P/captions/source.json" --layout center --hook "Moment $n" --out "$P/work/reel.mp4" >/dev/null 2>&1 || true
+    "$BIN/export" "$P/work/reel.mp4" reel --preview >/dev/null 2>&1 || true
+  done
+  if "$PYV" -I - "$T" "$BIN" <<'PY'
+import json, sys
+t = sys.argv[1]; sys.path.insert(0, sys.argv[2])
+from _takes import tokens
+for n, first, last in ((1, "never", "find"), (2, "i", "it"), (3, ("five", "5"), "year")):
+    w = tokens(json.load(open(f"{t}/heard/{n}.json"))["text"])
+    assert w[0] in first and w[-1] == last, (n, w)
+    assert not {"goodbye", "welcome", "second", "window"} & set(w), (n, w)
+PY
+  then ok "each clip is heard from its first word to its last, without the small talk"; else bad "words in the spoken clips"; fi
+  if [ -s "$T/ws/projects/spoken-1/exports/preview.mp4" ] && [ -s "$T/ws/projects/spoken-2/exports/preview.mp4" ] && [ -s "$T/ws/projects/spoken-3/exports/preview.mp4" ] && [ "$(md5 -q "$T/ws/projects/spoken-1/script.md")" != "$(md5 -q "$T/ws/projects/spoken-2/script.md")" ]; then ok "each clip has its own source, script and preview"; else bad "previews of the spoken clips"; fi
+  if [ "$(md5 -q "$SV/raw/long.mp4")" = "$(md5 -q "$T/assets/long.mp4")" ]; then ok "the spoken recording is unchanged"; else bad "the spoken recording changed"; fi
+fi
+
 # Studio (local review page): checks live in studio/selftest.py and print PASS/FAIL lines
 while IFS= read -r line; do
   case "$line" in
