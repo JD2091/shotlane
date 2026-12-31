@@ -15,7 +15,7 @@ import time
 # Other files are included when they exist.
 CARDS = {
     "script": {"title": "Script", "files": ["script.md", "shotlist.md"]},
-    "cut": {"title": "Cut", "files": ["exports/preview.mp4", "qa.md", "script.md", "credits.md", "takes.md"]},
+    "cut": {"title": "Cut", "files": ["exports/preview.mp4", "takes.md", "qa.md", "script.md", "credits.md"]},
 }
 
 # takes.md (written by find-takes --pick) ends with the edit plan it describes. It belongs on the
@@ -63,6 +63,11 @@ def card_files(proj, kind):
     names = CARDS[kind]["files"]
     first = os.path.join(proj, names[0])
     if not os.path.isfile(first):
+        return None
+    # Takes were chosen after this preview was made, so it may show the old ones: no card until there is a new preview.
+    # This looks at dates on purpose, also for a takes.md that is itself old by now: any new preview clears it.
+    takes = os.path.join(proj, "takes.md")
+    if kind == "cut" and os.path.isfile(takes) and os.stat(takes).st_mtime_ns > os.stat(first).st_mtime_ns:
         return None
     return {n: sha256_file(os.path.join(proj, n)) for n in names
             if os.path.isfile(os.path.join(proj, n)) and (n != "takes.md" or takes_current(proj))}

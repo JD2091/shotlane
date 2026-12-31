@@ -62,8 +62,8 @@ function cardView(slug, card, d) {
   if (card.status === "changes-requested" && card.last_comment) box.append(el("div", { class: "warn" }, "Your note to Claude: " + card.last_comment));
   const scriptBox = el("pre", {}, card.texts["script.md"] || "");
   for (const [name, text] of Object.entries(card.texts)) {
-    const det = el("details", name === "script.md" && card.kind === "script" ? { open: "" } : (name === "qa.md" ? { open: "" } : {}));
-    det.append(el("summary", {}, name === "qa.md" ? "Quality check (qa.md)" : (name === "credits.md" ? "Stock clips and music used (credits.md)" : (name === "takes.md" ? "Takes used (takes.md)" : name))), name === "script.md" ? scriptBox : el("pre", {}, text));
+    const det = el("details", name === "script.md" && card.kind === "script" ? { open: "" } : (name === "qa.md" || name === "takes.md" ? { open: "" } : {}));
+    det.append(el("summary", {}, name === "qa.md" ? "Quality check (qa.md)" : name === "takes.md" ? "Takes used (takes.md)" : (name === "credits.md" ? "Stock clips and music used (credits.md)" : name)), name === "script.md" ? scriptBox : el("pre", {}, text));
     box.append(det);
   }
   const comment = el("textarea", { placeholder: "Optional note, or what you'd like changed", "aria-label": "Your note" });

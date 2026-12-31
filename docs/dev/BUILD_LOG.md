@@ -21,6 +21,50 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-31: Phase 6e step 7: takes on the cut card, two versions combined
+**Done:**
+- `find-takes --pick` also writes `takes.md` in the project: the take used for each sentence, why, the other takes with their times, sentences not in the cut, and speech that isn't in the script. What needs a look comes first. The same picks leave the file alone.
+- The cut card shows it, open, as "Takes used". Changing a take voids the approval. While `takes.md` is newer than the preview, the card is hidden and can't be approved (`studio/approvals.py`, `studio/projects.py`). Projects without `takes.md` are unchanged.
+- `takes.md` ends with a hidden line naming the edit plan and its checksum. If the plan is replaced later (`cut-plan --keep`), the list is left off the card.
+- `--pick` says UNDONE when it drops an earlier swap or left-out sentence that wasn't named again.
+- Review skill and `talking-head.md`: how to handle "sentence 2, take B".
+- Checks for every part, from both versions; 460 in all, 0 failed. Shellcheck clean. Looked at in a browser with the generated spoken sample: swap, card hidden, new preview, "Changed since you approved it".
+**Not done / carried over:**
+- Not tried on a real recording, nor with Claude following the skill text from a real "Request changes" note.
+- The times belong to the recording, not the finished video, and there are no play or swap buttons. To hear another take the creator opens the recording. Decide after a real reel whether text is enough.
+- While the card is hidden, the project says "Script approved: record and edit".
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 94 the takes list on the cut card, and hiding the card until the new preview exists.
+**Problems / workarounds:**
+- The Studio shows `.md` files as plain text, so `takes.md` has no `#` headings.
+- Step 7 was built twice at the same time, once on `main` and once on a branch. Combined here: the plan checksum and Decision 94 from `main`; the hidden card, UNDONE, reasons and order, and the review skill text from the branch.
+**Next step:** 6e stage B is built. Do the next step of the entry below (clip5-reel, s2-b or s2-c): its cut card is probably hidden until a new preview is exported, because `takes.md` is newer than the preview. Then stage C, step 8.
+
+## 2026-12-31: Phase 6e step 7: takes on the cut card (first version on main)
+*This describes the version before the two were combined (see the entry above).*
+
+**Done:**
+- `find-takes --pick` also writes `takes.md` in the project folder: the takes in the cut (in order, with times and notes), the other takes with their state, sentences not in the cut (no complete take, or left out), speech that isn't in the script, and how to ask for another take. Its last line names the edit plan and its SHA-256.
+- Studio: `takes.md` is on the cut card ("Takes used") only while that plan is unchanged and inside the project; the plan line is hidden on the page. Choosing another take rewrites `takes.md`, so an approved cut comes back for approval.
+- Editor guide (`talking-head.md`): a note on the cut card that names a take means `--pick` again and redo from `cut-plan`.
+- Tests first: 14 new checks (the 3 main Studio checks seen failing before the code); 451 in all, 0 failed. Shellcheck clean.
+- **Real check, clip 5:** on a copy, the suggested takes give exactly the ranges of the approved reel; approving and then picking `s2-b` made the card stale. Then on Jeet's real project: Studio restarted on the new code, `find-takes` and `--pick suggested` run, the cut card shows `takes.md` and asks for a new approval. Jeet used Request changes with "use s2-b".
+**Not done / carried over:**
+- Jeet's note "use s2-b" (and a test note "aa") on clip5-reel is not acted on. s2-b is marked doubtful (first "The" may be missing, an extra "the").
+- Changing a take still goes through a note and Claude; the card can't play the original recording to compare takes.
+- Showing the Studio inside the Claude desktop app: looked into, nothing built (Open Q #55).
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 94 `takes.md` on the cut card, tied to its plan by checksum.
+**Problems / workarounds:**
+- `cut-plan --keep` rewrites the same `work/cut.plan.json`, so the file date can't tell an old `takes.md`; a checksum of the plan does.
+- The running Studio had been started on 22 December and served old code until restarted.
+- The Studio's "Tell Claude to read your note" was unclear in use: the creator has to come back to the chat (Open Q #56).
+**Next step:** Ask Jeet whether to redo clip5-reel with take s2-b (doubtful) or keep s2-c; if s2-b, run `find-takes work/clean.mp4 --pick s2-b` and follow `talking-head.md` from `cut-plan` on. Then 6e stage C, step 8 (clip picking): write its plan first.
+
 ## 2026-12-30: R1: better scripts
 **Done:**
 - Writer skill: three hooks from different patterns (spoken and on-screen line each), the creator picks; `script.draft.md` until the hook is picked and every `{{blank}}` is filled; standing notes for feedback given twice, saved only after a yes.
@@ -28,7 +72,7 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - `bin/script-timer` with `bin/_timer.py`: seconds per beat, long hook, long line, a beat longer than its heading, words to avoid, blanks (exit code 3). `--measure` gives a speaking speed from word timings. Reads only, no scores.
 - Profile template: `proof`, `opinions`, `words_to_avoid`, `speaking_speed`, all optional.
 - Tests first: 17 new checks, 16 failing before the code. 458 in all, 0 failed. Shellcheck clean.
-- **Real check:** see Open Q #56. Within 6% on an uncut read when the speed comes from other uncut clips; 13% off with the general default; 22 to 33% off when a speed from uncut clips is used for a tight cut.
+- **Real check:** see Open Q #57. Within 6% on an uncut read when the speed comes from other uncut clips; 13% off with the general default; 22 to 33% off when a speed from uncut clips is used for a tight cut.
 **Not done / carried over:**
 - The 10% target is met on one uncut recording only, not on a cut video. Other languages are tested on text, not on recordings.
 - The skill's steps have not been run end to end in a real project yet. Three sample scripts (baking, money in Hindi, home fitness) were written by hand from made-up briefs; Jeet judged them good to read aloud.
@@ -39,8 +83,8 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - 95 R1 choices and order.
 **Problems / workarounds:**
 - Thai, Lao, Khmer and Burmese have no spaces, so words are estimated from letters and the timer says the result is rougher.
-- Merged with 6e step 7 (from local `main`) on 2026-12-31: 468 checks, 0 failed.
-**Next step:** move the merged branch into `main` on Jeet's word, then go on with 6e.
+- Built next to 6e step 7 and merged with it on 2026-12-31. 477 checks on the merged code, 0 failed.
+**Next step:** see the 6e step 7 entry above. For R1: write one real video with the new writer steps.
 
 ## 2026-12-30: Phase 6e step 6: the take finder
 **Done:**

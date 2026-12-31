@@ -15,7 +15,8 @@ Sentences with no complete take come first in the list. Nothing is cut yet.
 Everything runs on your Mac, and your recording is never changed.
 
 Then, with --pick, it writes the edit plan for cut-plan. Sentences you don't name use the
-suggested take. The cut always follows the order of the script.
+suggested take, even if an earlier run changed them, so name every change each time.
+The cut always follows the order of the script.
 
   --script FILE    the script (default: the project's script.md)
   --words FILE     word timings from transcribe (default: the project's captions/<name>.json;

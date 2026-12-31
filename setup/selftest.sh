@@ -657,18 +657,17 @@ takes_test "takes.md lists the takes in the cut, the others, what is left out, a
 S = "## A\nWrite the plan on a small piece of paper.\nSend it to your friend tomorrow morning.\nRecord everything in a quiet room.\n"
 full = W("Write the plan on a small piece of paper.", 0) + W("Write the plan on a small piece of paper.", 5) + W("Sorry, let me start over", 10) + W("Record everything in a quiet room.", 14)
 r = find(S, full, full)
-rs, gone = choose(r, ["s1-a"], [])
-md = takes_md(r, rs, gone, [], "raw/clip.mp4", "work/cut.plan.json", "ab" * 32)
-used, rest = md.split("## Other takes")
-rest, out = rest.split("## Not in the cut")
-assert "s1-a" in used and "s3-a" in used and "s1-b" not in used, md
-assert "s1-b" in rest, md
-assert "s2" in out and "tomorrow" in out and "no complete take" in out, md
-assert "Sorry" in md.split("## Speech that isn't in the script")[1], md
+md = takes_md(r, ["s1-a"], [], "raw/clip.mp4", "work/cut.plan.json", "ab" * 32)
+top, out = md.split("NOT IN THE CUT")
+out, rest = out.split("THE REST")
+assert "Sentence 1" in top and "Used: take A" in top and "Other takes: B" in top, md
+assert "Sentence 3" in rest and "Used: take A" in rest, md
+assert "Sentence 2" in out and "tomorrow" in out and "Never heard" in out, md
+assert "Sorry" in md.split("NOT IN THE SCRIPT")[1], md
 assert "raw/clip.mp4" in md and "Request changes" in md, md
 assert md.rstrip().splitlines()[-1] == "<!-- plan: work/cut.plan.json sha256:" + "ab" * 32 + " -->", md
-md2 = takes_md(r, *choose(r, [], ["s3"]), ["s3"], "raw/clip.mp4", "work/cut.plan.json", "cd" * 32)
-assert "s1-b" in md2.split("## Other takes")[0] and "left out" in md2.split("## Not in the cut")[1], md2
+md2 = takes_md(r, [], ["s3"], "raw/clip.mp4", "work/cut.plan.json", "cd" * 32)
+assert "Used: take B" in md2.split("Sentence 1")[1] and "Left out on purpose" in md2.split("Sentence 3")[1], md2
 PY
 takes_test "find-takes joins sentences said in one breath into one range" <<'PY'
 S = "## A\nWrite the plan on a small piece of paper.\nRecord everything in a quiet room.\n"
@@ -677,6 +676,58 @@ rs, _ = choose(find(S, full, full), [], [])
 assert len(rs) == 1 and rs[0]["take"] == "s1-a+s2-a" and rs[0]["a"] == 0 and rs[0]["b"] > 4.3, rs
 PY
 
+takes_test "takes.md puts what needs a look first, then what is not in the cut, then the rest" <<'PY'
+S = "## A\nWrite the plan on a small piece of paper.\nRecord everything in a quiet room.\nCaptions are checked against your glossary before you see it.\nSend it to your friend tomorrow morning.\n"
+full = (W("Write the plan on a small piece of paper.", 0) + W("Write the plan on a small piece of paper.", 6) + W("Record everything in a quiet room.", 12)
+        + W("Record everything in a", 18) + W("Captions are checked against against your glossary before you see it.", 24) + W("Sorry let me start over", 65))
+r = find(S, full, full)
+md = takes_md(r, [], [], "work/clean.mp4", "work/cut.plan.json", "ab" * 32)
+order = [md.index(x) for x in ("PLEASE CHECK", 'Sentence 3: "Captions', "NOT IN THE CUT", 'Sentence 4: "Send', "THE REST", 'Sentence 1: "Write', 'Sentence 2: "Record', "NOT IN THE SCRIPT", "Sorry let me start over")]
+assert order == sorted(order), md
+assert "work/clean.mp4" in md and "against" in md.split("Why:")[1].split("\n")[0], md
+one = md[md.index("Sentence 1:"):md.index("Sentence 2:")]
+assert "Used: take B, 0:06.0 to 0:08.7" in one and "A, 0:00.0 to 0:02.7, complete" in one, md
+assert "unfinished" in md[md.index("Sentence 2:"):], md
+assert "1:05.0" in md and "never heard" in md.lower(), md
+assert md == takes_md(r, ["s1-b"], [], "work/clean.mp4", "work/cut.plan.json", "ab" * 32), "naming the suggested take is not a change"
+swap = takes_md(r, ["s1-a"], ["s2"], "work/clean.mp4", "work/cut.plan.json", "ab" * 32)
+top = swap[:swap.index("NOT IN THE CUT")]
+assert "Used: take A" in top and "instead of the suggested take B" in top, swap
+assert "on purpose" in swap[swap.index("Sentence 2:"):].split("Sentence")[1], swap
+half = takes_md(r, ["s2-b"], [], "work/clean.mp4", "work/cut.plan.json", "ab" * 32)
+assert "Used: take B" in half[:half.index("NOT IN THE CUT")] and "unfinished" in half[:half.index("NOT IN THE CUT")], half
+PY
+takes_test "find-takes --pick says when an earlier swap or left-out sentence is undone" <<'PY'
+import json, pathlib, subprocess, tempfile
+from _takes import facts
+S = "## A\nWrite the plan on a small piece of paper.\nRecord everything in a quiet room.\n"
+full = sum((W(t, at) for t, at in (("Write the plan on a small piece of paper.", 0), ("Write the plan on a small piece of paper.", 6),
+                                   ("Record everything in a quiet room.", 12), ("Record everything in a quiet room.", 18))), [])
+with tempfile.TemporaryDirectory() as d:
+    d = pathlib.Path(d); (d / "work").mkdir()
+    (d / "work/v.mp4").write_bytes(b"x"); (d / "script.md").write_text(S)
+    r = find(S, full, full)
+    r["source"], r["words"] = "v.mp4", "v.json"
+    r["source_file"], r["script_sha256"] = facts(d / "work/v.mp4", d / "script.md")
+    (d / "work/takes.json").write_text(json.dumps(r))
+    def pick(*a):
+        p = subprocess.run([sys.executable, "-I", sys.argv[1] + "/_takes.py", "pick", "--takes", d / "work/takes.json", "--source", d / "work/v.mp4",
+                            "--script", d / "script.md", "--plan-out", d / "work/cut.plan.json", "--md-out", d / "takes.md", *a], capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr
+        return p.stdout, [x["take"] for x in json.loads((d / "work/cut.plan.json").read_text())["ranges"]]
+    out, took = pick("--pick", "s1-a")
+    assert took == ["s1-a", "s2-b"] and "UNDONE" not in out, out
+    stamp = (d / "takes.md").stat().st_mtime_ns
+    pick("--pick", "s1-a")
+    assert (d / "takes.md").stat().st_mtime_ns == stamp, "the same picks must leave takes.md alone"
+    out, took = pick("--pick", "s2-a")
+    assert took == ["s1-b", "s2-a"] and "UNDONE" in out and "s1-a" in out and "s2" not in out.split("UNDONE")[1].split("\n")[0], out
+    out, took = pick("--pick", "s1-a,s2-a")
+    assert took == ["s1-a", "s2-a"] and "UNDONE" not in out, out
+    pick("--pick", "suggested", "--leave-out", "s1")
+    out, took = pick("--pick", "s2-a")
+    assert took == ["s1-b", "s2-a"] and "UNDONE" in out and "s1 " in out.split("UNDONE")[1], out
+PY
 takes_test "find-takes keeps a misheard first word in the take, and shows a misheard last one" <<'PY'
 S = "## A\nZyntrel keeps your raw files safe.\n"
 full = W("Let me start", 0) + W("sin trell keeps your raw files safe", 5) + W("then stop", 12)
@@ -1287,6 +1338,7 @@ PY
   if grep -q "tomorrow" "$T/takes.txt" && grep -qi "no complete take" "$T/takes.txt" && grep -qi "sorry" "$T/takes.txt"; then ok "find-takes reports the sentence that was never said, and the aside"; else bad "find-takes missing sentence report"; fi
   if "$BIN/find-takes" "$FT/raw/takes.mp4" --pick s2-c >"$T/takes-no.txt" 2>&1; then bad "find-takes must refuse an unfinished take"; elif grep -q "s2-c" "$T/takes-no.txt"; then ok "find-takes refuses an unfinished take"; else bad "find-takes refusal message"; fi
   check "find-takes --pick writes the edit plan" "$BIN/find-takes" "$FT/raw/takes.mp4" --pick s2-a
+  if grep -q "Used: take A" "$FT/takes.md" && grep -q "NOT IN THE CUT" "$FT/takes.md" && grep -q "raw/takes.mp4" "$FT/takes.md"; then ok "find-takes --pick writes takes.md in the project"; else bad "find-takes takes.md"; fi
   check "cut-plan cuts the chosen takes" "$BIN/cut-plan" --plan "$FT/work/cut.plan.json"
   if "$PYV" -I - "$FT/work/cut.json" "$BIN" <<'PY'
 import json, sys
@@ -1304,12 +1356,12 @@ md = open(os.path.join(d, "takes.md"), encoding="utf-8").read()
 m = re.search(r"<!-- plan: (\S+) sha256:([0-9a-f]{64}) -->\s*$", md)
 assert m and m.group(1) == "work/cut.plan.json", md
 assert m.group(2) == hashlib.sha256(open(os.path.join(d, m.group(1)), "rb").read()).hexdigest()
-assert "s2-a" in md.split("## Other takes")[0] and "s4" in md.split("## Not in the cut")[1], md
+assert "Used: take A" in md.split("NOT IN THE CUT")[0] and "Sentence 4" in md.split("NOT IN THE CUT")[1], md
 PY
   then ok "find-takes --pick writes takes.md in the project, tied to its plan"; else bad "find-takes takes.md"; fi
   OLD_TAKES_MD="$(md5 -q "$FT/takes.md")"
   check "find-takes --pick with another take" "$BIN/find-takes" "$FT/raw/takes.mp4" --pick suggested
-  if [ "$(md5 -q "$FT/takes.md")" != "$OLD_TAKES_MD" ] && grep -q "s2-b" "$FT/takes.md"; then ok "another take rewrites takes.md"; else bad "takes.md after a new pick"; fi
+  if [ "$(md5 -q "$FT/takes.md")" != "$OLD_TAKES_MD" ] && grep -q "Used: take B" "$FT/takes.md"; then ok "another take rewrites takes.md"; else bad "takes.md after a new pick"; fi
   printf '\nOne more line was added here.\n' >> "$FT/script.md"
   if "$BIN/find-takes" "$FT/raw/takes.mp4" --pick suggested >"$T/takes-old.txt" 2>&1; then bad "find-takes must notice a changed script"; elif grep -q "script" "$T/takes-old.txt"; then ok "find-takes asks for a new look when the script changed"; else bad "find-takes changed-script message"; fi
   if [ "$(md5 -q "$FT/raw/takes.mp4")" = "$TAKES_MD5" ] && [ "$(find "$FT/raw" -mindepth 1 | wc -l | tr -d ' ')" = 1 ]; then ok "find-takes leaves raw/ alone"; else bad "find-takes changed raw/"; fi

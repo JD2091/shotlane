@@ -195,33 +195,57 @@ try:
     check("credits.md is part of the cut card", "credits.md" in (approvals.card_files(proj, "cut") or {}))
     os.remove(os.path.join(proj, "credits.md"))
 
-    # takes.md (6e step 7): on the cut card only while the edit plan it describes is unchanged
+    # takes.md on the cut card (6e step 7): only while the edit plan it describes is unchanged, and never with an older video
     os.makedirs(os.path.join(proj, "work"), exist_ok=True)
     plan = os.path.join(proj, "work", "cut.plan.json")
-    takes = os.path.join(proj, "takes.md")
 
-    def write_takes(take, plan_ref="work/cut.plan.json"):
-        with open(plan, "w") as f:
-            f.write('{"version": 1, "ranges": [{"take": "%s"}]}\n' % take)
+    def cut_card():
+        cards = [c for c in jreq(port, "GET", "/api/project/demo")[1]["cards"] if c["kind"] == "cut"]
+        return cards[0] if cards else None
+
+    def write(name, text, at):
+        with open(os.path.join(proj, name), "w") as f:
+            f.write(text)
+        os.utime(os.path.join(proj, name), (at, at))
+
+    def write_takes(take, at, plan_ref="work/cut.plan.json"):
+        write("work/cut.plan.json", '{"version": 1, "ranges": [{"take": "%s"}]}\n' % take, at)
         digest = hashlib.sha256(open(plan, "rb").read()).hexdigest()
-        with open(takes, "w") as f:
-            f.write("# Takes in this cut\n- s1: take %s\n<!-- plan: %s sha256:%s -->\n" % (take, plan_ref, digest))
+        write("takes.md", "Used: take %s\n<!-- plan: %s sha256:%s -->\n" % (take, plan_ref, digest), at)
 
-    write_takes("s1-a")
-    check("takes.md is part of the cut card", "takes.md" in (approvals.card_files(proj, "cut") or {}))
-    cut = [c for c in jreq(port, "GET", "/api/project/demo")[1]["cards"] if c["kind"] == "cut"][0]
-    check("the cut card shows takes.md without its hidden plan line", "take s1-a" in cut["texts"].get("takes.md", "") and "sha256" not in cut["texts"]["takes.md"])
-    approvals.record(proj, "cut", "approve")
-    write_takes("s1-b")
-    check("choosing another take voids the cut approval", approvals.status(proj, "cut") == "stale")
-    with open(plan, "w") as f:
-        f.write('{"version": 1, "ranges": [{"a": 0, "b": 3}]}\n')
-    check("takes.md is left off the card once its plan is replaced", "takes.md" not in approvals.card_files(proj, "cut"))
+    def approve_cut():
+        return jreq(port, "POST", "/api/project/demo/approve", {"kind": "cut"}, token=token)[0]
+
+    write("exports/preview.mp4", "first cut", 1000)
+    jreq(port, "POST", "/api/project/demo/approve", {"kind": "script"}, token=token)
+    st = approve_cut()
+    card = cut_card()
+    check("a project without takes.md has the same cut card as before", st == 200 and card["status"] == "approved" and "takes.md" not in card["texts"])
+    write_takes("s1-a", 900)
+    card = cut_card()
+    check("the cut card shows takes.md without its hidden plan line", card["texts"].get("takes.md") == "Used: take s1-a\n" and "takes.md" in [f["path"] for f in card["files"]])
+    approve_cut()
+    check("a cut with takes.md can be approved", cut_card()["status"] == "approved")
+    write_takes("s1-b", 901)
+    check("choosing another take voids the cut approval", cut_card()["status"] == "stale")
+    write_takes("s1-a", 2000)
+    st, st2 = approve_cut(), jreq(port, "POST", "/api/project/demo/render-final", {}, token=token)[0]
+    check("after a take changed, the old video can't be approved or rendered", cut_card() is None and st == 400 and st2 == 400)
+    p = jreq(port, "GET", "/api/projects")[1]["projects"][0]
+    check("the project then waits for a new cut, not for the creator", p["stage"] == "recording-editing" and p["waiting_on_you"] == [])
+    write("work/cut.plan.json", '{"version": 1, "ranges": [{"a": 0, "b": 3}]}\n', 2001)
+    check("replacing the plan doesn't bring the old video back", cut_card() is None)
+    write("exports/preview.mp4", "second cut", 3000)
+    card = cut_card() or {"texts": {}, "status": ""}
+    check("the new preview brings the card back, and the approval no longer counts", card["status"] == "stale")
+    check("takes.md is left off the card once its plan is replaced", card["status"] and "takes.md" not in card["texts"])
     os.remove(plan)
-    check("takes.md is left off the card when its plan is gone", "takes.md" not in approvals.card_files(proj, "cut"))
-    write_takes("s1-a", plan_ref="../../outside.json")
-    check("takes.md pointing outside the project is left off the card", "takes.md" not in approvals.card_files(proj, "cut"))
-    os.remove(takes)
+    check("takes.md is left off the card when its plan is gone", "takes.md" not in cut_card()["texts"])
+    write_takes("s1-a", 2002)
+    check("takes.md is back on the card when it matches its plan", "takes.md" in cut_card()["texts"])
+    write_takes("s1-a", 2003, plan_ref="../../outside.json")
+    check("takes.md pointing outside the project is left off the card", "takes.md" not in cut_card()["texts"])
+    os.remove(os.path.join(proj, "takes.md"))
     shutil.rmtree(os.path.join(proj, "work"))
 
     srv.shutdown()

@@ -2,10 +2,9 @@
 
   _takes.py find --source V --script S --words W --model M --ffmpeg FF [--glossary G] --out takes.json
                                     list every take of each script sentence, and suggest one
-  _takes.py pick --takes J --source V --script S --pick suggested|IDS [--leave-out IDS] [--unfinished-ok] --plan-out P
-                     [--md-out takes.md]
+  _takes.py pick --takes J --source V --script S --pick suggested|IDS [--leave-out IDS] [--unfinished-ok] --plan-out P --md-out M
                                     write the edit plan (docs/dev/edit-plan.md) for the chosen takes, and the
-                                    list of takes the creator sees on the cut card
+                                    list for the creator (takes.md), which the Studio shows on the cut card
 
 Two listenings are compared. The transcript of the whole recording decides whether a take is complete, because the
 speech tool finishes sentences that were never finished when it hears a short part alone (Decision 80). The second
@@ -434,31 +433,69 @@ def cmd_find(a):
     print(f"\nList saved: {a.out}")
 
 
-def takes_md(found, ranges, gone, left_out, source, plan_ref, plan_sha):
-    """takes.md for the cut card (6e step 7). Its last line ties it to the plan, so the Studio can tell when it is old."""
-    used = {t: True for r in ranges for t in r["take"].split("+")}
-    lines = ["# Takes in this cut", "", f"From `{source}`. Times are in that recording.", "", "## In the cut, in this order"]
-    others, out = [], []
+def takes_md(found, picks, leave_out, source, plan_ref, plan_sha):
+    """takes.md: which take is in the cut for each sentence and why, for the creator. What needs a look comes first.
+    Its last line ties it to the plan, so the Studio can tell when it is old and hide that line."""
+    def times(t):
+        return f"{clock(t['a'])} to {clock(t['b'])}"
+
+    def letter(t):
+        return t["id"].split("-")[1].upper()
+
+    def state(t):
+        return ("complete" if t["complete"] else "unfinished") + (f" ({t['note']})" if t["note"] else "")
+
+    check, gone, rest = [], [], []
     for s in found["sentences"]:
-        for t in s["takes"]:
-            state = ("complete, doubtful" if t["doubt"] else "complete") if t["complete"] else "UNFINISHED"
-            note = f" ({t['note']})" if t["note"] else ""
-            if t["id"] in used:
-                lines.append(f"- {s['id']}: take {t['id']}, {clock(t['a'])}-{clock(t['b'])}{note}. \"{s['text']}\"")
+        best = next((t for t in s["takes"] if t["id"] == s["suggested"]), None)
+        used = None if s["id"] in leave_out else next((t for t in s["takes"] if t["id"] in picks), best)
+        lines = [f"Sentence {s['id'][1:]}: \"{s['text']}\""]
+        others = [t for t in s["takes"] if t is not used]
+        if used:
+            swapped = used is not best
+            if swapped:
+                why = f"picked instead of the suggested take {letter(best)}" if best else "picked, no complete take was found"
+            elif sum(t["complete"] for t in s["takes"]) == 1:
+                why = "the only complete take"
+            elif used["doubt"] or used["repeat"]:
+                why = "the best complete take"
             else:
-                others.append(f"- {t['id']}, {clock(t['a'])}-{clock(t['b'])}, {state}{note}")
-        if s["id"] in left_out:
-            out.append(f"- {s['id']}: left out. \"{s['text']}\"")
-        elif s["id"] in gone:
-            out.append(f"- {s['id']}: no complete take. \"{s['text']}\"")
-    lines += ["", "## Other takes (not used)"] + (others or ["- none"])
-    lines += ["", "## Not in the cut"] + (out or ["- nothing, every sentence is in"])
+                why = "the last complete take without a repeated or doubtful word"
+            if not used["complete"]:
+                why += "; it is unfinished"
+            lines += [f"  Used: take {letter(used)}, {times(used)}", "  Why: " + "; ".join(filter(None, [why, used["note"]]))]
+            (check if swapped or used["doubt"] or used["repeat"] or not used["complete"] else rest).append(lines)
+        else:
+            lines.append("  Left out on purpose." if s["id"] in leave_out else
+                         "  No complete take was found." if s["takes"] else "  Never heard in this recording.")
+            gone.append(lines)
+        for i, t in enumerate(others):
+            label = "Other takes: " if used else "Takes: "
+            lines.append("  " + (label if i == 0 else " " * len(label)) + f"{letter(t)}, {times(t)}, {state(t)}")
+    out = [f"The times are in your recording, {source}, not in the finished video.",
+           "To use another take, choose \"Request changes\" and write, for example: sentence 2, take B."]
+    for title, group in (("PLEASE CHECK", check), ("NOT IN THE CUT", gone), ("THE REST", rest)):
+        if group:
+            out += ["", title]
+            for lines in group:
+                out += ["", *lines]
     if found["unmatched"]:
-        lines += ["", "## Speech that isn't in the script"]
-        lines += [f"- {clock(u['a'])}-{clock(u['b'])}: {u['text']}" for u in found["unmatched"]]
-    lines += ["", "To use another take, write its ID in your note (for example \"use s2-a\") and press Request changes.",
-              f"<!-- plan: {plan_ref} sha256:{plan_sha} -->"]
-    return "\n".join(lines) + "\n"
+        out += ["", "NOT IN THE SCRIPT", "", "You also said this. It is left out of the cut."]
+        out += [f"  {times(u)}: {u['text']}" for u in found["unmatched"]]
+    out += ["", f"<!-- plan: {plan_ref} sha256:{plan_sha} -->"]
+    return "\n".join(out) + "\n"
+
+
+def undone(old_plan, takes_file, ranges, named):
+    """Earlier choices this pick drops: --pick puts every sentence it doesn't name back to the suggested take."""
+    try:
+        if old_plan.stat().st_mtime_ns < takes_file.stat().st_mtime_ns:      # made from an older list of takes
+            return []
+        old = json.loads(old_plan.read_text(encoding="utf-8"))["ranges"]
+        was, now = ({t.split("-")[0]: t for r in rs for t in r["take"].split("+")} for rs in (old, ranges))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):       # no plan yet, or not one of ours
+        return []
+    return [f"{sid} (was {was.get(sid, 'left out')}, now {t})" for sid, t in now.items() if sid not in named and was.get(sid) != t]
 
 
 def ids(text):
@@ -477,22 +514,28 @@ def cmd_pick(a):
     if found["script_sha256"] != digest:
         raise TakesError("The script changed since the list of takes was made. Run find-takes again without --pick.")
     picks = [x for x in ids(a.pick) if x != "suggested"]
-    ranges, gone = choose(found, picks, ids(a.leave_out), a.unfinished_ok)
+    leave = ids(a.leave_out)
+    ranges, gone = choose(found, picks, leave, a.unfinished_ok)
     out = Path(a.plan_out).resolve().parent
+    back = undone(Path(a.plan_out), Path(a.takes), ranges, {x.split("-")[0] for x in picks})
     plan = {"version": 1, "sources": [rel(a.source, out)], "words": rel(base / found["words"], out), "ranges": ranges}
     Path(a.plan_out).write_text(json.dumps(plan, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    if a.md_out:
-        md = Path(a.md_out).resolve().parent
-        sha = hashlib.sha256(Path(a.plan_out).read_bytes()).hexdigest()
-        Path(a.md_out).write_text(takes_md(found, ranges, gone, ids(a.leave_out), rel(a.source, md), rel(a.plan_out, md), sha),
-                                  encoding="utf-8")
+    md = Path(a.md_out)
+    here, shown = md.resolve().parent, rel(a.source, md.resolve().parent)
+    sha = hashlib.sha256(Path(a.plan_out).read_bytes()).hexdigest()
+    text = takes_md(found, picks, leave, Path(shown).name if shown.startswith("..") else shown, rel(a.plan_out, here), sha)
+    # The same choices leave the file alone, so the Studio keeps the approval and the card.
+    if not md.is_file() or md.read_text(encoding="utf-8") != text:
+        md.write_text(text, encoding="utf-8")
     print("Takes in the cut: " + ", ".join(r["take"].replace("+", ", ") for r in ranges))
     text = {s["id"]: s["text"] for s in found["sentences"]}
     for x in gone:
         print(f"NOT in the cut, because it has no complete take: {x} \"{text[x]}\"")
+    if back:
+        print("UNDONE, because this run didn't name them: " + ", ".join(back))
+        print("To keep those choices, run it again and name every change, old and new, in --pick and --leave-out.")
     print(f"Plan saved: {a.plan_out}")
-    if a.md_out:
-        print(f"List for the cut card saved: {a.md_out}")
+    print(f"List for the cut card saved: {a.md_out}")
 
 
 def main():
@@ -503,11 +546,10 @@ def main():
         f.add_argument(f"--{x}", required=True)
     f.add_argument("--glossary", default="")
     p = sub.add_parser("pick")
-    for x in ("takes", "source", "script", "pick", "plan-out"):
+    for x in ("takes", "source", "script", "pick", "plan-out", "md-out"):
         p.add_argument(f"--{x}", required=True)
     p.add_argument("--leave-out", default="")
     p.add_argument("--unfinished-ok", action="store_true")
-    p.add_argument("--md-out", default="")
     a = ap.parse_args()
     try:
         {"find": cmd_find, "pick": cmd_pick}[a.cmd](a)
