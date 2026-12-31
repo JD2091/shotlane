@@ -21,6 +21,26 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-30: R1: better scripts
+**Done:**
+- Writer skill: three hooks from different patterns (spoken and on-screen line each), the creator picks; `script.draft.md` until the hook is picked and every `{{blank}}` is filled; standing notes for feedback given twice, saved only after a yes.
+- `skills/writer/references/hooks.md`: 12 patterns in our own words, each with its use, its trap and three examples from different niches. Structure and "write it to be said" guidance in `script-format.md`.
+- `bin/script-timer` with `bin/_timer.py`: seconds per beat, long hook, long line, a beat longer than its heading, words to avoid, blanks (exit code 3). `--measure` gives a speaking speed from word timings. Reads only, no scores.
+- Profile template: `proof`, `opinions`, `words_to_avoid`, `speaking_speed`, all optional.
+- Tests first: 17 new checks, 16 failing before the code. 458 in all, 0 failed. Shellcheck clean.
+- **Real check:** see Open Q #56. Within 6% on an uncut read when the speed comes from other uncut clips; 13% off with the general default; 22 to 33% off when a speed from uncut clips is used for a tight cut.
+**Not done / carried over:**
+- The 10% target is met on one uncut recording only, not on a cut video. Other languages are tested on text, not on recordings.
+- The skill's steps have not been run end to end in a real project yet. Three sample scripts (baking, money in Hindi, home fitness) were written by hand from made-up briefs; Jeet judged them good to read aloud.
+- The `/setup` wizard (Phase 7) should ask for the four new fields.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 95 R1 choices and order.
+**Problems / workarounds:**
+- Thai, Lao, Khmer and Burmese have no spaces, so words are estimated from letters and the timer says the result is rougher.
+**Next step:** merge with 6e step 7 on Jeet's word, then run the full self-test on the merged branch.
+
 ## 2026-12-30: Phase 6e step 6: the take finder
 **Done:**
 - `bin/find-takes` with `bin/_takes.py`: compares a recording with the script, lists every take of each sentence with an ID, suggests one, and reports sentences without a complete take and speech that isn't in the script. `--pick` writes `work/cut.plan.json` for `cut-plan`, in script order. It writes `work/takes.json`, and refuses to use it after the script or the recording changed.

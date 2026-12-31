@@ -25,6 +25,8 @@ IDEA DISCOVERY (+ reference teardowns, YouTube signals) → [creator picks a top
 
 ## Stage 2: Writer
 - Every script follows **Hook → Problem → Build → Result → CTA**, with timings scaled to the format (reel ≈45 s: 0–5 / 5–15 / 15–35 / 35–42 / 42–45 s; demo ≈3 min: 0–10 s / 10–40 s / 40 s–2:20 / 2:20–2:45 / 2:45–3:00).
+- Three hooks from different patterns, each with a spoken and an on-screen line. The creator picks. Hooks are never scored.
+- Work in `script.draft.md`. `script.md` is written only once the hook is picked, every `{{blank}}` is filled in and `bin/script-timer` has timed it. Never make up a number, a story or an opinion.
 - Write in the profile's tone of voice and spell names using the glossary. No hype words, no income or views claims, on-screen text of 6 words or fewer, one CTA.
 - `shotlist.md`: beat | timing | visual source (`raw/<file>@mm:ss-mm:ss` or `template:<name>`) | on-screen text | voiceover.
 - Stop for script approval.

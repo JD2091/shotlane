@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Estimate how long a script takes to say, and list what still needs a look before it goes for approval.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: script-timer <script.md>
+       script-timer --measure <words.json>
+
+Estimates how long each part of a script takes to say aloud. Lines that aren't spoken
+(On-screen:, Visual:, Note:) are not timed. It points out:
+  - a long hook, a line that is long to say in one go, or a part longer than its heading says
+  - words from the profile's words_to_avoid list (exact words only)
+  - blanks like {{your number}} that still need filling in
+It never scores how good a script is, and it never changes a file.
+
+It uses speaking_speed from the profile, or 150 words a minute when that is empty.
+Japanese and Chinese: two characters count as one word.
+
+  --measure FILE   work out a speaking speed from the word timings of a past recording
+                   (the .json file that transcribe makes). Long pauses are left out.
+  -h, --help       Show this help
+
+Exit code: 0 = no blanks left, 3 = there are blanks to fill in, 1 = something went wrong.
+USAGE
+}
+
+script="" words=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --measure) need_value "$@"; words="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$script" ] || usage_error "Give one script."; script="$1"; shift ;;
+  esac
+done
+if [ -z "$script$words" ]; then usage >&2; exit 2; fi
+if [ -n "$script" ] && [ -n "$words" ]; then usage_error "Give a script to time, or --measure with a recording's word timings, not both."; fi
+sl_init script-timer
+need_tools python
+need_file "$script$words"
+
+rc=0
+if [ -n "$words" ]; then
+  "$PY" -I "$BIN_DIR/_timer.py" measure "$words" 2>>"$SL_LOG" || rc=$?
+else
+  "$PY" -I "$BIN_DIR/_timer.py" check "$script" --speed="$(profile_get creator.speaking_speed "")" \
+    --avoid <(profile_get voice_and_tone.words_to_avoid "") 2>>"$SL_LOG" || rc=$?
+fi
+case "$rc" in
+  0|3) exit "$rc" ;;
+  *) msg="$(tail -n 1 "$SL_LOG")"
+     case "$msg" in "timer: "*) die "${msg#timer: }" ;; *) die "I couldn't time this script. If this keeps happening, run /doctor." ;; esac ;;
+esac

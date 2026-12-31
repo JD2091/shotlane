@@ -697,6 +697,102 @@ if grep -q "No still stretch" "$T/stills-none.txt"; then ok "find-stills says wh
 # the reel route is wired into the skills
 if grep -q 'references/talking-head.md' "$REPO/skills/editor/SKILL.md" && [ -s "$REPO/skills/editor/references/talking-head.md" ] && ! grep -rqE 'word-captions.*(default for reels|by default for reels)' "$REPO/skills"; then ok "the editor skill has the talking-head route, with render-short captions as the reel default"; else bad "the editor skill's talking-head route"; fi
 
+# script-timer: how long a script takes to say (R1). Text only, so no speech tool is needed.
+timer_test() { # timer_test "label" <<python; gets count(), check(), measure(), speed_from()
+  local label="$1"
+  { printf 'import sys\nsys.path.insert(0, sys.argv[1])\nfrom _timer import count, check, measure, speed_from, TimerError\n'; cat; } > "$T/timer-unit.py"
+  if "$PYV" -I "$T/timer-unit.py" "$BIN" >"$T/timer-unit.txt" 2>&1; then ok "$label"; else bad "$label"; tail -n 4 "$T/timer-unit.txt" | sed 's/^/        /'; fi
+}
+timer_test "script-timer counts words in English, Hindi, accented, Japanese, Chinese and Thai text" <<'PY'
+assert count("Don't press record yet, please.") == 5
+assert count("आज हम रोटी बनाना सीखेंगे।") == 5, count("आज हम रोटी बनाना सीखेंगे।")
+assert count("Él corrió más rápido") == 4
+assert count("今日は寿司を作る") == 4, "two characters count as one word"
+assert count("今天我们做饭") == 3
+assert count("今日は iPhone") == 2.5, "mixed text"
+assert 3 <= count("วันนี้เราจะทำอาหาร") <= 5, count("วันนี้เราจะทำอาหาร")
+assert count("... !!") == 0
+PY
+timer_test "script-timer counts a number as the words it is said with" <<'PY'
+assert count("5 eggs") == 2
+assert count("45 eggs") == 3
+assert count("₹45,000") == 4, count("₹45,000")          # forty five thousand rupees
+assert count("4,50,000") == count("450000")
+assert count("3.5 cups") == 4, count("3.5 cups")          # three point five cups
+assert count("20%") == 2, count("20%")
+assert count("०") == 1 and count("५ अंडे") == 2, "Hindi digits"
+PY
+timer_test "script-timer times each beat, and leaves out lines that are not spoken" <<'PY'
+ten = "one two three four five six seven eight nine ten"
+r = check(f"# Title words\n\n## Hook (0:00-0:05)\n{ten}.\nOn-screen: not said at all\nVisual: nor this\n<!-- nor this -->\n\n## Build (0:05\u20130:20)\n{ten}.\n{ten}.\n", 150)
+assert [b["beat"] for b in r["beats"]] == ["Hook", "Build"], r
+assert [round(b["seconds"], 1) for b in r["beats"]] == [4.0, 8.0], r
+assert [b["planned"] for b in r["beats"]] == [5, 15], r
+assert round(r["seconds"], 1) == 12 and not r["flags"], r
+assert round(check(f"## Hook\n{ten}.\n", 100)["seconds"], 1) == 6
+# two beats with the same name stay two beats
+assert len(check("## Tip\nSay one two three.\n\n## Tip\nSay four five six.\n", 150)["beats"]) == 2
+PY
+timer_test "script-timer flags a long hook, a long line and a beat that runs over" <<'PY'
+w = lambda n: " ".join(["word"] * n)
+kinds = lambda md, speed=150: [f["kind"] for f in check(md, speed)["flags"]]
+assert kinds(f"## Hook (0:00-0:12)\n{w(10)}.\n{w(10)}.\n") == ["long hook"], "the heading must not excuse a long hook"
+assert kinds(f"## Hook\n{w(5)}.\n\n## Build\n{w(30)}.\n") == ["long line"]
+assert kinds(f"## Hook\n{w(7)}.\n{w(6)}.\n") == [] and kinds(f"## Hook\n{w(7)}.\n{w(7)}.\n") == ["long hook"], "5.2 s is close enough, 5.6 s is not"
+assert kinds(f"## Hook (0:00-0:03)\n{w(5)}.\n\n## Build (0:03-0:06)\n{w(10)}.\n{w(10)}.\n") == ["runs over"]
+assert kinds(f"## Hook (0:00-0:08)\n{w(10)}.\n{w(8)}.\n\n## Build (0:08-3:00)\n{w(10)}.\n") == [], "a demo hook may take 10 s"
+assert kinds("## Hook\n" + "字" * 50 + "。\n") == ["long hook", "long line"], "Chinese"
+PY
+timer_test "script-timer finds every blank, also in on-screen lines, and words to avoid" <<'PY'
+r = check("## Hook\nI saved {{your number}} hours.\nOn-screen: {{ your number }} HOURS\n\n## CTA\nThat is a real Game-Changer, folks.\nVisual: game changer\n", 150, avoid=["game changer", "real gem", ""])
+assert [b["text"] for b in r["blanks"]] == ["your number", "your number"] and [b["line"] for b in r["blanks"]] == [2, 3], r
+assert [f["word"] for f in r["flags"] if f["kind"] == "word to avoid"] == ["game changer"], r
+hi = lambda text, word: any(f["kind"] == "word to avoid" for f in check(f"## A\n{text}\n", 150, avoid=[word])["flags"])
+assert hi("यह वीडियो धमाकेदार है।", "धमाकेदार") and hi("これは絶対に見てください。", "絶対") and hi("นี่คือสุดยอดมาก", "สุดยอด")
+assert not hi("The classic way.", "class"), "whole words only"
+PY
+timer_test "script-timer measures speaking speed, without the long pauses" <<'PY'
+def W(n, step, at=0.0, word=" word"):
+    return [{"word": word, "start": at + i * step, "end": at + i * step + step - 0.01} for i in range(n)]
+assert abs(measure(W(60, 0.4)) - 150) <= 1
+assert abs(measure(W(60, 0.4) + W(60, 0.4, at=60)) - 150) <= 3, "a 36 s pause is not speech"
+assert abs(measure(W(120, 0.2, word="字")) - 150) <= 1, "Chinese: two characters count as one word"
+try: measure(W(10, 0.4)); raise SystemExit("10 words is too little to measure")
+except TimerError: pass
+assert speed_from("") == (150, "default") and speed_from("170") == (170, "profile")
+for x in ("fast", "0", "9000", "-5", "nan"): assert speed_from(x) == (150, "bad"), x
+PY
+TW="$T/timer-ws"; mkdir -p "$TW/profile" "$TW/projects/demo/raw"
+printf '# My video\n\n## Hook (0:00-0:05)\nOne two three four five.\nSix seven eight nine ten.\n\n## CTA (0:05-0:08)\nFollow for more.\n' > "$TW/projects/demo/script.draft.md"
+timer() { SHOTLANE_WORKSPACE="$TW" "$BIN/script-timer" "$@"; }
+check "script-timer --help" "$BIN/script-timer" --help
+printf 'creator:\n  name: ""\nvoice_and_tone:\n  adjectives: []\n' > "$TW/profile/profile.yaml"
+if timer "$TW/projects/demo/script.draft.md" >"$T/timer.txt" 2>&1 && grep -q "150 words a minute" "$T/timer.txt" && grep -qE '^ *Hook .* 4\.0 s' "$T/timer.txt"; then ok "script-timer works with a profile from before the new fields"; else bad "script-timer with an old profile"; sed 's/^/        /' "$T/timer.txt"; fi
+printf 'creator:\n  speaking_speed: 100\nvoice_and_tone:\n  words_to_avoid:\n    - follow for more\n' > "$TW/profile/profile.yaml"
+if timer "$TW/projects/demo/script.draft.md" >"$T/timer.txt" 2>&1 && grep -q "100 words a minute" "$T/timer.txt" && grep -qE '^ *Hook .* 6\.0 s' "$T/timer.txt" && grep -qi 'avoid.*follow for more' "$T/timer.txt"; then ok "script-timer uses the profile's speaking speed and words to avoid"; else bad "script-timer with the new fields"; sed 's/^/        /' "$T/timer.txt"; fi
+printf 'creator:\n  speaking_speed: quick\n' > "$TW/profile/profile.yaml"
+if timer "$TW/projects/demo/script.draft.md" >"$T/timer.txt" 2>&1 && grep -q "150 words a minute" "$T/timer.txt" && grep -q "speaking_speed" "$T/timer.txt"; then ok "script-timer says so when the speaking speed makes no sense"; else bad "script-timer with a bad speed"; sed 's/^/        /' "$T/timer.txt"; fi
+printf '## Hook\nI baked {{your number}} loaves.\n' > "$TW/projects/demo/blank.md"
+rc=0; timer "$TW/projects/demo/blank.md" >"$T/timer.txt" 2>&1 || rc=$?
+if [ "$rc" = 3 ] && grep -q "NOT READY" "$T/timer.txt" && grep -q "your number" "$T/timer.txt"; then ok "script-timer: a script with a blank is not ready (exit code 3)"; else bad "script-timer with a blank: exit $rc"; sed 's/^/        /' "$T/timer.txt"; fi
+printf '# Only a title\n' > "$TW/projects/demo/empty.md"
+if timer "$TW/projects/demo/empty.md" >"$T/timer.txt" 2>&1; then bad "script-timer must refuse a script with nothing to say"; elif grep -q "nothing to say" "$T/timer.txt"; then ok "script-timer refuses a script with nothing to say"; else bad "script-timer on an empty script"; sed 's/^/        /' "$T/timer.txt"; fi
+"$PYV" -I -c 'import json,sys; json.dump({"words": [{"word": " word", "start": i * 0.4, "end": i * 0.4 + 0.39} for i in range(80)]}, open(sys.argv[1], "w"))' "$TW/speech.json"
+if timer --measure "$TW/speech.json" >"$T/timer.txt" 2>&1 && grep -q "150 words a minute" "$T/timer.txt"; then ok "script-timer --measure gives the speaking speed"; else bad "script-timer --measure"; sed 's/^/        /' "$T/timer.txt"; fi
+if grep -q 'quick' "$TW/profile/profile.yaml" && [ -z "$(find "$TW/projects/demo/raw" -mindepth 1)" ] && [ "$(find "$TW" -type f | wc -l | tr -d ' ')" = 5 ]; then ok "script-timer only reads: no file made or changed"; else bad "script-timer wrote something"; find "$TW" -type f | sed 's/^/        /'; fi
+# the new profile fields and the writer's route
+if "$PYV" -I - "$REPO/profiles/_template/profile.yaml" <<'PY'
+import sys, yaml
+p = yaml.safe_load(open(sys.argv[1]))
+v = p["voice_and_tone"]
+assert v["proof"] == [] and v["opinions"] == [] and v["words_to_avoid"] == [] and p["creator"]["speaking_speed"] == ""
+assert p["compliance"]["banned_on_screen_text"] == []
+PY
+then ok "the profile template has proof, opinions, words to avoid and speaking speed"; else bad "the new profile fields"; fi
+HP="$REPO/skills/writer/references/hooks.md"
+if [ "$(grep -cE '^### [0-9]+\. ' "$HP" 2>/dev/null)" = 12 ] && [ "$(grep -c '^\*\*Use it when:\*\*' "$HP")" = 12 ] && [ "$(grep -c '^\*\*Trap:\*\*' "$HP")" = 12 ] && [ "$(grep -c '^| .* | .* | .* |$' "$HP")" -ge 36 ]; then ok "all 12 hook patterns have a use, a trap and examples"; else bad "skills/writer/references/hooks.md"; fi
+if grep -q 'references/hooks.md' "$REPO/skills/writer/SKILL.md" && grep -q 'script.draft.md' "$REPO/skills/writer/SKILL.md" && grep -q 'bin/script-timer' "$REPO/skills/writer/SKILL.md"; then ok "the writer skill offers hooks, keeps a draft and times it"; else bad "the writer skill's R1 route"; fi
+
 # HDR phone video (HLG, BT.2020, 10-bit, like an iPhone in its default settings) gets normal colours from every
 # script that re-encodes it (Decision 84). Before, the output kept HDR tags on 8-bit video and the colours washed out.
 "$FF" -v error -y -f lavfi -i "smptehdbars=s=1080x1920:r=30:d=3" -f lavfi -i "sine=f=300:d=3" -vf "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,format=yuv420p,zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=arib-std-b67:p=bt2020:m=bt2020nc:r=tv,format=yuv420p10le" \

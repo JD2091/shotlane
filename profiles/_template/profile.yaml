@@ -6,12 +6,20 @@ creator:
   name: ""            # How you want to be named in captions and posts.
   niche: ""           # What your videos are about, in one line.
   audience: ""        # Who you make videos for, in one line.
+  speaking_speed: ""  # Words a minute when you talk to camera, e.g. 150. Leave it empty and ShotLane
+                      # offers to measure it from one of your videos. It is used to time your scripts.
+                      # Japanese and Chinese: two characters count as one word.
 
 voice_and_tone:
   adjectives: []      # Three words for how you sound, e.g. [practical, clear, friendly].
   style_pack: []      # 3 to 5 links or files of your own past posts and videos.
                       # ShotLane summarises them into tone rules, and updates the rules
                       # whenever you edit a script, so it learns your voice over time.
+  proof: []           # Real numbers and stories you are happy to share, one per line,
+                      # e.g. "I have baked bread every Sunday since 2019". Scripts never make these up.
+  opinions: []        # Things you believe about your topic, also when others disagree.
+  words_to_avoid: []  # Words and phrases you would never say. Scripts leave them out.
+                      # (For words that must never appear in a video, use banned_on_screen_text below.)
 
 platforms: []         # Where you publish, e.g. [linkedin, youtube, instagram].
 default_formats: []   # e.g. [reel, short-demo, talk-clip, gif].
