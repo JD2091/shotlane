@@ -39,7 +39,8 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - 95 R1 choices and order.
 **Problems / workarounds:**
 - Thai, Lao, Khmer and Burmese have no spaces, so words are estimated from letters and the timer says the result is rougher.
-**Next step:** merge with 6e step 7 on Jeet's word, then run the full self-test on the merged branch.
+- Merged with 6e step 7 (from local `main`) on 2026-12-31: 468 checks, 0 failed.
+**Next step:** move the merged branch into `main` on Jeet's word, then go on with 6e.
 
 ## 2026-12-30: Phase 6e step 6: the take finder
 **Done:**
