@@ -272,7 +272,20 @@ boxmsg() { # boxmsg "label" BOX "expected words"
 }
 boxmsg "render-short explains a face box that is too tall" 1090,20,300,600 "too tall"
 boxmsg "render-short explains a face box outside the picture" 1400,20,400,240 "outside the picture"
-check "render-short accepts a square face box" "$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --face-box 1090,20,240,240 --out "$T/box-sq.mp4"
+# A square or round bubble: the face panel stops at about a third of the height, and the screen gets the rest
+"$FF" -v error -y -f lavfi -i "color=c=gray:s=1920x1080:r=30:d=2" -vf "drawbox=x=50:y=50:w=380:h=380:color=red:t=fill,drawbox=x=50:y=50:w=380:h=20:color=lime:t=fill,drawbox=x=50:y=410:w=380:h=20:color=blue:t=fill" "$T/bubble.mp4"
+check "render-short accepts a square face box" "$BIN/render-short" "$T/bubble.mp4" --words "$T/assets/screen-words.json" --face-box 50,50,380,380 --plan-out "$T/sq-plan.json" --out "$T/box-sq.mp4"
+"$BIN/render-short" "$T/bubble.mp4" --words "$T/assets/screen-words.json" --face-box 50,50,380,380 --zoom 1.4 --plan-out "$T/sq14-plan.json" --out "$T/box-sq14.mp4" >/dev/null 2>&1 || true
+if "$PYV" -I - "$T/sq-plan.json" "$T/sq14-plan.json" "$T/rs-plan.json" <<'PYEOF' 2>/dev/null
+import json, sys
+sq, sq14, wide = (json.load(open(f))["panels"] for f in sys.argv[1:])
+assert sq["face_height"] == 660 and sq["screen_height"] == 750 and abs(sq["zoom"] - 2) < 0.01, sq
+assert sq14["face_height"] == 660 and abs(sq14["zoom"] - 1.4) < 0.01, sq14
+assert wide["face_height"] == 648 and abs(wide["zoom"] - 1.4) < 0.01, wide
+PYEOF
+then ok "render-short: a square bubble leaves most of the picture to the screen, and a wide one is as before"; else bad "render-short: panel sizes for a square and a wide bubble"; fi
+rgb() { "$FF" -v error -ss 1 -i "$T/box-sq.mp4" -frames:v 1 -vf "crop=2:2:540:$1,format=rgb24,scale=1:1" -f rawvideo - | od -An -tu1 | awk 'NF { print ($1 > 150 && $2 < 90 && $3 < 90) ? "red" : ($2 > 150 && $1 < 90) ? "green" : ($3 > 150 && $1 < 90) ? "blue" : "other" }'; }
+if [ "$(rgb 14) $(rgb 330) $(rgb 644) $(rgb 900)" = "green red blue other" ]; then ok "render-short shows the whole bubble, top to bottom, and the screen under it"; else bad "render-short square bubble: $(rgb 14) $(rgb 330) $(rgb 644) $(rgb 900)"; fi
 
 # face layout: one fixed crop on the speaker, planned from made-up face positions (no real faces in this repo)
 "$PYV" -I - "$T" <<'PY'

@@ -25,5 +25,5 @@ The final, after the cut is approved and a `render-final` request exists: `expor
 - Read the box off the grid: left edge, top edge, width, height, in pixels. Take the **whole** bubble with its border. Whatever is left outside the box shows in the screen part, and the zoom follows it. The box may not be taller than it is wide.
 - All clips from the same recording can use the same box while the bubble stays in place. Check each clip's `frame.png`: a recorder's automatic zoom can move or resize it.
 - **This is an estimate.** After rendering, look at a frame of the preview (the critic saves some in `work/critic/`). The face must be whole, with no strip of the screen beside it. Correct the numbers and render again, twice at most.
-- With a square or round bubble the face takes over half of the picture and the screen only a narrow strip. If the clip needs the screen to be readable, tell the creator so before they approve the cut.
+- With a square or round bubble the face gets the top third and the screen the part below it, zoomed in 2 times. If the preview cuts off something the creator talks about, render again with a lower `--zoom`, such as 1.5.
 - Tell the creator, before the cut card, that you placed the camera picture by eye and that they should check it. If the bubble moves during the clip, say that too: one box can't follow it.

@@ -21,6 +21,14 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-31: Phase 6e step 8: room for the screen next to a round camera bubble
+**Done:**
+- `render-short`: with a square or round `--face-box` the face panel is at most 660 px high, the whole bubble is shown, and the screen gets 750 px (it was 330) at a default zoom of 2. Wide boxes and `--zoom N` work as before. Two new self-tests failed before the change. Closes Open Question 62.
+- Checked on a real 12-minute recording with a round bubble: the bubble is whole and the file names in the list can be read.
+- Blind test of picking on the same recording: six suggested moments covered all seven expected ones that were in the recording, and none of the parts to avoid.
+**Not done / carried over:** the gaps that test found in `skills/shorts/` (checking the screen before suggesting, clips with several parts, inaccurate statements, trimming inside a line).
+**Next step:** finish the first real Short, then fix those gaps.
+
 ## 2026-12-31: Phase 6e step 8, part 1: picking Shorts from a long video
 **Done:**
 - `bin/pick-clips` with `bin/_clips.py`. Without `--clip` it lists a long recording as numbered lines (`work/lines.txt`). With `--clip NAME --lines L012-L019 --hook "..."` it makes a project for that moment: `work/source.mp4`, `captions/source.json`, `clip.plan.json`, `script.md` and `work/frame.png` (a frame with a pixel grid, to find a camera bubble). It reuses `cut-plan` for the cutting and the edges.
