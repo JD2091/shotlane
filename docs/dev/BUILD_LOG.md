@@ -21,7 +21,7 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
-## 2026-12-30: Phase 6e step 7: takes on the cut card
+## 2026-12-31: Phase 6e step 7: takes on the cut card, two versions combined
 **Done:**
 - `find-takes --pick` also writes `takes.md` in the project: the take used for each sentence, why, the other takes with their times, sentences not in the cut, and speech that isn't in the script. What needs a look comes first. The same picks leave the file alone.
 - The cut card shows it, open, as "Takes used". Changing a take voids the approval. While `takes.md` is newer than the preview, the card is hidden and can't be approved (`studio/approvals.py`, `studio/projects.py`). Projects without `takes.md` are unchanged.
@@ -40,7 +40,30 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 **Problems / workarounds:**
 - The Studio shows `.md` files as plain text, so `takes.md` has no `#` headings.
 - Step 7 was built twice at the same time, once on `main` and once on a branch. Combined here: the plan checksum and Decision 94 from `main`; the hidden card, UNDONE, reasons and order, and the review skill text from the branch.
-**Next step:** 6e stage B is built. Use it on one real recording with retakes (Open Q #54), then stage C, step 8.
+**Next step:** 6e stage B is built. Do the next step of the entry below (clip5-reel, s2-b or s2-c): its cut card is probably hidden until a new preview is exported, because `takes.md` is newer than the preview. Then stage C, step 8.
+
+## 2026-12-31: Phase 6e step 7: takes on the cut card (first version on main)
+*This describes the version before the two were combined (see the entry above).*
+
+**Done:**
+- `find-takes --pick` also writes `takes.md` in the project folder: the takes in the cut (in order, with times and notes), the other takes with their state, sentences not in the cut (no complete take, or left out), speech that isn't in the script, and how to ask for another take. Its last line names the edit plan and its SHA-256.
+- Studio: `takes.md` is on the cut card ("Takes used") only while that plan is unchanged and inside the project; the plan line is hidden on the page. Choosing another take rewrites `takes.md`, so an approved cut comes back for approval.
+- Editor guide (`talking-head.md`): a note on the cut card that names a take means `--pick` again and redo from `cut-plan`.
+- Tests first: 14 new checks (the 3 main Studio checks seen failing before the code); 451 in all, 0 failed. Shellcheck clean.
+- **Real check, clip 5:** on a copy, the suggested takes give exactly the ranges of the approved reel; approving and then picking `s2-b` made the card stale. Then on Jeet's real project: Studio restarted on the new code, `find-takes` and `--pick suggested` run, the cut card shows `takes.md` and asks for a new approval. Jeet used Request changes with "use s2-b".
+**Not done / carried over:**
+- Jeet's note "use s2-b" (and a test note "aa") on clip5-reel is not acted on. s2-b is marked doubtful (first "The" may be missing, an extra "the").
+- Changing a take still goes through a note and Claude; the card can't play the original recording to compare takes.
+- Showing the Studio inside the Claude desktop app: looked into, nothing built (Open Q #55).
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 94 `takes.md` on the cut card, tied to its plan by checksum.
+**Problems / workarounds:**
+- `cut-plan --keep` rewrites the same `work/cut.plan.json`, so the file date can't tell an old `takes.md`; a checksum of the plan does.
+- The running Studio had been started on 22 December and served old code until restarted.
+- The Studio's "Tell Claude to read your note" was unclear in use: the creator has to come back to the chat (Open Q #56).
+**Next step:** Ask Jeet whether to redo clip5-reel with take s2-b (doubtful) or keep s2-c; if s2-b, run `find-takes work/clean.mp4 --pick s2-b` and follow `talking-head.md` from `cut-plan` on. Then 6e stage C, step 8 (clip picking): write its plan first.
 
 ## 2026-12-30: Phase 6e step 6: the take finder
 **Done:**
