@@ -2,6 +2,7 @@
 
 Usage: python -I studio/selftest.py
 """
+import hashlib
 import http.client
 import json
 import os
@@ -193,6 +194,35 @@ try:
         f.write("| clip.mp4 | stock |\n")
     check("credits.md is part of the cut card", "credits.md" in (approvals.card_files(proj, "cut") or {}))
     os.remove(os.path.join(proj, "credits.md"))
+
+    # takes.md (6e step 7): on the cut card only while the edit plan it describes is unchanged
+    os.makedirs(os.path.join(proj, "work"), exist_ok=True)
+    plan = os.path.join(proj, "work", "cut.plan.json")
+    takes = os.path.join(proj, "takes.md")
+
+    def write_takes(take, plan_ref="work/cut.plan.json"):
+        with open(plan, "w") as f:
+            f.write('{"version": 1, "ranges": [{"take": "%s"}]}\n' % take)
+        digest = hashlib.sha256(open(plan, "rb").read()).hexdigest()
+        with open(takes, "w") as f:
+            f.write("# Takes in this cut\n- s1: take %s\n<!-- plan: %s sha256:%s -->\n" % (take, plan_ref, digest))
+
+    write_takes("s1-a")
+    check("takes.md is part of the cut card", "takes.md" in (approvals.card_files(proj, "cut") or {}))
+    cut = [c for c in jreq(port, "GET", "/api/project/demo")[1]["cards"] if c["kind"] == "cut"][0]
+    check("the cut card shows takes.md without its hidden plan line", "take s1-a" in cut["texts"].get("takes.md", "") and "sha256" not in cut["texts"]["takes.md"])
+    approvals.record(proj, "cut", "approve")
+    write_takes("s1-b")
+    check("choosing another take voids the cut approval", approvals.status(proj, "cut") == "stale")
+    with open(plan, "w") as f:
+        f.write('{"version": 1, "ranges": [{"a": 0, "b": 3}]}\n')
+    check("takes.md is left off the card once its plan is replaced", "takes.md" not in approvals.card_files(proj, "cut"))
+    os.remove(plan)
+    check("takes.md is left off the card when its plan is gone", "takes.md" not in approvals.card_files(proj, "cut"))
+    write_takes("s1-a", plan_ref="../../outside.json")
+    check("takes.md pointing outside the project is left off the card", "takes.md" not in approvals.card_files(proj, "cut"))
+    os.remove(takes)
+    shutil.rmtree(os.path.join(proj, "work"))
 
     srv.shutdown()
 finally:

@@ -3,7 +3,9 @@
   _takes.py find --source V --script S --words W --model M --ffmpeg FF [--glossary G] --out takes.json
                                     list every take of each script sentence, and suggest one
   _takes.py pick --takes J --source V --script S --pick suggested|IDS [--leave-out IDS] [--unfinished-ok] --plan-out P
-                                    write the edit plan (docs/dev/edit-plan.md) for the chosen takes
+                     [--md-out takes.md]
+                                    write the edit plan (docs/dev/edit-plan.md) for the chosen takes, and the
+                                    list of takes the creator sees on the cut card
 
 Two listenings are compared. The transcript of the whole recording decides whether a take is complete, because the
 speech tool finishes sentences that were never finished when it hears a short part alone (Decision 80). The second
@@ -432,6 +434,33 @@ def cmd_find(a):
     print(f"\nList saved: {a.out}")
 
 
+def takes_md(found, ranges, gone, left_out, source, plan_ref, plan_sha):
+    """takes.md for the cut card (6e step 7). Its last line ties it to the plan, so the Studio can tell when it is old."""
+    used = {t: True for r in ranges for t in r["take"].split("+")}
+    lines = ["# Takes in this cut", "", f"From `{source}`. Times are in that recording.", "", "## In the cut, in this order"]
+    others, out = [], []
+    for s in found["sentences"]:
+        for t in s["takes"]:
+            state = ("complete, doubtful" if t["doubt"] else "complete") if t["complete"] else "UNFINISHED"
+            note = f" ({t['note']})" if t["note"] else ""
+            if t["id"] in used:
+                lines.append(f"- {s['id']}: take {t['id']}, {clock(t['a'])}-{clock(t['b'])}{note}. \"{s['text']}\"")
+            else:
+                others.append(f"- {t['id']}, {clock(t['a'])}-{clock(t['b'])}, {state}{note}")
+        if s["id"] in left_out:
+            out.append(f"- {s['id']}: left out. \"{s['text']}\"")
+        elif s["id"] in gone:
+            out.append(f"- {s['id']}: no complete take. \"{s['text']}\"")
+    lines += ["", "## Other takes (not used)"] + (others or ["- none"])
+    lines += ["", "## Not in the cut"] + (out or ["- nothing, every sentence is in"])
+    if found["unmatched"]:
+        lines += ["", "## Speech that isn't in the script"]
+        lines += [f"- {clock(u['a'])}-{clock(u['b'])}: {u['text']}" for u in found["unmatched"]]
+    lines += ["", "To use another take, write its ID in your note (for example \"use s2-a\") and press Request changes.",
+              f"<!-- plan: {plan_ref} sha256:{plan_sha} -->"]
+    return "\n".join(lines) + "\n"
+
+
 def ids(text):
     return [x.strip().lower() for x in text.split(",") if x.strip()]
 
@@ -452,11 +481,18 @@ def cmd_pick(a):
     out = Path(a.plan_out).resolve().parent
     plan = {"version": 1, "sources": [rel(a.source, out)], "words": rel(base / found["words"], out), "ranges": ranges}
     Path(a.plan_out).write_text(json.dumps(plan, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    if a.md_out:
+        md = Path(a.md_out).resolve().parent
+        sha = hashlib.sha256(Path(a.plan_out).read_bytes()).hexdigest()
+        Path(a.md_out).write_text(takes_md(found, ranges, gone, ids(a.leave_out), rel(a.source, md), rel(a.plan_out, md), sha),
+                                  encoding="utf-8")
     print("Takes in the cut: " + ", ".join(r["take"].replace("+", ", ") for r in ranges))
     text = {s["id"]: s["text"] for s in found["sentences"]}
     for x in gone:
         print(f"NOT in the cut, because it has no complete take: {x} \"{text[x]}\"")
     print(f"Plan saved: {a.plan_out}")
+    if a.md_out:
+        print(f"List for the cut card saved: {a.md_out}")
 
 
 def main():
@@ -471,6 +507,7 @@ def main():
         p.add_argument(f"--{x}", required=True)
     p.add_argument("--leave-out", default="")
     p.add_argument("--unfinished-ok", action="store_true")
+    p.add_argument("--md-out", default="")
     a = ap.parse_args()
     try:
         {"find": cmd_find, "pick": cmd_pick}[a.cmd](a)
