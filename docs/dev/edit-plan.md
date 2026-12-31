@@ -78,5 +78,5 @@ It lives in the project that holds the **recording** (`projects/<long project>/c
 | `box` | `X, Y, W, H` in pixels of that picture, the same numbers as `--face-box`, with the same rules (inside the picture, not taller than wide). It covers the **whole** bubble, because this area is hidden in the screen panel. How much of it the face panel shows is `render-short`'s job. `null`: the creator said there is no bubble |
 
 - Cutting, cleaning the sound and trimming pauses don't change the picture size, so the numbers hold for `work/source.mp4`, `clean.mp4` and `tight.mp4`.
-- Version 1 has one box per recording. A bubble that moves or changes size part-way is not covered (Open Q #58).
+- Version 1 has one box per recording. A bubble that moves or changes size part-way is not covered. Cap's automatic zoom does exactly that (seen on a real recording, Open Q #58), so settle that question before building part 2.
 - Only the creator's own box is stored, never Claude's estimate.

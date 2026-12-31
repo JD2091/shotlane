@@ -28,10 +28,10 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - New `skills/shorts/` (what to look for, how to make the Short). The editor and new-video skills lead to it. `new-video --no-files` makes a project without touching `inbox/`.
 - `camera-box.json` is defined in `edit-plan.md` for part 2. Nothing reads it yet.
 - Word starts are corrected where the speech tool stretches a word over a pause (found on generated speech: 0.8 s off).
-- Tests first: 43 new checks in one block; the block was run before the code existed and failed. Full self-test: 520 passed, 0 failed. Shellcheck clean.
+- Tests first: 44 new checks in one block; the block was run before the code existed and failed. Full self-test: 521 passed, 0 failed. Shellcheck clean.
 - **Tried by hand:** the list on clip 5 (18 lines, 8 s, on a copy). The skill's steps through to a preview and the critic on a generated spoken clip with a moving "bubble".
 **Not done / carried over:**
-- **No real long recording yet** (Open Q #58): clip choice, a real bubble, Cap's zooms and the time it takes are untested. Jeet has a recording script.
+- **First real recording (12:26, Cap):** listed in 41 s, and lines without full stops are now split at breaths. No clip has been made from it yet. Cap's automatic zoom shrinks the bubble to 70%, so one box doesn't fit the whole recording (Open Q #58).
 - Nobody has run the skill in a fresh session: whether Claude picks good moments is not tested at all.
 - A square bubble leaves the screen only 17% of the picture (Open Q #62). `remove-silence` can miss a pause (Open Q #60).
 - Part 2: the drag-a-box step in the Studio.
@@ -42,7 +42,7 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 **Problems / workarounds:**
 - `render-short --layout screen` follows a moving camera bubble instead of the cursor, so the skill always gives it the box.
 - The long project itself stays on "planning" in the Studio, because it has no script. Harmless, but it may look unfinished.
-**Next step:** Jeet records the 8 to 12 minute video. Then run the `shorts` skill on it in a fresh session (without the answer key) and compare its picks.
+**Next step:** run the `shorts` skill on the project `tidy-mac-folder` in a fresh session (without the answer key), and compare its picks. Decide how to handle Cap's zoom (Open Q #58) before part 2.
 
 ## 2026-12-31: Phase 6e step 7: takes on the cut card, two versions combined
 **Done:**

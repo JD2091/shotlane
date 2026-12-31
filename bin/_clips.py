@@ -29,7 +29,9 @@ from _takes import tokens  # noqa: E402
 
 # [T] = starting points, tried on generated speech only.
 LINE_PAUSE = 0.4      # a pause this long starts a new line, also when the speech tool wrote no full stop [T]
-LINE_MAX = 12.0       # seconds. Longer lines are split, so a clip can start or stop inside a long ramble [T]
+BREATH = 0.15         # a quiet moment this long is a place where a line that is too long may be split [T]
+LINE_MAX = 8.0        # seconds. Longer lines are split at the longest breath, so a clip can start or stop there [T]
+LINE_MIN = 1.5        # ...but not into pieces shorter than this [T]
 SHORT = 60.0          # default limit for a Short
 LONGEST = 180.0       # YouTube's own limit
 HOOK_WORDS = 6
@@ -58,7 +60,7 @@ def facts(source):
 
 def fix_pauses(words, sound):
     """The speech tool often stretches the next word back over a pause ("Put" from 8.4 s when it is said at 9.2 s).
-    Where the sound is quiet for LINE_PAUSE or longer, end the word before it and start the word after it there, so a
+    Where the sound is quiet for BREATH or longer, end the word before it and start the word after it there, so a
     line can begin at the pause and a clip starts on the right word."""
     words = [dict(w) for w in words]
     i, k = 0, 0
@@ -68,7 +70,7 @@ def fix_pauses(words, sound):
             continue
         s, e = sound.run_around(i)
         i = e + 1
-        if (e + 1 - s) * HOP < LINE_PAUSE:
+        if (e + 1 - s) * HOP < BREATH:
             continue
         a, b = round(s * HOP, 2), round((e + 1) * HOP, 2)
         while k < len(words) and words[k]["end"] <= b:
@@ -81,17 +83,29 @@ def fix_pauses(words, sound):
     return words
 
 
+def split_long(line):
+    """The speech tool can write minutes without a full stop. Split a line that is too long at its longest breath,
+    again and again, and leave it whole where there is no breath."""
+    if line[-1]["end"] - line[0]["start"] <= LINE_MAX:
+        return [line]
+    gaps = [(line[k]["start"] - line[k - 1]["end"], -k) for k in range(1, len(line))
+            if line[k - 1]["end"] - line[0]["start"] >= LINE_MIN and line[-1]["end"] - line[k]["start"] >= LINE_MIN]
+    gap, k = max(gaps, default=(0, 0))
+    if gap < BREATH - 1e-6:
+        return [line]
+    return split_long(line[:-k]) + split_long(line[-k:])
+
+
 def split_lines(words):
     out, cur = [], []
     for w in words:
-        if cur and (SENTENCE_END.search(cur[-1]["word"].strip()) or w["start"] - cur[-1]["end"] >= LINE_PAUSE
-                    or w["end"] - cur[0]["start"] > LINE_MAX):
+        if cur and (SENTENCE_END.search(cur[-1]["word"].strip()) or w["start"] - cur[-1]["end"] >= LINE_PAUSE):
             if tokens("".join(x["word"] for x in cur)):
-                out.append(cur)
+                out += split_long(cur)
                 cur = []
         cur.append(w)
     if cur and tokens("".join(x["word"] for x in cur)):
-        out.append(cur)
+        out += split_long(cur)
     return [{"id": f"L{i:03d}", "start": c[0]["start"], "end": c[-1]["end"],
              "text": " ".join("".join(w["word"] for w in c).split())} for i, c in enumerate(out, 1)]
 

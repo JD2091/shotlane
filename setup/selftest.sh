@@ -1473,6 +1473,20 @@ assert not os.path.exists(f"{d}/approvals.json") and os.path.isfile(f"{d}/work/f
 PY
 then ok "the clip has its own script card, with only the words that were said"; else bad "clip project contents"; fi
 
+if "$PYV" -I - "$BIN" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from _clips import split_lines
+# 20 s of talking without a full stop: short breaths after "w5" and "w12", a shorter one after "w9"
+words, t = [], 0.0
+for i in range(20):
+    words.append({"word": f" w{i}", "start": t, "end": t + 1.0})
+    t += 1.0 + {5: 0.3, 9: 0.1, 12: 0.25}.get(i, 0.0)
+got = [x["text"].split()[-1] for x in split_lines(words)]
+assert got == ["w5", "w12", "w19"], got
+PY
+then ok "a long line without full stops is split at the breaths, not in the middle of a sentence"; else bad "splitting long lines"; fi
+
 # Requests that must be refused, with nothing left behind
 refused() { # refused "label" "words in the message" options...
   local label="$1" want="$2"; shift 2
