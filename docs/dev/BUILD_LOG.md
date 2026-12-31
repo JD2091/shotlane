@@ -21,6 +21,25 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2026-12-30: Phase 6e step 7: takes on the cut card
+**Done:**
+- `find-takes --pick` also writes `takes.md` in the project: the take used for each sentence, why, the other takes with their times, sentences not in the cut, and speech that isn't in the script. What needs a look comes first. The same picks leave the file alone.
+- The cut card shows it, open, as "Takes used". Changing a take voids the approval. While `takes.md` is newer than the preview, the card is hidden and can't be approved (`studio/approvals.py`, `studio/projects.py`). Projects without `takes.md` are unchanged.
+- `--pick` says UNDONE when it drops an earlier swap or left-out sentence that wasn't named again.
+- Review skill and `talking-head.md`: how to handle "sentence 2, take B".
+- Tests first: 9 new checks; 450 in all, 0 failed. Shellcheck clean. Looked at in a browser with the generated spoken sample: swap, card hidden, new preview, "Changed since you approved it".
+**Not done / carried over:**
+- Not tried on a real recording, nor with Claude following the skill text from a real "Request changes" note.
+- The times belong to the recording, not the finished video, and there are no play or swap buttons. To hear another take the creator opens the recording. Decide after a real reel whether text is enough.
+- While the card is hidden, the project says "Script approved: record and edit".
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 94 the takes list on the cut card, and hiding the card until the new preview exists.
+**Problems / workarounds:**
+- The Studio shows `.md` files as plain text, so `takes.md` has no `#` headings.
+**Next step:** 6e stage B is built. Use it on one real recording with retakes (Open Q #54), then stage C, step 8.
+
 ## 2026-12-30: Phase 6e step 6: the take finder
 **Done:**
 - `bin/find-takes` with `bin/_takes.py`: compares a recording with the script, lists every take of each sentence with an ID, suggests one, and reports sentences without a complete take and speech that isn't in the script. `--pick` writes `work/cut.plan.json` for `cut-plan`, in script order. It writes `work/takes.json`, and refuses to use it after the script or the recording changed.
