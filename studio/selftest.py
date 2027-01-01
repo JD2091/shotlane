@@ -64,6 +64,13 @@ try:
     with open(os.path.join(proj, "qa.md"), "w") as f:
         f.write("All good.\n")
 
+    def mark_checked(at_ns=1, of=None):
+        """What critic-checks leaves behind (work/checked.json) when it finishes on a preview."""
+        sha = of or hashlib.sha256(open(os.path.join(proj, "exports", "preview.mp4"), "rb").read()).hexdigest()
+        os.makedirs(os.path.join(proj, "work"), exist_ok=True)
+        with open(os.path.join(proj, "work", "checked.json"), "w") as fh:
+            json.dump({"version": 1, "preview": sha, "checked_at_ns": at_ns}, fh)
+
     studio, srv = server.serve(ws, 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     port = studio.port
@@ -104,10 +111,38 @@ try:
     st, _ = jreq(port, "POST", "/api/project/demo/render-final", {}, token=token)
     check("render final is refused before the cut is approved", st == 400)
     jreq(port, "POST", "/api/project/demo/approve", {"kind": "script"}, token=token)
+
+    # No cut card without a quality check of this exact preview (6f item 2)
+    def demo_info():
+        return jreq(port, "GET", "/api/projects")[1]["projects"][0]
+
+    def no_cut_card():
+        kinds = [c["kind"] for c in jreq(port, "GET", "/api/project/demo")[1]["cards"]]
+        refused = jreq(port, "POST", "/api/project/demo/approve", {"kind": "cut"}, token=token)[0] == 400
+        return "cut" not in kinds and refused and demo_info()["waiting_on_you"] == []
+
+    check("a preview nobody checked gives no cut card and can't be approved", no_cut_card())
+    p = demo_info()
+    check("the Studio says it waits for the quality check", p["stage"] == "quality-check" and "quality check" in p["stage_label"])
+    mark_checked(of="0" * 64)
+    check("a check of an older preview doesn't count", no_cut_card())
+    mark_checked(at_ns=os.stat(os.path.join(proj, "qa.md")).st_mtime_ns + 1)
+    check("a qa.md from before the check doesn't count", no_cut_card())
+    with open(os.path.join(proj, "work", "checked.json"), "w") as f:
+        f.write("[broken")
+    check("a damaged check record doesn't count", no_cut_card())
+    mark_checked()
+    os.rename(os.path.join(proj, "qa.md"), os.path.join(proj, "qa.keep"))
+    check("a check without qa.md gives no cut card", no_cut_card())
+    os.rename(os.path.join(proj, "qa.keep"), os.path.join(proj, "qa.md"))
+    check("a checked preview with its qa.md waits for the creator", demo_info()["cards"]["cut"] == "waiting" and demo_info()["waiting_on_you"] == ["cut"])
     jreq(port, "POST", "/api/project/demo/approve", {"kind": "cut"}, token=token)
     st, _ = jreq(port, "POST", "/api/project/demo/render-final", {}, token=token)
     st2, d = jreq(port, "GET", "/api/projects")
     check("render final is recorded once the cut is approved", st == 200 and d["projects"][0]["final_requested"] and d["projects"][0]["stage"] == "ready-to-publish")
+    shutil.rmtree(os.path.join(proj, "work"))
+    check("an approved cut stays approved when work/ is emptied", demo_info()["cards"]["cut"] == "approved" and demo_info()["final_requested"])
+    mark_checked()
     with open(os.path.join(proj, "qa.md"), "a") as f:
         f.write("Edited.\n")
     st, d = jreq(port, "GET", "/api/projects")
@@ -217,6 +252,7 @@ try:
         return jreq(port, "POST", "/api/project/demo/approve", {"kind": "cut"}, token=token)[0]
 
     write("exports/preview.mp4", "first cut", 1000)
+    mark_checked()
     jreq(port, "POST", "/api/project/demo/approve", {"kind": "script"}, token=token)
     st = approve_cut()
     card = cut_card()
@@ -236,6 +272,8 @@ try:
     write("work/cut.plan.json", '{"version": 1, "ranges": [{"a": 0, "b": 3}]}\n', 2001)
     check("replacing the plan doesn't bring the old video back", cut_card() is None)
     write("exports/preview.mp4", "second cut", 3000)
+    check("a new preview needs its own check", cut_card() is None)
+    mark_checked()
     card = cut_card() or {"texts": {}, "status": ""}
     check("the new preview brings the card back, and the approval no longer counts", card["status"] == "stale")
     check("takes.md is left off the card once its plan is replaced", card["status"] and "takes.md" not in card["texts"])

@@ -56,6 +56,18 @@ lufs() { "$FF" -nostdin -hide_banner -i "$1" -af ebur128 -f null - 2>&1 | awk '/
 secs() { "$FP" -v error -show_entries format=duration -of csv=p=0 "$1" | head -n 1; }
 near() { awk -v a="$1" -v b="$2" -v t="$3" 'BEGIN { d=a-b; if (d<0) d=-d; exit !(d <= t) }'; }
 
+# What a project needs before a final may be made (6f): a preview, a finished check, the approval and the "Render final" click.
+checked_cut() { # checked_cut PROJECT: as if critic-checks and the critic had finished on its preview
+  "$PYV" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from studio import approvals as a; a.mark_checked(sys.argv[2])' "$REPO" "$1"
+  echo "Checked." > "$1/qa.md"
+}
+approve_cut() { # approve_cut PROJECT [render-final]
+  "$PYV" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from studio import approvals as a; a.record(sys.argv[2], "cut", "approve"); [a.note_event(sys.argv[2], e) for e in sys.argv[3:]]' "$REPO" "$@"
+}
+ready_for_final() { # ready_for_final PROJECT SOURCE
+  "$BIN/export" "$2" reel --preview >/dev/null && checked_cut "$1" && approve_cut "$1" render-final
+}
+
 echo "ShotLane self-test (temporary files in $T)"
 "$REPO/examples/sample-assets/make-samples.sh" "$T/assets" >/dev/null
 SAMPLE="$T/assets/sample.mp4"
@@ -135,6 +147,7 @@ mkdir -p "$T/ws/inbox/selftest-cap.cap/content"; : > "$T/ws/inbox/selftest-cap.c
 if [ -d "$T/ws/inbox/selftest-cap.cap" ] && [ ! -e "$T/ws/projects/selftest-cap/raw/selftest-cap.cap" ]; then ok "new-video leaves Cap's .cap project folder in inbox/"; else bad "new-video must not move a .cap folder"; fi
 
 # export presets
+ready_for_final "$T/ws/projects/selftest-demo" "$RAW"
 "$BIN/export" "$RAW" reel >/dev/null && R="$T/ws/projects/selftest-demo/exports/selftest-demo-reel.mp4"
 if [ "$(vinfo "$R")" = "1080,1920,30/1" ]; then ok "reel is 1080x1920 at 30 fps"; else bad "reel size/fps: $(vinfo "$R")"; fi
 "$BIN/export" "$RAW" demo --out "$T/demo.mp4" >/dev/null
@@ -210,9 +223,59 @@ mkdir -p "$T/ws/projects/my-clip-reel/work" "$T/ws/projects/my-clip/work"
 "$FF" -v error -y -f lavfi -i "testsrc2=s=270x480:r=30:d=1" -f lavfi -i "sine=f=300:d=1" -c:v libx264 -pix_fmt yuv420p -c:a aac "$T/ws/projects/my-clip-reel/work/reel.mp4"
 cp "$T/ws/projects/my-clip-reel/work/reel.mp4" "$T/ws/projects/my-clip/work/cut.mp4"
 cp "$T/ws/projects/my-clip-reel/work/reel.mp4" "$T/ws/projects/my-clip/work/short-1.mp4"
+ready_for_final "$T/ws/projects/my-clip-reel" "$T/ws/projects/my-clip-reel/work/reel.mp4"
+ready_for_final "$T/ws/projects/my-clip" "$T/ws/projects/my-clip/work/cut.mp4"
 for x in my-clip-reel/work/reel my-clip/work/cut my-clip/work/short-1; do "$BIN/export" "$T/ws/projects/$x.mp4" reel >/dev/null 2>&1 || true; done
 if [ -s "$T/ws/projects/my-clip-reel/exports/my-clip-reel.mp4" ] && [ -s "$T/ws/projects/my-clip/exports/my-clip-reel.mp4" ]; then ok "a final from a working file is named after the project"; else bad "final export names: $(find "$T/ws/projects/my-clip-reel/exports" "$T/ws/projects/my-clip/exports" -name '*.mp4' | tr '\n' ' ')"; fi
 if [ -s "$T/ws/projects/my-clip/exports/short-1-reel.mp4" ]; then ok "other files keep their own name when exported"; else bad "export renamed a file that has its own name"; fi
+
+# --- safe finish: start (6f items 1 and 2)
+G="$T/ws/projects/gate"
+mkdir -p "$G/work" "$G/exports" "$T/elsewhere"
+"$FF" -v error -y -f lavfi -i "testsrc2=s=270x480:r=30:d=3" -f lavfi -i "sine=f=300:d=3" -c:v libx264 -pix_fmt yuv420p -c:a aac "$G/work/reel.mp4"
+"$FF" -v error -y -f lavfi -i "testsrc2=s=270x480:r=30:d=2" -f lavfi -i "sine=f=500:d=2" -c:v libx264 -pix_fmt yuv420p -c:a aac "$T/elsewhere/other.mp4"
+cp "$G/work/reel.mp4" "$T/elsewhere/reel.keep.mp4"
+ln -s "$G/work/reel.mp4" "$T/elsewhere/link.mp4"
+cut_is() { [ "$("$PYV" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from studio import approvals as a; print(a.status(sys.argv[2], "cut"))' "$REPO" "$G")" = "$1" ]; }
+no_final() { # no_final "label" "words in the message" export arguments...: refused, and nothing is written
+  local label="$1" want="$2" out="$G/exports/gate-reel.mp4"; shift 2
+  rm -f "$out" "$T/elsewhere/final.mp4"
+  if "$BIN/export" "$@" >"$T/gate.txt" 2>&1; then bad "$label"
+  elif grep -qi -- "$want" "$T/gate.txt" && [ ! -e "$out" ] && [ ! -e "$T/elsewhere/final.mp4" ]; then ok "$label"
+  else bad "$label (message or leftovers)"; tail -n 4 "$T/gate.txt" | sed 's/^/        /'; fi
+}
+no_final "no final before there is a preview" "preview" "$G/work/reel.mp4" reel
+check "a preview needs no approval" "$BIN/export" "$G/work/reel.mp4" reel --preview
+no_final "no final before the quality check" "quality check" "$G/work/reel.mp4" reel
+if cut_is not-ready; then ok "no cut card before the quality check"; else bad "the cut card appeared without a check"; fi
+echo "Written too early." > "$G/qa.md"
+"$BIN/critic-checks" "$G/exports/preview.mp4" --format demo >"$T/gate-critic.txt" 2>&1 || true
+if cut_is not-ready; then ok "a qa.md from before the check doesn't count"; else bad "an old qa.md was accepted"; fi
+echo "Checked." > "$G/qa.md"
+if cut_is waiting; then ok "the cut card appears after the check and qa.md"; else bad "no cut card after the check"; tail -n 4 "$T/gate-critic.txt" | sed 's/^/        /'; fi
+no_final "no final before the cut is approved" "approve" "$G/work/reel.mp4" reel
+no_final "saving to another folder doesn't get around the approval" "approve" "$G/work/reel.mp4" reel --out "$T/elsewhere/final.mp4"
+no_final "a link from another folder doesn't get around the approval" "approve" "$T/elsewhere/link.mp4" reel --out "$T/elsewhere/final.mp4"
+no_final "another video can't be saved into the project as its final" "approve" "$T/elsewhere/other.mp4" reel --out "$G/exports/gate-reel.mp4"
+approve_cut "$G"
+no_final "no final before Render final is clicked" "Render final" "$G/work/reel.mp4" reel
+approve_cut "$G" render-final
+no_final "an approval doesn't cover another video" "preview" "$T/elsewhere/other.mp4" reel --out "$G/exports/gate-reel.mp4"
+cp "$T/elsewhere/other.mp4" "$G/work/reel.mp4"
+no_final "no final when the working file changed after the preview" "changed" "$G/work/reel.mp4" reel
+cp "$T/elsewhere/reel.keep.mp4" "$G/work/reel.mp4"
+check "the final is made once everything is in order" "$BIN/export" "$G/work/reel.mp4" reel
+if [ "$(vinfo "$G/exports/gate-reel.mp4")" = "1080,1920,30/1" ]; then ok "and it is full size"; else bad "approved final missing or wrong size"; fi
+for v in gate-reel preview; do "$BIN/critic-checks" "$G/exports/$v.mp4" --format demo >/dev/null 2>&1 || true; done
+if cut_is approved; then ok "checking the final, or the same preview again, keeps the approval"; else bad "a second check voided the approval"; fi
+echo "Checked twice." > "$G/qa.md"
+if cut_is stale; then ok "a changed qa.md still voids the approval"; else bad "a changed qa.md kept the approval"; fi
+"$BIN/export" "$T/elsewhere/other.mp4" reel --preview --out "$G/exports/preview.mp4" >/dev/null 2>&1 || true
+if cut_is not-ready; then ok "a new preview needs a new check"; else bad "the old check counted for a new preview"; fi
+mkdir -p "$T/elsewhere/projects/holiday"
+cp "$T/elsewhere/other.mp4" "$T/elsewhere/projects/holiday/clip.mp4"
+check "a file outside ShotLane exports as before, also in a folder called projects" "$BIN/export" "$T/elsewhere/projects/holiday/clip.mp4" reel --out "$T/elsewhere/holiday.mp4"
+# --- safe finish: end
 
 # critic-checks
 if "$BIN/critic-checks" "$T/assets/bad.mp4" --format reel --ban "Acme" --out "$T/critic-bad" >"$T/critic-bad.txt" 2>&1; then bad "critic fails a faulty clip"; else ok "critic fails a faulty clip (exit code 1)"; fi
@@ -1524,6 +1587,7 @@ CLIP_SCRIPT="$(md5 -q "$CL/script.md")"
 check "pick-clips is safe to run again" PC --clip clip-two --lines L002-L004 --hook "Something else"
 if [ "$(md5 -q "$CL/script.md")" = "$CLIP_SCRIPT" ]; then ok "running it again leaves the script alone"; else bad "pick-clips rewrote the script"; fi
 cp "$CL/work/source.mp4" "$CL/exports/preview.mp4"
+checked_cut "$CL"
 "$PYV" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from studio import approvals as a; a.record(sys.argv[2], "script", "approve"); a.record(sys.argv[2], "cut", "approve")' "$REPO" "$CL"
 if PC --clip clip-two --lines L003-L004 --hook "Three" >"$T/pc.txt" 2>&1; then bad "pick-clips must not change a clip without --replace"; elif grep -q -- "--replace" "$T/pc.txt"; then ok "other lines need --replace"; else bad "pick-clips --replace message"; fi
 APPROVALS_MD5="$(md5 -q "$CL/approvals.json")"

@@ -290,8 +290,8 @@ For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with scre
 - **Part 2:** the drag-a-box step. First test whether Cap's own project folder (separate camera and screen files) makes it unnecessary for Cap recordings (Open Q #58).
 
 ### 6f: Safe finish (every video type)
-1. **No final video without approval.** `export --preview` records its source file and checksum. A final video export into or out of a project needs an approved, unchanged cut, a later "Render final" click and the same source file. No skip option.
-2. **No cut card without a quality check.** The card appears only when `critic-checks` has finished on this exact preview and `qa.md` was written afterwards. Failed checks are listed, not hidden. Cuts already approved stay approved.
+1. (done) **No final video without approval.** `export --preview` records its source file and checksum. A final video export into or out of a project needs an approved, unchanged cut, a later "Render final" click and the same source file. No skip option.
+2. (done) **No cut card without a quality check.** The card appears only when `critic-checks` has finished on this exact preview and `qa.md` was written afterwards. Failed checks are listed, not hidden. Cuts already approved stay approved.
 3. **"What's next?" script.** Reads a project's files and says what is done, what is missing and the next step. Every stage skill runs it first.
 
 **Check:** the tests fail before the change and pass after it, and the full selftest passes.

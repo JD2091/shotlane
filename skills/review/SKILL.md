@@ -12,8 +12,10 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/studio" *), Bash("${CLAUDE_PLUGIN
 4. Tell the creator, in plain words, what is waiting on them (a script or cut with no approval, or one that changed after approval) and send them to the Studio.
 5. If the latest event for a card is `request`, read the comment and the files, make the change, and say what you changed. The creator approves again in the Studio. For another take ("sentence 2, take B"), follow "The creator asks for another take" in `${CLAUDE_PLUGIN_ROOT}/skills/editor/references/talking-head.md`. If the latest event is `approve` and the checksums still match the files, carry on to the next stage.
 6. If the creator edited the script in the Studio, `script.original.md` holds the writer's version. Compare it with `script.md` and suggest tone-rule updates for the style pack (the voice-learning loop). Don't change the profile without their OK.
-7. If there is a `render-final` event after the latest cut approval, the creator wants the full-quality render. Render it with `bin/export`, never before.
-8. No cut card although there is a preview: `takes.md` is newer than `exports/preview.mp4`. The cut with the new takes isn't finished, so finish it with the editor skill.
+7. If there is a `render-final` event after the latest cut approval, the creator wants the full-quality render. Render it with `bin/export`, never before, and from the same file as the preview. `export` refuses a final that isn't approved or whose source changed: do what its message says. Never work around it with another tool, folder or copy.
+8. No cut card although there is a preview:
+   - The Studio says "Waiting for the quality check": run the critic skill. The card needs `critic-checks` finished on this exact preview, and a `qa.md` written after it.
+   - `takes.md` is newer than `exports/preview.mp4`: the cut with the new takes isn't finished, so finish it with the editor skill.
 
 Rules:
 - Never approve for the creator and never edit `approvals.json`.

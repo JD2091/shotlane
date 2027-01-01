@@ -24,6 +24,9 @@ Options:
   --duration SECS   (gif) length; default and maximum 20 s
   -h, --help        Show this help
 
+A final video from a ShotLane project is made only after the cut is approved and "Render final" is clicked
+in the Studio, and only from the file the approved preview was made from. Other files export right away.
+
 The original file is never changed. Output can't go inside raw/ or inbox/.
 USAGE
 }
@@ -78,6 +81,13 @@ fi
 refuse_protected_output "$out"
 [ "$(abspath "$in")" != "$(abspath "$out")" ] || die "The output would overwrite the original. Choose another name."
 
+gate="$BIN_DIR/_gate.py"
+insha=""
+if [ "$KIND" = video ]; then
+  if [ "$preview" = 1 ]; then insha="$("$PY" -I "$gate" sha "$in")"
+  else problem="$("$PY" -I "$gate" final "$SHOTLANE_WORKSPACE" "$in" "$out" 2>>"$SL_LOG")" || die "${problem:-I could not check the approval of this video.}"; fi
+fi
+
 hdr_setup "$in"
 if [ "$KIND" = video ]; then
   # shellcheck disable=SC2153
@@ -95,6 +105,8 @@ if [ "$KIND" = video ]; then
   else
     run_ff -i "$in" -map 0:v:0 -vf "$vf" -c:v libx264 -crf "$CRF" -preset medium -r "$FPS" ${HDR_TAGS[@]+"${HDR_TAGS[@]}"} -movflags +faststart "$out"
   fi
+  # The final may only be made from this same file (see _gate.py)
+  if [ "$preview" = 1 ]; then "$PY" -I "$gate" preview "$SHOTLANE_WORKSPACE" "$in" "$insha" "$out" 2>>"$SL_LOG" || die "I made the preview but could not save what it was made from. Make it again."; fi
   say "Done: $out"
 else
   total="$(duration_of "$in")"

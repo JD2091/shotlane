@@ -12,7 +12,7 @@ import threading
 import time
 
 # What each card shows. The first file must exist for the card to appear.
-# Other files are included when they exist.
+# Other files are included when they exist. The cut card also needs a finished quality check (see card_files).
 CARDS = {
     "script": {"title": "Script", "files": ["script.md", "shotlist.md"]},
     "cut": {"title": "Cut", "files": ["exports/preview.mp4", "takes.md", "qa.md", "script.md", "credits.md"]},
@@ -21,6 +21,11 @@ CARDS = {
 # takes.md (written by find-takes --pick) ends with the edit plan it describes. It belongs on the
 # card only while that plan is unchanged: a later cut (cut-plan --keep, a new project route) makes it old.
 PLAN_LINE = re.compile(r"<!-- plan: (\S+) sha256:([0-9a-f]{64}) -->\s*$")
+
+# Written by the scripts, in work/: what the preview was made from (export --preview), and which preview
+# the quality check finished on (critic-checks).
+PREVIEW_RECORD = "work/preview.json"
+CHECK_RECORD = "work/checked.json"
 
 _lock = threading.Lock()
 _hash_cache = {}
@@ -58,8 +63,87 @@ def takes_current(proj):
     return sha256_file(plan) == m.group(2)
 
 
+def _read_record(proj, rel):
+    try:
+        with open(os.path.join(proj, rel), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_record(proj, rel, data):
+    path = os.path.join(proj, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".part", "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    os.replace(path + ".part", path)
+
+
+def mark_preview(proj, source, source_sha):
+    """Remember which file exports/preview.mp4 was made from. source_sha is from before the export started."""
+    _write_record(proj, PREVIEW_RECORD, {
+        "version": 1, "preview": sha256_file(os.path.join(proj, CARDS["cut"]["files"][0])),
+        "source": os.path.realpath(source), "source_sha256": source_sha})
+
+
+def preview_source(proj):
+    """SHA-256 of the file the current preview was made from, or None if that isn't known."""
+    rec = _read_record(proj, PREVIEW_RECORD)
+    try:
+        same = rec.get("preview") == sha256_file(os.path.join(proj, CARDS["cut"]["files"][0]))
+    except OSError:
+        return None
+    return rec.get("source_sha256") if same else None
+
+
+def mark_checked(proj, checked_sha=None):
+    """Remember that the quality check finished on this preview. False if the preview is another one by now.
+
+    Checking the same preview again keeps the first record, so the qa.md written after it still counts.
+    """
+    sha = sha256_file(os.path.join(proj, CARDS["cut"]["files"][0]))
+    if checked_sha and checked_sha != sha:
+        return False
+    rec = _read_record(proj, CHECK_RECORD)
+    if rec.get("preview") != sha or not isinstance(rec.get("checked_at_ns"), int):
+        _write_record(proj, CHECK_RECORD, {"version": 1, "preview": sha, "checked_at_ns": time.time_ns()})
+    return True
+
+
+def _checked(proj, files):
+    """True if the quality check finished on this exact preview and qa.md was written after it."""
+    rec = _read_record(proj, CHECK_RECORD)
+    at = rec.get("checked_at_ns")
+    return ("qa.md" in files and rec.get("preview") == files[CARDS["cut"]["files"][0]]
+            and isinstance(at, int) and os.stat(os.path.join(proj, "qa.md")).st_mtime_ns >= at)
+
+
+def _last_decision(proj, kind):
+    last = None
+    for ev in load(proj)["events"]:
+        if ev.get("kind") == kind and ev.get("type") in ("approve", "request"):
+            last = ev
+    return last
+
+
 def card_files(proj, kind):
     """Files for this card as {relative path: sha256}, or None if the card isn't ready."""
+    files = _present_files(proj, kind)
+    if kind != "cut" or files is None or _checked(proj, files):
+        return files
+    # An approval of exactly these files stands without a record: it is from before there were records,
+    # or clean-up has emptied work/.
+    last = _last_decision(proj, kind)
+    return files if last and last["type"] == "approve" and last.get("files") == files else None
+
+
+def waiting_for_check(proj):
+    """True if there is a current preview, but no finished quality check (with its qa.md) for it."""
+    return _present_files(proj, "cut") is not None and card_files(proj, "cut") is None
+
+
+def _present_files(proj, kind):
     names = CARDS[kind]["files"]
     first = os.path.join(proj, names[0])
     if not os.path.isfile(first):
@@ -100,10 +184,7 @@ def status(proj, kind):
     files = card_files(proj, kind)
     if files is None:
         return "not-ready"
-    last = None
-    for ev in load(proj)["events"]:
-        if ev.get("kind") == kind and ev.get("type") in ("approve", "request"):
-            last = ev
+    last = _last_decision(proj, kind)
     if last is None:
         return "waiting"
     same = last.get("files") == files

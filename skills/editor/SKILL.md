@@ -10,8 +10,8 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/clean-audio" *), Bash("${CLAUDE_P
 2. **Stop if the script card isn't approved.** Look at `approvals.json` (read only). If the script has no matching approval, send the creator to `/review`.
 3. **A project with a `clip.plan.json`** (a clip picked from a long recording): follow `${CLAUDE_PLUGIN_ROOT}/skills/shorts/references/make-the-short.md`. **A reel of the creator talking to the camera:** follow `references/talking-head.md`. Everything else: work through the steps in `references/edit-steps.md`. Every step is a script in `${CLAUDE_PLUGIN_ROOT}/bin/`. Never put anything in `raw/` or `inbox/`.
 4. Make the **preview**: `export <cut> <format> --preview`, which writes `exports/preview.mp4`. Don't render the final yet.
-5. Hand over to the critic skill. It writes `qa.md`, and the cut then goes to the creator's **cut card** in the Studio (`/review`).
-6. After the cut is approved and a `render-final` request exists, render the final with `export` (without `--preview`), exactly as the `review` skill describes.
+5. Hand over to the critic skill, also after every new preview (without it there is no cut card). It writes `qa.md`, and the cut then goes to the creator's **cut card** in the Studio (`/review`).
+6. After the cut is approved and a `render-final` request exists, render the final with `export` (without `--preview`), exactly as the `review` skill describes. Use the file the approved preview was made from and don't change it after the preview: `export` refuses anything else.
 
 Rules:
 - Use templates (`render-template`) rather than animating from scratch. Use the creator's own recorded voice. Only if the profile says `voice: source: local-model`, make a voiceover with `voiceover` (see edit-steps). No music by default (see edit-steps for the licensed-library route).

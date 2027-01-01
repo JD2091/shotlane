@@ -21,6 +21,23 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2027-01-01: Phase 6f items 1 and 2: no final without approval, no cut card without a check
+**Done:**
+- `export` refuses a final video from or into a project unless the cut is approved and unchanged, "Render final" was clicked after that, and the source file has the same checksum as the one the preview was made from. It says in plain words what is missing. There is no option to skip it. Saving to another folder, or exporting through a link, doesn't get around it. Previews, GIFs and files outside ShotLane work as before.
+- The cut card appears only after `critic-checks` finished on this exact preview and `qa.md` was written after that. Failed checks don't hide the card. Until then the Studio says "Waiting for the quality check" and what to tell Claude.
+- New: `bin/_gate.py`, and two records in the project's `work/`: `preview.json` (what the preview was made from) and `checked.json` (which preview was checked). The rules are in `studio/approvals.py` and `studio/projects.py`, so the Studio and the scripts agree.
+- The `review`, `editor` and `critic` skills say so too.
+- Tests first: 20 of the new checks failed before the change. All pass now, and so does the full selftest (551 passed, 0 failed).
+**Good to know:**
+- A cut that was approved earlier stays approved, also when `clean-up` has emptied `work/`. A final from a preview made before this change needs a new preview, because nobody recorded its source.
+- A project that was waiting for its cut approval before this change needs one run of the critic first.
+- Only the file's content counts, not its name. Another preset (`demo`, `square`) from the same approved file is allowed.
+**Not done / carried over:**
+- 6f item 3, the "what's next?" script. GIFs have no approval step (Open Question 63). Running FFmpeg directly still gets around the rule: that is the hook in 6i.
+**Decisions:** (also added to DECISIONS.md)
+- 103.
+**Next step:** 6f item 3, the "what's next?" script: short plan first.
+
 ## 2027-01-01: Planning: reel types and a safe finish
 **Done:**
 - The first real Short was finished through the approval cards, with a one-off layout: one picture at a time, a fixed title and two infographics. That layout is not in ShotLane yet.

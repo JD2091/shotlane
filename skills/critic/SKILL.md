@@ -25,6 +25,7 @@ Runs after the editor, before the cut goes to the creator. Plain checks come fro
    - A reel from `render-short` has its captions burned in. Pauses and caption words can't be fixed in the finished reel: make the cut or the captions again, then render again.
    - Run `critic-checks` again after fixes. If a check still fails after two rounds, stop and list it. Don't keep trying.
 7. Write `<project>/qa.md` in the layout from `references/qa-format.md`. The Studio shows this file on the cut approval card, so write it for the creator, in plain words. Copy every "cut-out sounds" line word for word under **Needs your eye**: only the creator knows if it was something they said.
+   Write it after the last `critic-checks` run, also when nothing in it changed: the cut card stays hidden until this exact preview was checked and `qa.md` is newer than that check. Checks that still fail don't hide the card, so list them.
 8. Tell the creator, in two or three sentences, what is fixed and what still needs their eye, and point to the Studio (`/review`).
 
 Rules:
