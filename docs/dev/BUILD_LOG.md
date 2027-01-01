@@ -32,7 +32,8 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - It is advice. Only the rules from items 1 and 2 refuse anything. It sees which files exist, not how good they are.
 - A project that is only a GIF is told to make a preview, with a note to go on to the publisher (Open Question 63).
 **Not done / carried over:** the next step on the Studio page, and the 6i hooks. 6f's own items are finished.
-**Next step:** merge R2 (needs Jeet's OK), then the 6e step 8 leftovers.
+**R2 merged into this branch the same day.** Conflicts only in docs and in two skills (`publisher`, `publish-pack`), where both sides' steps and permissions are kept. Full selftest on the result: 627 passed, 0 failed.
+**Next step:** the 6e step 8 leftovers, starting with the picking gaps.
 
 ## 2027-01-01: Phase 6f items 1 and 2: no final without approval, no cut card without a check
 **Done:**
@@ -96,6 +97,28 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - `render-short --layout screen` follows a moving camera bubble instead of the cursor, so the skill always gives it the box.
 - The long project itself stays on "planning" in the Studio, because it has no script. Harmless, but it may look unfinished.
 **Next step:** run the `shorts` skill on the project `tidy-mac-folder` in a fresh session (without the answer key), and compare its picks. Decide how to handle Cap's zoom (Open Q #58) before part 2.
+## 2026-12-31: R2: better posts and learning
+**Done:**
+- `bin/check-post` with `bin/_post.py`: characters and hashtags per platform, a wrong written count, a second call to action, YouTube chapters, and roughly the first 125 characters. Exit code 3 = something to fix. Reads only, no scores. It says when a text isn't clearly English and has to be read.
+- `platform-rules.md`: the platforms' own limits with links, read 2026-12-31, next to ShotLane's shorter lengths, and a fixed layout for `publish.md`.
+- Backlog: `script ready`, read from the project (script approved, `raw/` empty), and "What can I film today?".
+- Writer: a fixed `Picked:` line in `hook-options.md`. Projects without it are "not recorded".
+- `analytics-stats`: `--projects` and `--matches` group videos by hook pattern, `--instagram` works out the Instagram measures (`bin/_review.py`). 8 Shorts alone are enough for a review.
+- `/publish-pack` may now run the scripts it uses without a permission prompt.
+- Tests first: 35 new checks, 31 of the first 34 failing before the code (the other 3 check refusals). 512 in all, 0 failed. Shellcheck clean.
+**Not done / carried over:**
+- No real `publish.md`, YouTube export or Instagram numbers were used: everything is tested on made-up files (Open Q #59, #61).
+- The skill texts have not been run end to end by Claude in a real project. `script ready` is an instruction to Claude, not code.
+- Calls to action in other languages are found only when they are in the profile's `cta_options`.
+- `check-post` can't check the length of the last YouTube chapter.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 97 R2 choices. It changes Decision 53 (Shorts alone are enough).
+**Problems / workarounds:**
+- Chapters made from the beats of a short reel broke YouTube's rule of 10 seconds or more. The rule text is corrected.
+- Instagram's help page says 5 hashtags, its developer page 30. We use 5.
+**Next step:** Merge this branch from the main session, after the Shorts picking branch or before it (both add checks to `setup/selftest.sh`). Then try `/publish-pack` on the first finished project.
 
 ## 2026-12-31: Phase 6e step 7: takes on the cut card, two versions combined
 **Done:**

@@ -9,10 +9,18 @@ Small-sample note: <from the stats file's "caveat">
 
 ## Top and bottom
 | | Video | Click-through % | Share watched % | Views |
-Top 3 and bottom 3 by click-through, then by share watched. Views come last.
+Top 3 and bottom 3 by click-through, then by share watched. Views come last. For a review of Shorts, start with share watched.
+
+## Instagram
+| | Reel | Shares per 100 people reached | Follows per 100 people reached | Still watching at 3 s % | Viewers |
+From the Instagram stats file. "No Instagram numbers were provided" if there are none. How to word it: `instagram.md`
 
 ## Patterns (hints, not proof)
 - <pattern> (N videos). Evidence from the stats file only.
+
+## Hook patterns (never a ranking)
+| Pattern | Videos | <the medians in the stats file> |
+Long videos, Shorts and reels in separate tables. If "can_compare" is false, write its "note" and the number of videos per pattern, nothing else.
 
 ## Drop-off against the script beats
 <table from retention_by_beat, or "No retention numbers were provided">
