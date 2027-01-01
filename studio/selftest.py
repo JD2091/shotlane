@@ -2,6 +2,7 @@
 
 Usage: python -I studio/selftest.py
 """
+import datetime
 import hashlib
 import http.client
 import json
@@ -15,7 +16,7 @@ import urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
-from studio import approvals, server, teleprompter  # noqa: E402
+from studio import approvals, projects, server, teleprompter  # noqa: E402
 
 fails = 0
 
@@ -287,6 +288,129 @@ try:
     shutil.rmtree(os.path.join(proj, "work"))
 
     srv.shutdown()
+
+    # What's next? (6f item 3): one made-up project that goes through every step, then the odd cases
+    nws = os.path.join(tmp, "next")
+    os.makedirs(os.path.join(nws, "inbox"))
+
+    def put(slug, rel, text="x", age=0):
+        path = os.path.join(nws, "projects", slug, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(text)
+        if age:
+            os.utime(path, (os.stat(path).st_mtime - age,) * 2)
+        return os.path.join(nws, "projects", slug)
+
+    def tree(top):
+        found = {}
+        for d, _, names in os.walk(top):
+            for n in names + [""]:
+                full = os.path.join(d, n)
+                found[full] = (os.stat(full).st_mtime_ns, hashlib.sha256(open(full, "rb").read()).hexdigest() if n else "")
+        return found
+
+    def expect(label, slug, step, who, note=None):
+        before = tree(nws)
+        r = projects.next_step(nws, slug) or {}
+        notes = " ".join(r.get("notes", []))
+        good = (r.get("step"), r.get("who")) == (step, who) and (note in notes if note else not notes)
+        check("what's next: " + label, good and bool(r.get("next")) and tree(nws) == before)
+        if not good:
+            print("        got %s for %s, notes: %s" % (r.get("step"), r.get("who"), notes))
+        return r
+
+    V = put("full", "work/keep")
+    expect("an empty project needs a brief", "full", "brief", "Claude")
+    put("full", "brief.md")
+    expect("a brief, no script: the writer", "full", "script", "Claude")
+    put("full", "script.draft.md")
+    r = expect("a draft is not a script", "full", "script", "Claude")
+    check("what's next: it says the draft has to be finished", "draft" in r.get("next", ""))
+    put("full", "script.md", "# Full\n")
+    expect("a new script waits for the creator", "full", "script-ok", "creator")
+    approvals.record(V, "script", "request", "Shorter\nplease")
+    expect("a note on the script is for Claude", "full", "script-ok", "Claude", "Shorter please")
+    put("full", "script.md", "# Full, shorter\n")
+    expect("the changed script is back with the creator", "full", "script-ok", "creator")
+    approvals.record(V, "script", "approve")
+    expect("an approved script needs a recording", "full", "recording", "creator")
+    with open(os.path.join(nws, "inbox", "take.mp4"), "w") as f:
+        f.write("x")
+    expect("files in the inbox are mentioned", "full", "recording", "creator", "inbox")
+    os.remove(os.path.join(nws, "inbox", "take.mp4"))
+    put("full", "raw/.DS_Store")
+    expect("a hidden file is not a recording", "full", "recording", "creator")
+    put("full", "raw/take.mp4")
+    expect("with a recording it is the editor's turn", "full", "preview", "Claude")
+    put("full", "exports/preview.mp4", "cut 1")
+    expect("a preview nobody checked goes to the critic", "full", "check", "Claude")
+    approvals.mark_checked(V)
+    expect("a check without qa.md isn't finished", "full", "check", "Claude")
+    put("full", "qa.md", "Good.")
+    expect("a checked cut waits for the creator", "full", "cut-ok", "creator")
+    approvals.record(V, "cut", "request", "Louder")
+    expect("a note on the cut is for Claude", "full", "cut-ok", "Claude", "Louder")
+    approvals.record(V, "cut", "approve")
+    expect("an approved cut needs the Render final click", "full", "render-click", "creator")
+    put("full", "exports/full-reel.mp4", age=3600)
+    expect("a final from before the click is called old", "full", "render-click", "creator", "full-reel.mp4")
+    approvals.note_event(V, "render-final")
+    expect("an old final doesn't count after the click", "full", "final", "Claude", "full-reel.mp4")
+    put("full", "exports/clip-gif.gif")
+    put("full", "exports/clip-gif.mp4")
+    expect("the video version of a GIF is not the final", "full", "final", "Claude", "full-reel.mp4")
+    put("full", "exports/full-reel.mp4")
+    saved = open(os.path.join(V, "approvals.json")).read()
+    elsewhere = json.loads(saved)
+    now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-11)))
+    elsewhere["events"][-1]["at"] = now.replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%S%z")
+    os.utime(os.path.join(V, "exports", "full-reel.mp4"), (now.timestamp() + 1,) * 2)
+    put("full", "approvals.json", json.dumps(elsewhere))
+    expect("a click made in another time zone is compared correctly", "full", "publish-text", "Claude")
+    put("full", "approvals.json", saved)
+    expect("with the final made it is the publisher's turn", "full", "publish-text", "Claude")
+    put("full", "publish.md")
+    expect("thumbnails come next", "full", "thumbnails", "Claude")
+    put("full", "thumbnails/thumbnail-9x16.png")
+    r = expect("then the creator posts it", "full", "post", "creator")
+    check("what's next: everything before that is listed as done", r.get("missing") == ["posted"] and "final video" in r.get("done", []))
+    put("full", "script.md", "# Changed again\n")
+    expect("a script changed at the end goes back to the creator, and the final is called out", "full", "script-ok", "creator", "full-reel.mp4")
+    put("full", "published")
+    expect("a published project is finished", "full", "nothing", "nobody")
+
+    P2 = put("odd", "script.md")
+    approvals.record(P2, "script", "approve")
+    put("odd", "raw/a.mp4")
+    put("odd", "exports/preview.mp4", "cut 1", age=100)
+    put("odd", "takes.md")
+    expect("takes chosen after the preview: back to the editor", "odd", "preview", "Claude", "takes.md")
+    put("odd", "exports/odd-reel.mp4")
+    expect("a final without an approval is called out", "odd", "preview", "Claude", "odd-reel.mp4")
+    put("odd", "approvals.json", "{broken")
+    expect("a damaged approvals file is called out", "odd", "script-ok", "creator", "approvals.json")
+
+    P3 = put("archived", "script.md")
+    approvals.record(P3, "script", "approve")
+    os.makedirs(os.path.join(nws, "archive", "archived", "raw"))
+    with open(os.path.join(nws, "archive", "archived", "raw", "a.mp4"), "w") as f:
+        f.write("x")
+    expect("an archived recording still counts", "archived", "preview", "Claude")
+    put("archived", "exports/archived-gif.gif")
+    expect("a GIF project is told that GIFs have no preview", "archived", "preview", "Claude", "GIF")
+
+    put("talk", "raw/talk.mp4")
+    put("talk", "work/lines.txt")
+    expect("a listed long recording: choose the moments", "talk", "pick-shorts", "creator")
+    P4 = put("talk-one", "clip.plan.json", json.dumps({"version": 1, "sources": ["../talk/raw/talk.mp4"]}))
+    put("talk-one", "script.md")
+    approvals.record(P4, "script", "approve")
+    expect("a clip needs no brief and no recording of its own", "talk-one", "preview", "Claude")
+    expect("the long recording names its clips", "talk", "finish-shorts", "Claude", "talk-one")
+    put("talk-one", "published")
+    expect("with every clip published, more moments are up to the creator", "talk", "pick-shorts", "creator", "talk-one")
+    check("what's next: an unknown project gives nothing", projects.next_step(nws, "nope") is None and projects.next_step(nws, "../full") is None)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

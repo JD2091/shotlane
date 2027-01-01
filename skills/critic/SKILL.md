@@ -1,7 +1,7 @@
 ---
 name: critic
 description: Quality-check a preview cut before the creator sees it, fix what can be fixed, and write qa.md for the approval card. Use after the editor makes exports/preview.mp4, or when the user asks to check, QA or review a video's quality (sound, captions, on-screen text, length, logo, script match).
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/clean-audio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/overlay-logo" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/remove-silence" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/stock-credit" check *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/clean-audio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/overlay-logo" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/remove-silence" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/stock-credit" check *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/whats-next" *)
 ---
 
 # Critic
@@ -9,7 +9,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" *), Bash("${CLAUDE
 Runs after the editor, before the cut goes to the creator. Plain checks come from a script. Your job is the judgement part and the write-up.
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pipeline-rules.md` first.
-2. Find the project in `~/ShotLane/workspace/projects/<slug>/`. The cut to check is `exports/preview.mp4`. If it doesn't exist, say the editor has to make it first and stop.
+2. Find the project in `~/ShotLane/workspace/projects/<slug>/`. The cut to check is `exports/preview.mp4`. If it doesn't exist, say the editor has to make it first and stop. Run `"${CLAUDE_PLUGIN_ROOT}/bin/whats-next" <slug>` to see what is done and what comes next. If it points to another step than this skill, tell the creator in one line, then follow what they asked. It is advice: only the approvals are fixed rules.
 3. Run the checks, with the format from the project's brief (reel, demo, square or gif):
    `"${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" <project>/exports/preview.mp4 --format <format>`
    Add `--expect-logo` when the profile's `brand.json` has a `logo_path` and the editor was asked to add it. Details of each check: `references/checks.md`.

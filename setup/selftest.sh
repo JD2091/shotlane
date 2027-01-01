@@ -90,7 +90,7 @@ json.dump({"before_image": f"{t}/assets/logo.png", "after_image": f"{t}/assets/l
 PY
 
 # Every script answers --help
-for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short cut-plan face-track find-stills find-takes; do
+for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short cut-plan face-track find-stills find-takes whats-next; do
   check "$s --help" "$BIN/$s" --help
 done
 
@@ -275,6 +275,18 @@ if cut_is not-ready; then ok "a new preview needs a new check"; else bad "the ol
 mkdir -p "$T/elsewhere/projects/holiday"
 cp "$T/elsewhere/other.mp4" "$T/elsewhere/projects/holiday/clip.mp4"
 check "a file outside ShotLane exports as before, also in a folder called projects" "$BIN/export" "$T/elsewhere/projects/holiday/clip.mp4" reel --out "$T/elsewhere/holiday.mp4"
+
+# whats-next (the rules are tested in studio/selftest.py)
+WN="$T/wn"; mkdir -p "$WN/inbox" "$WN/projects/one" "$WN/projects/two/raw"
+echo "# One" > "$WN/projects/one/script.md"; echo x > "$WN/projects/two/published"
+"$BIN/whats-next" one --workspace "$WN" >"$T/wn1.txt" 2>&1 || true
+if grep -q "^  Next, for the creator: .*Studio" "$T/wn1.txt" && grep -q "^  Still to do: " "$T/wn1.txt"; then ok "whats-next names the next step and who does it"; else bad "whats-next one project"; sed 's/^/        /' "$T/wn1.txt"; fi
+"$BIN/whats-next" --workspace "$WN" >"$T/wn2.txt" 2>&1 || true
+if [ "$(grep -c -e "^one: " -e "^two: " "$T/wn2.txt")" = 2 ]; then ok "whats-next without a name gives one line per project"; else bad "whats-next list"; sed 's/^/        /' "$T/wn2.txt"; fi
+if "$BIN/whats-next" nope --workspace "$WN" >"$T/wn3.txt" 2>&1; then bad "whats-next with an unknown project"; elif grep -q "can't find" "$T/wn3.txt"; then ok "whats-next says when it can't find a project"; else bad "whats-next unknown-project message"; fi
+missing=""
+for s in new-video director writer shorts editor critic review publisher publish-pack; do grep -q 'bin/whats-next" <' "$REPO/skills/$s/SKILL.md" || missing="$missing $s"; done
+if [ -z "$missing" ]; then ok "every stage skill runs whats-next"; else bad "stage skills without whats-next:$missing"; fi
 # --- safe finish: end
 
 # critic-checks

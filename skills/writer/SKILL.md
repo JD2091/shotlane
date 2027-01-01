@@ -1,12 +1,12 @@
 ---
 name: writer
 description: Write the script (script.md) and shot list (shotlist.md) for a video in the creator's voice, offer three hooks to pick from, and learn from the creator's edits. Use after the brief is done, when the user asks for a script or a rewrite, or when script.original.md exists and differs from script.md.
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/script-timer" *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/script-timer" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/whats-next" *)
 ---
 
 # Writer
 
-1. Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pipeline-rules.md` first, then the project's `brief.md` and the profile (`profile.yaml`, `glossary.txt`). If the profile folder has a `style-pack.md`, read it too, with its standing notes.
+1. Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pipeline-rules.md` first, then the project's `brief.md` and the profile (`profile.yaml`, `glossary.txt`). If the profile folder has a `style-pack.md`, read it too, with its standing notes. Run `"${CLAUDE_PLUGIN_ROOT}/bin/whats-next" <slug>` to see what is done and what comes next. If it points to another step than this skill, tell the creator in one line, then follow what they asked. It is advice: only the approvals are fixed rules.
 2. Check `references/voice-learning.md` **before** writing: if `script.original.md` exists, compare it with `script.md`. The same file says how to handle feedback given in chat.
 3. Write `<project>/script.draft.md` in the format and structure in `references/script-format.md`: Hook, Problem, Build, Result, CTA, with timings scaled to the brief's format. The Studio doesn't show a draft, so an unfinished script can't be approved.
 4. Write three hooks from three different patterns in `references/hooks.md`, each with a spoken and an on-screen line. Show them, let the creator pick, and put the choice in the draft. Keep all three in `<project>/hook-options.md`, with the pattern names and the one they picked.

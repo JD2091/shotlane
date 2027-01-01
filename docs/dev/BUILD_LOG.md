@@ -21,6 +21,19 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2027-01-01: Phase 6f item 3: the "what's next?" script
+**Done:**
+- `bin/whats-next <project>` says what is done, what is still to do, the one next step and who does it (the creator or Claude). Without a name: one line per project. It changes nothing.
+- It notes what doesn't add up: a final without an approved cut, takes newer than the preview, a damaged `approvals.json`, files waiting in the inbox.
+- The rules are `next_step` in `studio/projects.py`, on top of what the Studio already used. Clips from a long recording and archived recordings are handled.
+- All nine stage skills run it and may do so. `/review` also answers "what's next?" and "where was I?".
+- Tests first: 35 new checks failed against an empty stub. Full selftest: 592 passed, 0 failed. Compared by hand with five real projects, reading only.
+**Good to know:**
+- It is advice. Only the rules from items 1 and 2 refuse anything. It sees which files exist, not how good they are.
+- A project that is only a GIF is told to make a preview, with a note to go on to the publisher (Open Question 63).
+**Not done / carried over:** the next step on the Studio page, and the 6i hooks. 6f's own items are finished.
+**Next step:** merge R2 (needs Jeet's OK), then the 6e step 8 leftovers.
+
 ## 2027-01-01: Phase 6f items 1 and 2: no final without approval, no cut card without a check
 **Done:**
 - `export` refuses a final video from or into a project unless the cut is approved and unchanged, "Render final" was clicked after that, and the source file has the same checksum as the one the preview was made from. It says in plain words what is missing. There is no option to skip it. Saving to another folder, or exporting through a link, doesn't get around it. Previews, GIFs and files outside ShotLane work as before.

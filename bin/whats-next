@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Say what is done, what is missing and the next step of a project. Changes nothing.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: whats-next [<project>] [--workspace DIR]
+
+With a project name: what is done, what is still to do, the one next step and who does it
+(the creator or Claude), plus anything that doesn't add up, like a final without an approval.
+Without a name: one line for every project.
+
+It only looks at which files and approvals exist, not at how good they are. It changes nothing.
+
+Options:
+  --workspace DIR   Workspace folder (default: ~/ShotLane/workspace, or SHOTLANE_WORKSPACE)
+  -h, --help        Show this help
+USAGE
+}
+
+slug=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --workspace) need_value "$@"; SHOTLANE_WORKSPACE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$slug" ] || usage_error "Only one project at a time."; slug="$1"; shift ;;
+  esac
+done
+sl_init whats-next
+need_tools python
+if [ -n "$slug" ] && [ ! -d "$SHOTLANE_WORKSPACE/projects/$slug" ]; then die "I can't find a project called '$slug'. Run this without a name to see all projects."; fi
+"$PY" -I "$BIN_DIR/_next.py" "$SHOTLANE_WORKSPACE" ${slug:+"$slug"} 2>>"$SL_LOG" || die "I couldn't read the project '$slug'."

@@ -140,7 +140,12 @@ def card_files(proj, kind):
 
 def waiting_for_check(proj):
     """True if there is a current preview, but no finished quality check (with its qa.md) for it."""
-    return _present_files(proj, "cut") is not None and card_files(proj, "cut") is None
+    return has_preview(proj) and card_files(proj, "cut") is None
+
+
+def has_preview(proj):
+    """True if there is a preview, and it was made after the takes were chosen."""
+    return _present_files(proj, "cut") is not None
 
 
 def _present_files(proj, kind):
@@ -170,6 +175,18 @@ def load(proj):
     except (OSError, ValueError):
         pass
     return {"events": []}
+
+
+def damaged(proj):
+    """True if there is an approvals.json that can't be read. Its approvals then count as not given."""
+    try:
+        with open(_path(proj), encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    return not (isinstance(data, dict) and isinstance(data.get("events"), list))
 
 
 def _save(proj, data):

@@ -1,14 +1,14 @@
 ---
 name: publisher
 description: Prepare everything the creator needs to post a finished video by hand (publish.md per platform, thumbnail text, GIF alt text, optional blog draft, credits), and mark it published after they have posted. Use after the final render, on /publish-pack, or when the creator says they have posted a video.
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/thumbnail" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/mark-published" *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/thumbnail" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/mark-published" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/whats-next" *)
 ---
 
 # Publisher
 
 **ShotLane never uploads, posts or schedules anything.** The creator posts by hand.
 
-1. Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pipeline-rules.md` first, then the project's `script.md`, `qa.md` and the profile.
+1. Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pipeline-rules.md` first, then the project's `script.md`, `qa.md` and the profile. Run `"${CLAUDE_PLUGIN_ROOT}/bin/whats-next" <slug>` to see what is done and what comes next. If it points to another step than this skill, tell the creator in one line, then follow what they asked. It is advice: only the approvals are fixed rules.
 2. Check the cut is approved in `approvals.json` (read only) and a final export exists in `exports/` that isn't `preview.mp4`. If not, say what is missing and stop. Make final exports with `export` using the presets.
 3. Write `<project>/publish.md`, one section per platform in the profile's `platforms`, following the limits in `references/platform-rules.md`. Check every limit by counting, not by eye.
 4. Add thumbnail text (4 words or fewer) and make the thumbnails with `thumbnail` if they don't exist. Add alt text for any GIF.
