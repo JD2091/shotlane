@@ -298,10 +298,12 @@ For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with scre
 
 ### 6g: Reel engine, with types 1 and 6
 **Type 1:** one picture at a time. **Type 6:** faceless screen walkthrough. Claude makes the choices, scripts do the drawing, and the same approved plan always gives the same video.
-- **A. Measure and plan:** a script measures the camera position, word times, pauses and screen changes. `scenes.json` holds the plan. It must allow several video files, a separate voice track and more than one speaker, so later types need no rebuild. Claude names words and lines, never times. A checker refuses gaps, overlaps, very short shots, too much or unreadable text, and numbers without a source. Zoom, camera size and allowed reel types come from the profile, with defaults.
+- **A. Measure and plan:** a script measures the camera position, word times, pauses and screen changes. `scenes.json` holds the plan. It must allow several video files, a separate voice track and more than one speaker, so later types need no rebuild. Claude names words and lines, never times. A checker refuses gaps, overlaps, very short shots, too much or unreadable text, and numbers without a source. Zoom, camera size and allowed reel types come from the profile, with defaults: the whole camera bubble, and the screen at about 1.5 times so the whole window shows (Decision 104). The screen text is also read for private details such as the Mac user name, and Claude suggests a blur before anything is rendered.
 - **B. Render:** one shared renderer. Includes blurring private details, arrows and boxes, and the fix for captions that overlap for two frames.
-- **C. Infographics and cards:** HyperFrames templates for count, comparison, list, steps and big number, plus title, number and end cards. Infographics use only what is said or shown in the recording.
-- **D. Skill and storyboard card:** fixed tables for choosing a type and matching each moment to a shot. The creator approves one still per shot before rendering.
+- **C. Infographics and cards:** HyperFrames templates for count, comparison, list, steps and big number, plus title, number and end cards. Infographics use only what is said or shown in the recording. A number worked out from those (a sum, for example) is allowed if a script does the maths and the storyboard card shows the working.
+- **D. Skill and storyboard card:** fixed tables for choosing a type and matching each moment to a shot. The creator approves one still per shot before rendering. Each still is also shown at phone size, because small screen text is easy to miss on a big display.
+
+**Build order:** first a thin version of A and B with the count and comparison infographics, enough to remake the first Short of this style. Then the other templates, the storyboard card and the skill.
 
 **Check:** the engine remakes the first Short of this style from a plan, two runs match, and a fresh session makes a reel from a different recording.
 
