@@ -56,6 +56,18 @@ lufs() { "$FF" -nostdin -hide_banner -i "$1" -af ebur128 -f null - 2>&1 | awk '/
 secs() { "$FP" -v error -show_entries format=duration -of csv=p=0 "$1" | head -n 1; }
 near() { awk -v a="$1" -v b="$2" -v t="$3" 'BEGIN { d=a-b; if (d<0) d=-d; exit !(d <= t) }'; }
 
+# What a project needs before a final may be made (6f): a preview, a finished check, the approval and the "Render final" click.
+checked_cut() { # checked_cut PROJECT: as if critic-checks and the critic had finished on its preview
+  "$PYV" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from studio import approvals as a; a.mark_checked(sys.argv[2])' "$REPO" "$1"
+  echo "Checked." > "$1/qa.md"
+}
+approve_cut() { # approve_cut PROJECT [render-final]
+  "$PYV" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from studio import approvals as a; a.record(sys.argv[2], "cut", "approve"); [a.note_event(sys.argv[2], e) for e in sys.argv[3:]]' "$REPO" "$@"
+}
+ready_for_final() { # ready_for_final PROJECT SOURCE
+  "$BIN/export" "$2" reel --preview >/dev/null && checked_cut "$1" && approve_cut "$1" render-final
+}
+
 echo "ShotLane self-test (temporary files in $T)"
 "$REPO/examples/sample-assets/make-samples.sh" "$T/assets" >/dev/null
 SAMPLE="$T/assets/sample.mp4"
@@ -78,7 +90,7 @@ json.dump({"before_image": f"{t}/assets/logo.png", "after_image": f"{t}/assets/l
 PY
 
 # Every script answers --help
-for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short cut-plan face-track find-stills find-takes; do
+for s in new-video transcribe clean-audio export thumbnail remove-silence overlay-logo translate-subs fetch-reference clean-up critic-checks mark-published teardown-stats analytics-stats render-short cut-plan face-track find-stills find-takes whats-next; do
   check "$s --help" "$BIN/$s" --help
 done
 
@@ -135,6 +147,7 @@ mkdir -p "$T/ws/inbox/selftest-cap.cap/content"; : > "$T/ws/inbox/selftest-cap.c
 if [ -d "$T/ws/inbox/selftest-cap.cap" ] && [ ! -e "$T/ws/projects/selftest-cap/raw/selftest-cap.cap" ]; then ok "new-video leaves Cap's .cap project folder in inbox/"; else bad "new-video must not move a .cap folder"; fi
 
 # export presets
+ready_for_final "$T/ws/projects/selftest-demo" "$RAW"
 "$BIN/export" "$RAW" reel >/dev/null && R="$T/ws/projects/selftest-demo/exports/selftest-demo-reel.mp4"
 if [ "$(vinfo "$R")" = "1080,1920,30/1" ]; then ok "reel is 1080x1920 at 30 fps"; else bad "reel size/fps: $(vinfo "$R")"; fi
 "$BIN/export" "$RAW" demo --out "$T/demo.mp4" >/dev/null
@@ -210,9 +223,71 @@ mkdir -p "$T/ws/projects/my-clip-reel/work" "$T/ws/projects/my-clip/work"
 "$FF" -v error -y -f lavfi -i "testsrc2=s=270x480:r=30:d=1" -f lavfi -i "sine=f=300:d=1" -c:v libx264 -pix_fmt yuv420p -c:a aac "$T/ws/projects/my-clip-reel/work/reel.mp4"
 cp "$T/ws/projects/my-clip-reel/work/reel.mp4" "$T/ws/projects/my-clip/work/cut.mp4"
 cp "$T/ws/projects/my-clip-reel/work/reel.mp4" "$T/ws/projects/my-clip/work/short-1.mp4"
+ready_for_final "$T/ws/projects/my-clip-reel" "$T/ws/projects/my-clip-reel/work/reel.mp4"
+ready_for_final "$T/ws/projects/my-clip" "$T/ws/projects/my-clip/work/cut.mp4"
 for x in my-clip-reel/work/reel my-clip/work/cut my-clip/work/short-1; do "$BIN/export" "$T/ws/projects/$x.mp4" reel >/dev/null 2>&1 || true; done
 if [ -s "$T/ws/projects/my-clip-reel/exports/my-clip-reel.mp4" ] && [ -s "$T/ws/projects/my-clip/exports/my-clip-reel.mp4" ]; then ok "a final from a working file is named after the project"; else bad "final export names: $(find "$T/ws/projects/my-clip-reel/exports" "$T/ws/projects/my-clip/exports" -name '*.mp4' | tr '\n' ' ')"; fi
 if [ -s "$T/ws/projects/my-clip/exports/short-1-reel.mp4" ]; then ok "other files keep their own name when exported"; else bad "export renamed a file that has its own name"; fi
+
+# --- safe finish: start (6f items 1 and 2)
+G="$T/ws/projects/gate"
+mkdir -p "$G/work" "$G/exports" "$T/elsewhere"
+"$FF" -v error -y -f lavfi -i "testsrc2=s=270x480:r=30:d=3" -f lavfi -i "sine=f=300:d=3" -c:v libx264 -pix_fmt yuv420p -c:a aac "$G/work/reel.mp4"
+"$FF" -v error -y -f lavfi -i "testsrc2=s=270x480:r=30:d=2" -f lavfi -i "sine=f=500:d=2" -c:v libx264 -pix_fmt yuv420p -c:a aac "$T/elsewhere/other.mp4"
+cp "$G/work/reel.mp4" "$T/elsewhere/reel.keep.mp4"
+ln -s "$G/work/reel.mp4" "$T/elsewhere/link.mp4"
+cut_is() { [ "$("$PYV" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from studio import approvals as a; print(a.status(sys.argv[2], "cut"))' "$REPO" "$G")" = "$1" ]; }
+no_final() { # no_final "label" "words in the message" export arguments...: refused, and nothing is written
+  local label="$1" want="$2" out="$G/exports/gate-reel.mp4"; shift 2
+  rm -f "$out" "$T/elsewhere/final.mp4"
+  if "$BIN/export" "$@" >"$T/gate.txt" 2>&1; then bad "$label"
+  elif grep -qi -- "$want" "$T/gate.txt" && [ ! -e "$out" ] && [ ! -e "$T/elsewhere/final.mp4" ]; then ok "$label"
+  else bad "$label (message or leftovers)"; tail -n 4 "$T/gate.txt" | sed 's/^/        /'; fi
+}
+no_final "no final before there is a preview" "preview" "$G/work/reel.mp4" reel
+check "a preview needs no approval" "$BIN/export" "$G/work/reel.mp4" reel --preview
+no_final "no final before the quality check" "quality check" "$G/work/reel.mp4" reel
+if cut_is not-ready; then ok "no cut card before the quality check"; else bad "the cut card appeared without a check"; fi
+echo "Written too early." > "$G/qa.md"
+"$BIN/critic-checks" "$G/exports/preview.mp4" --format demo >"$T/gate-critic.txt" 2>&1 || true
+if cut_is not-ready; then ok "a qa.md from before the check doesn't count"; else bad "an old qa.md was accepted"; fi
+echo "Checked." > "$G/qa.md"
+if cut_is waiting; then ok "the cut card appears after the check and qa.md"; else bad "no cut card after the check"; tail -n 4 "$T/gate-critic.txt" | sed 's/^/        /'; fi
+no_final "no final before the cut is approved" "approve" "$G/work/reel.mp4" reel
+no_final "saving to another folder doesn't get around the approval" "approve" "$G/work/reel.mp4" reel --out "$T/elsewhere/final.mp4"
+no_final "a link from another folder doesn't get around the approval" "approve" "$T/elsewhere/link.mp4" reel --out "$T/elsewhere/final.mp4"
+no_final "another video can't be saved into the project as its final" "approve" "$T/elsewhere/other.mp4" reel --out "$G/exports/gate-reel.mp4"
+approve_cut "$G"
+no_final "no final before Render final is clicked" "Render final" "$G/work/reel.mp4" reel
+approve_cut "$G" render-final
+no_final "an approval doesn't cover another video" "preview" "$T/elsewhere/other.mp4" reel --out "$G/exports/gate-reel.mp4"
+cp "$T/elsewhere/other.mp4" "$G/work/reel.mp4"
+no_final "no final when the working file changed after the preview" "changed" "$G/work/reel.mp4" reel
+cp "$T/elsewhere/reel.keep.mp4" "$G/work/reel.mp4"
+check "the final is made once everything is in order" "$BIN/export" "$G/work/reel.mp4" reel
+if [ "$(vinfo "$G/exports/gate-reel.mp4")" = "1080,1920,30/1" ]; then ok "and it is full size"; else bad "approved final missing or wrong size"; fi
+for v in gate-reel preview; do "$BIN/critic-checks" "$G/exports/$v.mp4" --format demo >/dev/null 2>&1 || true; done
+if cut_is approved; then ok "checking the final, or the same preview again, keeps the approval"; else bad "a second check voided the approval"; fi
+echo "Checked twice." > "$G/qa.md"
+if cut_is stale; then ok "a changed qa.md still voids the approval"; else bad "a changed qa.md kept the approval"; fi
+"$BIN/export" "$T/elsewhere/other.mp4" reel --preview --out "$G/exports/preview.mp4" >/dev/null 2>&1 || true
+if cut_is not-ready; then ok "a new preview needs a new check"; else bad "the old check counted for a new preview"; fi
+mkdir -p "$T/elsewhere/projects/holiday"
+cp "$T/elsewhere/other.mp4" "$T/elsewhere/projects/holiday/clip.mp4"
+check "a file outside ShotLane exports as before, also in a folder called projects" "$BIN/export" "$T/elsewhere/projects/holiday/clip.mp4" reel --out "$T/elsewhere/holiday.mp4"
+
+# whats-next (the rules are tested in studio/selftest.py)
+WN="$T/wn"; mkdir -p "$WN/inbox" "$WN/projects/one" "$WN/projects/two/raw"
+echo "# One" > "$WN/projects/one/script.md"; echo x > "$WN/projects/two/published"
+"$BIN/whats-next" one --workspace "$WN" >"$T/wn1.txt" 2>&1 || true
+if grep -q "^  Next, for the creator: .*Studio" "$T/wn1.txt" && grep -q "^  Still to do: " "$T/wn1.txt"; then ok "whats-next names the next step and who does it"; else bad "whats-next one project"; sed 's/^/        /' "$T/wn1.txt"; fi
+"$BIN/whats-next" --workspace "$WN" >"$T/wn2.txt" 2>&1 || true
+if [ "$(grep -c -e "^one: " -e "^two: " "$T/wn2.txt")" = 2 ]; then ok "whats-next without a name gives one line per project"; else bad "whats-next list"; sed 's/^/        /' "$T/wn2.txt"; fi
+if "$BIN/whats-next" nope --workspace "$WN" >"$T/wn3.txt" 2>&1; then bad "whats-next with an unknown project"; elif grep -q "can't find" "$T/wn3.txt"; then ok "whats-next says when it can't find a project"; else bad "whats-next unknown-project message"; fi
+missing=""
+for s in new-video director writer shorts editor critic review publisher publish-pack; do grep -q 'bin/whats-next" <' "$REPO/skills/$s/SKILL.md" || missing="$missing $s"; done
+if [ -z "$missing" ]; then ok "every stage skill runs whats-next"; else bad "stage skills without whats-next:$missing"; fi
+# --- safe finish: end
 
 # critic-checks
 if "$BIN/critic-checks" "$T/assets/bad.mp4" --format reel --ban "Acme" --out "$T/critic-bad" >"$T/critic-bad.txt" 2>&1; then bad "critic fails a faulty clip"; else ok "critic fails a faulty clip (exit code 1)"; fi
@@ -272,7 +347,20 @@ boxmsg() { # boxmsg "label" BOX "expected words"
 }
 boxmsg "render-short explains a face box that is too tall" 1090,20,300,600 "too tall"
 boxmsg "render-short explains a face box outside the picture" 1400,20,400,240 "outside the picture"
-check "render-short accepts a square face box" "$BIN/render-short" "$SCR" --words "$T/assets/screen-words.json" --face-box 1090,20,240,240 --out "$T/box-sq.mp4"
+# A square or round bubble: the face panel stops at about a third of the height, and the screen gets the rest
+"$FF" -v error -y -f lavfi -i "color=c=gray:s=1920x1080:r=30:d=2" -vf "drawbox=x=50:y=50:w=380:h=380:color=red:t=fill,drawbox=x=50:y=50:w=380:h=20:color=lime:t=fill,drawbox=x=50:y=410:w=380:h=20:color=blue:t=fill" "$T/bubble.mp4"
+check "render-short accepts a square face box" "$BIN/render-short" "$T/bubble.mp4" --words "$T/assets/screen-words.json" --face-box 50,50,380,380 --plan-out "$T/sq-plan.json" --out "$T/box-sq.mp4"
+"$BIN/render-short" "$T/bubble.mp4" --words "$T/assets/screen-words.json" --face-box 50,50,380,380 --zoom 1.4 --plan-out "$T/sq14-plan.json" --out "$T/box-sq14.mp4" >/dev/null 2>&1 || true
+if "$PYV" -I - "$T/sq-plan.json" "$T/sq14-plan.json" "$T/rs-plan.json" <<'PYEOF' 2>/dev/null
+import json, sys
+sq, sq14, wide = (json.load(open(f))["panels"] for f in sys.argv[1:])
+assert sq["face_height"] == 660 and sq["screen_height"] == 750 and abs(sq["zoom"] - 2) < 0.01, sq
+assert sq14["face_height"] == 660 and abs(sq14["zoom"] - 1.4) < 0.01, sq14
+assert wide["face_height"] == 648 and abs(wide["zoom"] - 1.4) < 0.01, wide
+PYEOF
+then ok "render-short: a square bubble leaves most of the picture to the screen, and a wide one is as before"; else bad "render-short: panel sizes for a square and a wide bubble"; fi
+rgb() { "$FF" -v error -ss 1 -i "$T/box-sq.mp4" -frames:v 1 -vf "crop=2:2:540:$1,format=rgb24,scale=1:1" -f rawvideo - | od -An -tu1 | awk 'NF { print ($1 > 150 && $2 < 90 && $3 < 90) ? "red" : ($2 > 150 && $1 < 90) ? "green" : ($3 > 150 && $1 < 90) ? "blue" : "other" }'; }
+if [ "$(rgb 14) $(rgb 330) $(rgb 644) $(rgb 900)" = "green red blue other" ]; then ok "render-short shows the whole bubble, top to bottom, and the screen under it"; else bad "render-short square bubble: $(rgb 14) $(rgb 330) $(rgb 644) $(rgb 900)"; fi
 
 # face layout: one fixed crop on the speaker, planned from made-up face positions (no real faces in this repo)
 "$PYV" -I - "$T" <<'PY'
@@ -1300,6 +1388,264 @@ then ok "analytics-stats maps retention onto the script beats"; else bad "retent
 printf 'Content,Foo\nx,1\n' > "$T/bad.csv"
 if "$BIN/analytics-stats" "$T/bad.csv" --demo >/dev/null 2>&1; then bad "analytics-stats rejects an unknown export layout"; else ok "analytics-stats rejects an unknown export layout"; fi
 
+# --- R2: post text, hook patterns, Instagram numbers (Decision 97) ---
+RW="$T/r2-ws"; mkdir -p "$RW/profile" "$RW/projects"
+printf 'voice_and_tone:\n  language: en\ncta_options:\n  - "Follow for more bread"\n  - "मुझे फॉलो करें"\n' > "$RW/profile/profile.yaml"
+r2_test() { # r2_test "label" <<python; gets the functions of _post.py and _review.py
+  local label="$1"
+  { printf 'import sys\nsys.path.insert(0, sys.argv[1])\nT = sys.argv[2]\nfrom _post import *\nfrom _review import *\n'; cat; } > "$T/r2-unit.py"
+  if "$PYV" -I "$T/r2-unit.py" "$BIN" "$T" >"$T/r2-unit.txt" 2>&1; then ok "$label"; else bad "$label"; tail -n 4 "$T/r2-unit.txt" | sed 's/^/        /'; fi
+}
+post() { SHOTLANE_WORKSPACE="$RW" "$BIN/check-post" "$@"; }
+post_case() { # post_case "label" <expected exit code> <text expected in the output> < publish.md
+  local label="$1" want="$2" text="$3" rc=0
+  cat > "$RW/publish.md"
+  post "$RW/publish.md" >"$T/post.txt" 2>&1 || rc=$?
+  if [ "$rc" = "$want" ] && grep -qF -- "$text" "$T/post.txt"; then ok "$label"; else bad "$label (exit $rc)"; sed 's/^/        /' "$T/post.txt"; fi
+}
+check "check-post --help" "$BIN/check-post" --help
+r2_test "check-post counts emoji the cautious way, and Hindi and Japanese character by character" <<'PY'
+assert characters("abc") == 3 and characters("नमस्ते") == 6 and characters("日本語") == 3
+assert characters("👍") == 2 and characters("👨‍👩‍👧") == 8 and characters("🇮🇳") == 4
+assert characters("a\r\nb") == 3, "a line break is one character"
+PY
+r2_test "check-post counts hashtags in any script, and not links" <<'PY'
+assert hashtags("#bread #रोटी ＃パン #2026 #a_b") == 5
+assert hashtags("https://example.com/#top example.com/page#part C# is a language, # alone") == 0
+assert hashtags("#one#two") == 2
+PY
+r2_test "check-post finds each call to action once" <<'PY'
+own = ["Follow for more bread", "मुझे फॉलो करें"]
+def n(t): return len(calls(t, own))
+assert n("Cold kitchens make flat bread. Follow for more bread.") == 1, "the profile's own words are one, not two"
+assert n("Follow for more bread. Link in bio.") == 2
+assert n("Follow for more bread!\nFOLLOW FOR MORE BREAD") == 2
+assert n("Like, comment and subscribe!") == 3
+assert n("Save this for later and share it with a friend.") == 2
+assert n("यह रोटी देखिए। मुझे फॉलो करें। मुझे फॉलो करें।") == 2
+assert n("I follow this recipe every week. The comments were kind. People like the crust.") == 0
+assert n("Don't follow this advice blindly.") == 0
+assert n("Use a pan like this. Turn it like, a quarter turn. I show how to follow along.") == 0
+assert n("Double tap if you agree. Check the link below.") == 2
+PY
+r2_test "check-post knows when it can't read the language" <<'PY'
+assert not english("Mi cocina estaba fría y el pan no subía. Sígueme para más recetas de pan.")
+assert not english("आज मैं रोटी बना रही हूँ। कृपया चैनल को सब्सक्राइब करें।")
+assert english("My kitchen was cold and the bread did not rise. Here is what I changed.")
+PY
+r2_test "check-post checks chapters the way YouTube describes them" <<'PY'
+assert chapter_problems("Hi\n0:00 Start\n0:10 Mix\n1:05 Bake") == []
+assert chapter_problems("no chapters here, only 5:30 in the text") == []
+assert any("10 seconds" in p for p in chapter_problems("0:00 Hook\n0:05 Problem\n0:15 Build"))
+assert any("0:00" in p for p in chapter_problems("0:03 Hook\n0:20 Mix\n0:50 Bake"))
+assert any("three" in p for p in chapter_problems("0:00 Hook\n0:20 Mix"))
+assert any("order" in p for p in chapter_problems("0:00 A\n0:40 B\n0:20 C"))
+PY
+r2_test "check-post counts YouTube tags with their separators and quotes" <<'PY'
+assert tag_characters("bread, sourdough bread") == 5 + 1 + 15 + 2
+PY
+post_case "check-post passes a good post" 0 "Ready to paste" <<'MD'
+## LinkedIn
+```text
+My kitchen was cold and the bread stayed flat. #bread
+```
+53 characters
+MD
+post_case "check-post catches a wrong character count" 3 "says 60 characters, but it is 53" <<'MD'
+## LinkedIn
+```text
+My kitchen was cold and the bread stayed flat. #bread
+```
+60 characters
+MD
+post_case "check-post warns about a second call to action, without blocking" 0 "2 calls to action" <<'MD'
+## Instagram
+```text
+My kitchen was cold and the bread stayed flat. Follow for more bread. Save this for later.
+```
+90 characters
+MD
+post_case "check-post stops six hashtags on Instagram" 3 "6 hashtags" <<'MD'
+## Instagram
+```text
+Flat bread? #a #b #c #d #e #f
+```
+29 characters
+MD
+post_case "check-post says when it can't look for a call to action" 0 "Read this one yourself" <<'MD'
+## Instagram (Spanish)
+```text
+Mi cocina estaba fría y el pan no subía. Sígueme para más recetas de pan.
+```
+73 characters
+MD
+post_case "check-post gives a count for a platform it has no rules for" 0 "no limit known" <<'MD'
+## Mastodon
+```text
+Flat bread is a cold kitchen.
+```
+29 characters
+MD
+post_case "check-post doesn't count calls to action on YouTube" 0 "Ready to paste" <<'MD'
+## YouTube
+### Title
+```text
+Why your bread is flat
+```
+22 characters
+### Description
+```text
+Subscribe for more. Download the recipe.
+```
+40 characters
+### Tags
+```text
+bread, sourdough bread
+```
+23 characters
+
+## Thumbnail text
+Cold kitchen
+MD
+post_case "check-post stops chapters that are too short" 3 "10 seconds" <<'MD'
+## YouTube
+### Description
+```text
+0:00 Hook
+0:05 Problem
+0:15 Build
+```
+33 characters
+MD
+post_case "check-post won't pass a section with no text block" 3 "text block" <<'MD'
+## LinkedIn
+My kitchen was cold.
+MD
+post_case "check-post won't pass a block that never ends" 3 "never ends" <<'MD'
+## LinkedIn
+```text
+My kitchen was cold.
+MD
+post_case "check-post shows the opening text a reader sees" 0 "before \"more\"" <<'MD'
+## Instagram
+```text
+My kitchen was cold and the bread stayed flat.
+```
+46 characters
+MD
+"$PYV" -I - "$RW" <<'PY'
+import sys
+t = "a" * 2201
+open(sys.argv[1] + "/long.md", "w").write(f"## Instagram\n```text\n{t}\n```\n2201 characters\n")
+t = "a " * 700
+open(sys.argv[1] + "/advice.md", "w").write(f"## LinkedIn\n```text\n{t}b\n```\n1401 characters\n")
+PY
+rc=0; post "$RW/long.md" >"$T/post.txt" 2>&1 || rc=$?
+if [ "$rc" = 3 ] && grep -q "2,200" "$T/post.txt"; then ok "check-post stops a caption over the platform's limit"; else bad "check-post over the limit (exit $rc)"; fi
+if post "$RW/advice.md" >"$T/post.txt" 2>&1 && grep -q "1,300" "$T/post.txt"; then ok "check-post only warns over ShotLane's own shorter length"; else bad "check-post advice length"; fi
+printf '# publish\n' > "$RW/none.md"
+if post "$RW/none.md" >/dev/null 2>&1; then bad "check-post must refuse a file with no platforms"; else ok "check-post refuses a file with no platforms"; fi
+
+# hook patterns: from hook-options.md, and older projects without one still work
+r2_test "the picked hook pattern is read from hook-options.md" <<'PY'
+import os
+def hook(text):
+    d = f"{T}/hook-p"; os.makedirs(d, exist_ok=True)
+    open(d + "/hook-options.md", "w").write(text)
+    return hook_pattern(d)
+assert hook("x\n\nPicked: 3. The mistake I made\n") == "The mistake I made"
+assert hook("- **Picked:** 3\n") == "The mistake I made"
+assert hook("Picked: the mistake i made\n") == "The mistake I made"
+assert hook("Picked: 1. The wrong suspect\nPicked: 4. Side by side\n") == "Side by side", "the last pick counts"
+assert hook("Picked: 1. The wrong suspect + 4. Side by side\n") == MIXED
+assert hook("Picked: own words\n") == OWN
+assert hook("Picked: 40. Something else\n") == NOT_RECORDED
+assert hook("Three hooks, no pick line\n") == NOT_RECORDED
+assert hook_pattern(f"{T}/no-such-project") == NOT_RECORDED
+PY
+"$PYV" -I - "$RW" <<'PY'
+import os, sys
+ws = sys.argv[1]
+rows = ["Content,Video title,Video publish time,Duration,Views,Average percentage viewed (%)"]
+hooks = ["3. The mistake I made"] * 3 + ["4. Side by side"] * 3 + ["9. I tried it", None]
+for i, h in enumerate(hooks, 1):
+    d = f"{ws}/projects/p{i}"; os.makedirs(d, exist_ok=True)
+    open(d + "/publish.md", "w").write(f"## YouTube\n### Title\n```text\nVideo {i}\n```\n7 characters\n")
+    if h: open(d + "/hook-options.md", "w").write(f"Picked: {h}\n")
+    rows.append(f'v{i},Video {i},"Dec {i}, 2026",30,{i}00,{i}0')
+open(f"{ws}/shorts.csv", "w").write("\n".join(rows + ['v9,Renamed later,"Dec 9, 2026",40,900,90']) + "\n")
+open(f"{ws}/few.csv", "w").write("\n".join(rows[:5]) + "\n")
+open(f"{ws}/video-projects.csv", "w").write("video,project\nv9,p7\n")
+r = ["reel,project,viewers,shares,follows,skip_rate"]
+for i in range(1, 9):
+    r.append(f"Reel {i},p{i},{i}000,{i * 10},{0 if i == 8 else i * 2},{20 + i}")
+open(f"{ws}/reels.csv", "w").write("\n".join(r) + "\n")
+r[1] = "Reel 1,p1,1000,,abc,"
+open(f"{ws}/gaps.csv", "w").write("\n".join(r) + "\n")
+PY
+stats() { SHOTLANE_WORKSPACE="$RW" "$BIN/analytics-stats" "$@"; }
+check "analytics-stats: 8 Shorts are enough for a review" stats "$RW/shorts.csv" --out "$T/r2-plain.json"
+if stats "$RW/few.csv" >/dev/null 2>&1; then bad "analytics-stats must refuse 4 Shorts"; else ok "analytics-stats refuses 4 Shorts"; fi
+stats "$RW/shorts.csv" --projects "$RW/projects" --out "$T/r2-hooks.json" >/dev/null 2>&1 || true
+stats "$RW/shorts.csv" --projects "$RW/projects" --matches "$RW/video-projects.csv" --out "$T/r2-matched.json" >/dev/null 2>&1 || true
+r2_test "a review groups the creator's videos by hook pattern, and never ranks them" <<'PY'
+import json
+d = json.load(open(f"{T}/r2-plain.json"))
+assert "hooks" not in d and d["videos"] == 0 and d["shorts"]["videos"] == 9 and "Shorts" in d["caveat"], d
+assert d["shorts"]["top_by_avg_percent_viewed"][0]["title"] == "Renamed later"
+h = json.load(open(f"{T}/r2-hooks.json"))["hooks"]
+assert h["unmatched_videos"] == [{"video": "Renamed later", "id": "v9"}], h
+s = h["shorts"]
+g = {x["pattern"]: x for x in s["patterns"]}
+assert g["The mistake I made"]["videos"] == 3 and g["The mistake I made"]["medians"]["avp"] == 20, g
+assert g["Side by side"]["medians"]["avp"] == 50 and s["can_compare"] is True
+assert g["I tried it"]["videos"] == 1 and g["I tried it"]["medians"] is None, "one video is not a pattern"
+assert g[NOT_RECORDED]["videos"] == 1 and g[NOT_RECORDED]["medians"] is None
+assert "score" not in json.dumps(h) and "best" not in json.dumps(h)
+m = json.load(open(f"{T}/r2-matched.json"))["hooks"]
+assert m["unmatched_videos"] == [] and {x["pattern"]: x["videos"] for x in m["shorts"]["patterns"]}["I tried it"] == 2
+PY
+r2_test "a review says when there are too few videos to compare hook patterns" <<'PY'
+rows = [{"pattern": "Side by side", "title": str(i), "avp": 50} for i in range(5)] + [{"pattern": "I tried it", "title": "x", "avp": 10}]
+g = group(rows, ("avp",))
+assert g["can_compare"] is False and "Too few" in g["note"] and all(p["medians"] is None for p in g["patterns"])
+PY
+check "analytics-stats --instagram" stats --instagram "$RW/reels.csv" --projects "$RW/projects" --out "$T/r2-ig.json"
+check "analytics-stats --instagram with missing numbers" stats --instagram "$RW/gaps.csv" --out "$T/r2-gaps.json"
+r2_test "Instagram: shares and follows per person reached, and who is left at 3 seconds" <<'PY'
+import json
+d = json.load(open(f"{T}/r2-ig.json"))
+r = {x["reel"]: x for x in d["reels"]}
+assert r["Reel 2"]["shares_per_100_viewers"] == 1.0 and r["Reel 2"]["follows_per_100_viewers"] == 0.2, r["Reel 2"]
+assert r["Reel 2"]["still_watching_at_3s_percent"] == 78
+assert d["views_without_follows"]["reels"] == ["Reel 8"] and "could" in d["views_without_follows"]["note"]
+assert d["hooks"]["instagram"]["can_compare"] is True
+g = json.load(open(f"{T}/r2-gaps.json"))
+a = g["reels"][0]
+assert a["shares_per_100_viewers"] is None and a["follows_per_100_viewers"] is None and a["still_watching_at_3s_percent"] is None
+assert g["numbers_missing"] == [{"reel": "Reel 1", "missing": ["shares", "skip_rate"], "unreadable": ["follows"]}], g["numbers_missing"]
+assert "hooks" not in g
+PY
+r2_test "Instagram numbers are read as the app shows them, and nonsense is refused" <<'PY'
+assert number("1,234") == 1234 and number("12.5K") == 12500 and number("1.2M") == 1200000 and number("35%") == 35
+assert number("") is None and number("-") is None
+for x in ("abc", "nan", "-5", "1.234.5"): assert number(x) == "unreadable", x
+PY
+printf 'reel,viewers,shares,follows,skip_rate\nA,1.234,5,1,130\n' > "$RW/typo.csv"
+stats --instagram "$RW/typo.csv" --demo --out "$T/r2-typo.json" >/dev/null 2>&1 || true
+r2_test "Instagram: 1.234 people and a skip rate of 130% are pointed out, not used" <<'PY'
+import json
+d = json.load(open(f"{T}/r2-typo.json"))
+assert d["numbers_missing"] == [{"reel": "A", "missing": [], "unreadable": ["viewers", "skip_rate"]}], d["numbers_missing"]
+assert d["reels"][0]["shares_per_100_viewers"] is None
+PY
+head -4 "$RW/reels.csv" > "$RW/three.csv"
+if stats --instagram "$RW/three.csv" >/dev/null 2>&1; then bad "analytics-stats must refuse 3 reels"; else ok "analytics-stats refuses fewer than 8 reels"; fi
+if grep -q '^Picked: ' "$REPO/skills/writer/references/hooks.md" && grep -q 'Picked:' "$REPO/skills/writer/SKILL.md"; then ok "the writer skill saves the picked pattern in a fixed line"; else bad "the writer skill's Picked line"; fi
+if grep -q 'script ready' "$REPO/skills/idea-discovery/references/backlog-format.md" && grep -q 'script ready' "$REPO/skills/idea-discovery/SKILL.md" && grep -q 'backlog' "$REPO/skills/writer/SKILL.md"; then ok "the backlog has a script ready state"; else bad "the backlog's script ready state"; fi
+if grep -q 'bin/check-post' "$REPO/skills/publisher/SKILL.md"; then ok "the publisher skill checks the post text with code"; else bad "the publisher skill doesn't run check-post"; fi
+# --- end of R2 ---
+
 # teardown-stats numbers (from a words file, no speech step)
 "$PYV" -I - "$T" <<'PY2'
 import json, sys
@@ -1423,6 +1769,147 @@ for c in d["cues"]:
 json.dump(d, open(p, "w"))
 PY
   check "translate-subs apply" "$BIN/translate-subs" apply "$CAP.srt" es
+fi
+
+# pick-clips (long video to Shorts, 6e step 8 part 1). First with a made-up recording: each "line" is 4 s of tone and 1 s of quiet.
+check "pick-clips --help" "$BIN/pick-clips" --help
+LONGV="$T/ws/projects/long-talk"; mkdir -p "$LONGV/raw" "$LONGV/captions"
+"$FF" -nostdin -loglevel error -y -f lavfi -i "testsrc2=size=320x180:rate=30:duration=100" \
+  -f lavfi -i "aevalsrc='0.3*sin(2*PI*330*t)*lt(mod(t,5),4)':d=100" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest "$LONGV/raw/my long talk.mp4"
+cp "$LONGV/raw/my long talk.mp4" "$LONGV/raw/hindi.mp4"; cp "$LONGV/raw/my long talk.mp4" "$LONGV/raw/japanese.mp4"
+LONG_MD5="$(md5 -q "$LONGV/raw/my long talk.mp4")"
+"$PYV" -I - "$LONGV/captions" <<'PY'
+import json, sys
+def save(name, lines, sep):
+    words = []
+    for i, line in enumerate(lines):
+        parts = line.split(" ")
+        for k, p in enumerate(parts):
+            words.append({"word": sep + p, "start": round(i * 5 + k * 4 / len(parts), 3), "end": round(i * 5 + (k + 1) * 4 / len(parts), 3)})
+    json.dump({"language": name, "text": "", "words": words}, open(f"{sys.argv[1]}/{name}.json", "w"), ensure_ascii=False)
+save("my long talk", [f"This is number {n} of twenty." for n in "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()], " ")
+save("hindi", ["यह पहली बात है।", "फ़ाइल के नाम में तारीख लिखो।", "बस इतना ही।"], " ")
+save("japanese", ["これ は 最初 の 話 です。", "名前 に 日付 を 入れ ます。", "終わり です。"], "")
+PY
+PC() { "$BIN/pick-clips" "$LONGV/raw/my long talk.mp4" "$@"; }
+if PC --clip too-early --lines L001 --hook "Too early" >"$T/pc.txt" 2>&1; then bad "pick-clips needs the list first"; elif grep -q "without --clip first" "$T/pc.txt"; then ok "pick-clips asks for the list of lines first"; else bad "pick-clips message without a list"; fi
+check "pick-clips lists the lines of a long recording" PC
+if grep -q "^L002 0:05-0:09 This is number two of twenty\.$" "$LONGV/work/lines.txt" && [ "$(grep -c '^L0' "$LONGV/work/lines.txt")" = 20 ] && [ "$(wc -c < "$LONGV/work/lines.txt")" -lt "$(($(wc -c < "$LONGV/captions/my long talk.json") / 3))" ]; then ok "the list is compact, with a number and times for each line"; else bad "pick-clips list"; fi
+
+cp "$SAMPLE" "$T/ws/inbox/clip-two-raw.mp4"
+check "pick-clips makes a project for a clip" PC --clip clip-two --lines L002-L004 --hook "Two to four"
+CL="$T/ws/projects/clip-two"
+if [ -f "$T/ws/inbox/clip-two-raw.mp4" ] && [ -z "$(ls -A "$CL/raw")" ]; then ok "a clip project takes nothing from inbox/"; else bad "pick-clips touched inbox/"; fi
+rm -f "$T/ws/inbox/clip-two-raw.mp4"
+if near "$(secs "$CL/work/source.mp4")" 14.1 0.15; then ok "the clip runs from the first line to the last, with its edges on the sound"; else bad "clip length: $(secs "$CL/work/source.mp4")"; fi
+if "$PYV" -I - "$CL" "$REPO" <<'PY'
+import json, os, sys
+d = sys.argv[1]; sys.path.insert(0, sys.argv[2])
+from studio.teleprompter import parse_beats
+from studio import approvals
+md = open(f"{d}/script.md", encoding="utf-8").read()
+said = " ".join(" ".join(b["paragraphs"]) for b in parse_beats(md))
+assert said == "This is number two of twenty. This is number three of twenty. This is number four of twenty.", said
+assert "On-screen: Two to four" in md and "0:05" in md and "my long talk.mp4" in md, md
+p = json.load(open(f"{d}/clip.plan.json"))
+assert p["version"] == 1 and os.path.realpath(os.path.join(d, p["sources"][0])).endswith("long-talk/raw/my long talk.mp4")
+assert [(r["a"], r["b"]) for r in p["ranges"]] == [(5, 19)], p["ranges"]
+assert approvals.status(d, "script") == "waiting" and approvals.status(d, "cut") == "not-ready"
+assert not os.path.exists(f"{d}/approvals.json") and os.path.isfile(f"{d}/work/frame.png")
+PY
+then ok "the clip has its own script card, with only the words that were said"; else bad "clip project contents"; fi
+
+if "$PYV" -I - "$BIN" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from _clips import split_lines
+# 20 s of talking without a full stop: short breaths after "w5" and "w12", a shorter one after "w9"
+words, t = [], 0.0
+for i in range(20):
+    words.append({"word": f" w{i}", "start": t, "end": t + 1.0})
+    t += 1.0 + {5: 0.3, 9: 0.1, 12: 0.25}.get(i, 0.0)
+got = [x["text"].split()[-1] for x in split_lines(words)]
+assert got == ["w5", "w12", "w19"], got
+PY
+then ok "a long line without full stops is split at the breaths, not in the middle of a sentence"; else bad "splitting long lines"; fi
+
+# Requests that must be refused, with nothing left behind
+refused() { # refused "label" "words in the message" options...
+  local label="$1" want="$2"; shift 2
+  if PC "$@" >"$T/pc.txt" 2>&1; then bad "$label"; elif grep -qi -- "$want" "$T/pc.txt" && [ ! -e "$T/ws/projects/no-clip" ]; then ok "$label"; else bad "$label (message or leftovers)"; sed 's/^/        /' "$T/pc.txt" | tail -n 3; fi
+}
+refused "pick-clips refuses a line that doesn't exist" "L021" --clip no-clip --lines L020-L021 --hook "No"
+refused "pick-clips refuses a backwards range" "before" --clip no-clip --lines L009-L007 --hook "No"
+refused "pick-clips refuses parts out of order" "order" --clip no-clip --lines L009,L007 --hook "No"
+refused "pick-clips refuses parts that overlap" "order" --clip no-clip --lines L007-L009,L009-L010 --hook "No"
+refused "pick-clips refuses times instead of line numbers" "line numbers" --clip no-clip --lines 0:10-0:20 --hook "No"
+refused "pick-clips refuses more than 60 s" "60 s" --clip no-clip --lines L005-L020 --hook "No"
+refused "pick-clips refuses a moment another clip uses" "clip-two" --clip no-clip --lines L004-L006 --hook "No"
+refused "pick-clips refuses a long on-screen hook" "6 words" --clip no-clip --lines L006 --hook "This one is much too long really"
+refused "pick-clips refuses a name that isn't a project name" "lowercase" --clip "No Clip" --lines L006 --hook "No"
+refused "pick-clips never writes over another project" "long-talk" --clip long-talk --lines L006 --hook "No"
+check "pick-clips --long-ok allows more than 60 s" PC --clip clip-long --lines L005-L018 --hook "The long one" --long-ok
+check "pick-clips --shared-ok allows a shared moment, in two parts" PC --clip clip-parts --lines L002,L010-L011 --hook "Two parts" --shared-ok
+if near "$(secs "$T/ws/projects/clip-parts/work/source.mp4")" 13.2 0.2 && grep -q "2 parts" "$T/ws/projects/clip-parts/script.md"; then ok "a clip in two parts says so on its script card"; else bad "clip in two parts"; fi
+
+# Again with the same lines, then with other lines
+CLIP_SCRIPT="$(md5 -q "$CL/script.md")"
+check "pick-clips is safe to run again" PC --clip clip-two --lines L002-L004 --hook "Something else"
+if [ "$(md5 -q "$CL/script.md")" = "$CLIP_SCRIPT" ]; then ok "running it again leaves the script alone"; else bad "pick-clips rewrote the script"; fi
+cp "$CL/work/source.mp4" "$CL/exports/preview.mp4"
+checked_cut "$CL"
+"$PYV" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from studio import approvals as a; a.record(sys.argv[2], "script", "approve"); a.record(sys.argv[2], "cut", "approve")' "$REPO" "$CL"
+if PC --clip clip-two --lines L003-L004 --hook "Three" >"$T/pc.txt" 2>&1; then bad "pick-clips must not change a clip without --replace"; elif grep -q -- "--replace" "$T/pc.txt"; then ok "other lines need --replace"; else bad "pick-clips --replace message"; fi
+APPROVALS_MD5="$(md5 -q "$CL/approvals.json")"
+check "pick-clips --replace changes the clip" PC --clip clip-two --lines L003-L004 --hook "Three" --replace
+if "$PYV" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from studio import approvals as a; assert a.status(sys.argv[2], "script") == "stale" and a.status(sys.argv[2], "cut") == "not-ready"' "$REPO" "$CL" && [ "$(md5 -q "$CL/approvals.json")" = "$APPROVALS_MD5" ] && near "$(secs "$CL/work/source.mp4")" 9.1 0.15 && [ -n "$(find "$CL/work/old" -name preview.mp4)" ]; then ok "a changed clip needs a new approval, and its old preview can't be approved"; else bad "state after --replace"; fi
+printf '\nNote: my own change\n' >> "$CL/script.md"
+if PC --clip clip-two --lines L002-L003 --hook "Two" --shared-ok --replace >"$T/pc.txt" 2>&1; then bad "pick-clips must not lose an edited script"; elif grep -q -- "--edited-ok" "$T/pc.txt" && grep -q "my own change" "$CL/script.md"; then ok "pick-clips refuses to replace a script the creator edited"; else bad "pick-clips edited-script message"; fi
+check "pick-clips --edited-ok" PC --clip clip-two --lines L002-L003 --hook "Two" --shared-ok --replace --edited-ok
+if grep -rq "my own change" "$CL/work/old" && ! grep -q "my own change" "$CL/script.md"; then ok "--edited-ok keeps a copy of the edited script"; else bad "copy of the edited script"; fi
+
+# Hindi and Japanese (made-up word lists)
+for l in hindi japanese; do
+  "$BIN/pick-clips" "$LONGV/raw/$l.mp4" >/dev/null 2>&1 || true
+  "$BIN/pick-clips" "$LONGV/raw/$l.mp4" --clip "clip-$l" --lines L002 --hook "नाम 日付" >/dev/null 2>&1 || true
+done
+if grep -q "^फ़ाइल के नाम में तारीख लिखो।$" "$T/ws/projects/clip-hindi/script.md" && grep -q "^名前に日付を入れます。$" "$T/ws/projects/clip-japanese/script.md"; then ok "pick-clips works on Hindi and Japanese text"; else bad "pick-clips on other languages"; fi
+
+touch "$LONGV/raw/my long talk.mp4"
+if PC --clip no-clip --lines L012 --hook "No" >"$T/pc.txt" 2>&1; then bad "pick-clips must notice a changed recording"; elif grep -q "changed" "$T/pc.txt"; then ok "pick-clips asks for a new list when the recording changed"; else bad "pick-clips changed-recording message"; fi
+if [ "$(md5 -q "$LONGV/raw/my long talk.mp4")" = "$LONG_MD5" ] && [ "$(find "$LONGV/raw" -mindepth 1 | wc -l | tr -d ' ')" = 3 ]; then ok "pick-clips never changes the long recording"; else bad "pick-clips changed raw/"; fi
+check "new-video --no-files makes an empty project" "$BIN/new-video" selftest-empty --no-files
+if "$BIN/new-video" selftest-empty --no-files --all >/dev/null 2>&1; then bad "new-video --no-files with --all"; else ok "new-video refuses --no-files together with --all"; fi
+if grep -q 'clip.plan.json' "$REPO/skills/editor/SKILL.md" && grep -q 'shorts' "$REPO/skills/new-video/SKILL.md" && [ -s "$REPO/skills/shorts/SKILL.md" ]; then ok "the editor and new-video skills lead to the shorts skill"; else bad "routing to the shorts skill"; fi
+
+if [ "$QUICK" = 0 ]; then
+  # A spoken recording with small talk around three moments, through to a preview for each clip
+  SV="$T/ws/projects/spoken"; mkdir -p "$SV/raw"; cp "$T/assets/long.mp4" "$SV/raw/long.mp4"
+  check "pick-clips transcribes a long recording" "$BIN/pick-clips" "$SV/raw/long.mp4"
+  line_of() { grep -i -m1 -- "$1" "$SV/work/lines.txt" | cut -d' ' -f1; }
+  if [ "$(line_of "never put")" != "$(line_of "easy to find")" ]; then ok "a pause starts a new line, also without a full stop"; else bad "two sentences in one line"; fi
+  n=0
+  for want in "never put|easy to find" "renamed|undo it" "five minutes\|5 minutes|every year"; do
+    n=$((n + 1)); a="$(line_of "${want%|*}")"; b="$(line_of "${want##*|}")"
+    check "pick-clips cuts spoken moment $n ($a-$b)" "$BIN/pick-clips" "$SV/raw/long.mp4" --clip "spoken-$n" --lines "$a-$b" --hook "Moment $n"
+    P="$T/ws/projects/spoken-$n"
+    "$BIN/transcribe" "$P/work/source.mp4" --out "$T/heard" >/dev/null 2>&1 || true
+    cp "$T/heard/source.json" "$T/heard/$n.json" 2>/dev/null || true
+    "$BIN/render-short" "$P/work/source.mp4" --words "$P/captions/source.json" --layout center --hook "Moment $n" --out "$P/work/reel.mp4" >/dev/null 2>&1 || true
+    "$BIN/export" "$P/work/reel.mp4" reel --preview >/dev/null 2>&1 || true
+  done
+  if "$PYV" -I - "$T" "$BIN" <<'PY'
+import json, sys
+t = sys.argv[1]; sys.path.insert(0, sys.argv[2])
+from _takes import tokens
+for n, first, last in ((1, "never", "find"), (2, "i", "it"), (3, ("five", "5"), "year")):
+    w = tokens(json.load(open(f"{t}/heard/{n}.json"))["text"])
+    assert w[0] in first and w[-1] == last, (n, w)
+    assert not {"goodbye", "welcome", "second", "window"} & set(w), (n, w)
+PY
+  then ok "each clip is heard from its first word to its last, without the small talk"; else bad "words in the spoken clips"; fi
+  if [ -s "$T/ws/projects/spoken-1/exports/preview.mp4" ] && [ -s "$T/ws/projects/spoken-2/exports/preview.mp4" ] && [ -s "$T/ws/projects/spoken-3/exports/preview.mp4" ] && [ "$(md5 -q "$T/ws/projects/spoken-1/script.md")" != "$(md5 -q "$T/ws/projects/spoken-2/script.md")" ]; then ok "each clip has its own source, script and preview"; else bad "previews of the spoken clips"; fi
+  if [ "$(md5 -q "$SV/raw/long.mp4")" = "$(md5 -q "$T/assets/long.mp4")" ]; then ok "the spoken recording is unchanged"; else bad "the spoken recording changed"; fi
 fi
 
 # Studio (local review page): checks live in studio/selftest.py and print PASS/FAIL lines

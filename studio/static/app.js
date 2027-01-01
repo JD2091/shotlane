@@ -100,6 +100,7 @@ async function showProject(slug) {
   app.append(el("p", {}, el("a", { href: "#/" }, "← All videos")), el("h1", {}, d.slug), el("p", { class: "sub" }, d.stage_label));
   if (!d.cards.length) app.append(el("div", { class: "empty" }, "Nothing to review yet. When Claude has a script or a cut ready, it appears here."));
   for (const c of d.cards) app.append(cardView(slug, c, d));
+  if (d.stage === "quality-check") app.append(el("div", { class: "empty" }, "The preview is made, but its quality check isn't finished. The cut appears here after that. Nothing happening? Go back to Claude and say: \"check the preview of " + d.slug + "\"."));
   const cut = d.cards.find(c => c.kind === "cut");
   if (cut && cut.status === "approved") {
     app.append(el("div", { class: "card" }, el("h2", {}, "Final video"),

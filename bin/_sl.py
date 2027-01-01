@@ -766,6 +766,43 @@ def _secs(v):
     return _num(v)
 
 
+def studio_rows(path):
+    """The dated videos in a YouTube Studio export: (columns found, videos, how many had no date)."""
+    import csv
+
+    with open(path, newline="", encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    if not rows:
+        print(json.dumps({"error": "The file has no rows."}))
+        sys.exit(1)
+    cols = _find_cols(rows[0].keys())
+    if "views" not in cols or ("title" not in cols and "id" not in cols):
+        print(json.dumps({"error": "I couldn't find the Views and title columns.", "columns_seen": list(rows[0].keys())}))
+        sys.exit(1)
+
+    allv = []
+    undated = 0
+    for r in rows:
+        video_id = (r.get(cols.get("id", ""), "") or "").strip()
+        title = (r.get(cols.get("title", ""), "") or r.get(cols.get("id", ""), "") or "").strip()
+        if not title or _norm(title) == "total":
+            continue
+        v = {"title": title, "id": video_id}
+        for k in ("views", "impressions", "ctr", "avd", "avp", "watch_hours", "subs", "likes"):
+            v[k] = _num(r.get(cols[k])) if k in cols else None
+        if "avd" in cols:
+            v["avd"] = _secs(r.get(cols["avd"]))
+        v["duration"] = _secs(r.get(cols["duration"])) if "duration" in cols else None
+        if v["avp"] is None and v["avd"] and v["duration"]:
+            v["avp"] = round(100.0 * v["avd"] / v["duration"], 1)
+        v["published"] = (r.get(cols.get("published", ""), "") or "").strip()
+        if "published" in cols and not v["published"]:
+            undated += 1  # draft, private or unlisted: no public numbers to learn from
+            continue
+        allv.append(v)
+    return cols, allv, undated
+
+
 def cmd_analytics_stats(args):
     """analytics-stats --csv FILE [--published-count N] [--min N] [--demo]
     Reads a YouTube Studio export (CSV). Prints JSON with the numbers for the monthly review.
@@ -787,43 +824,19 @@ def cmd_analytics_stats(args):
     ap.add_argument("--video-seconds", type=float, help="length of the video the retention file belongs to")
     a = ap.parse_args(args)
 
-    with open(a.csv, newline="", encoding="utf-8-sig") as fh:
-        rows = list(csv.DictReader(fh))
-    if not rows:
-        print(json.dumps({"error": "The file has no rows."}))
-        sys.exit(1)
-    cols = _find_cols(rows[0].keys())
-    if "views" not in cols or ("title" not in cols and "id" not in cols):
-        print(json.dumps({"error": "I couldn't find the Views and title columns.", "columns_seen": list(rows[0].keys())}))
-        sys.exit(1)
-
-    allv = []
-    undated = 0
-    for r in rows:
-        title = (r.get(cols.get("title", ""), "") or r.get(cols.get("id", ""), "") or "").strip()
-        if not title or _norm(title) == "total":
-            continue
-        v = {"title": title}
-        for k in ("views", "impressions", "ctr", "avd", "avp", "watch_hours", "subs", "likes"):
-            v[k] = _num(r.get(cols[k])) if k in cols else None
-        if "avd" in cols:
-            v["avd"] = _secs(r.get(cols["avd"]))
-        v["duration"] = _secs(r.get(cols["duration"])) if "duration" in cols else None
-        if v["avp"] is None and v["avd"] and v["duration"]:
-            v["avp"] = round(100.0 * v["avd"] / v["duration"], 1)
-        v["published"] = (r.get(cols.get("published", ""), "") or "").strip()
-        if "published" in cols and not v["published"]:
-            undated += 1  # draft, private or unlisted: no public numbers to learn from
-            continue
-        allv.append(v)
+    cols, allv, undated = studio_rows(a.csv)
     vids = [v for v in allv if not (v["duration"] is not None and v["duration"] <= a.short_seconds)]
     shorts = [v for v in allv if v not in vids]
 
     n = len(vids)
-    if n < a.min and not a.demo:
-        print(json.dumps({"error": "Only %d videos in the file. The review needs at least %d, so patterns don't mislead." % (n, a.min),
+    shorts_only = n < a.min <= len(shorts) and not a.demo
+    if n < a.min and not shorts_only and not a.demo:
+        print(json.dumps({"error": "Only %d long videos and %d Shorts in the file. The review needs at least %d of one kind, "
+                                   "so patterns don't mislead." % (n, len(shorts), a.min),
                           "videos": n, "needed": a.min}))
         sys.exit(3)
+    if shorts_only:
+        vids = []  # too few long videos to say anything about them (Decision 97)
 
     def med(key):
         xs = [v[key] for v in vids if v[key] is not None]
@@ -866,10 +879,16 @@ def cmd_analytics_stats(args):
             xs = [v[key] for v in shorts if v[key] is not None]
             return round(statistics.median(xs), 2) if xs else None
         out["shorts"] = {"videos": len(shorts), "max_seconds": a.short_seconds,
-                         "medians": {k: smed(k) for k in ("views", "impressions", "ctr", "avd")},
+                         "medians": {k: smed(k) for k in ("views", "impressions", "ctr", "avd", "avp")},
+                         "top_by_avg_percent_viewed": ranked("avp", pool=shorts),
+                         "bottom_by_avg_percent_viewed": ranked("avp", rev=False, pool=shorts),
                          "top_by_views": ranked("views", pool=shorts),
+                         "bottom_by_views": ranked("views", rev=False, pool=shorts),
                          "top_by_ctr": ranked("ctr", pool=shorts, floor=True)}
-    out["caveat"] = "With %d videos, treat patterns as hints, not proof." % n
+    out["caveat"] = "With %d %s, treat patterns as hints, not proof." % ((len(shorts), "Shorts") if shorts_only else (n, "videos"))
+    if shorts_only:
+        out["notes"]["long_videos_left_out"] = n
+        out["notes"]["counted_as"] = "Shorts only: %d long videos are too few for a review" % n
 
     if a.retention:
         ret = []

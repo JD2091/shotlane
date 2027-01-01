@@ -139,3 +139,16 @@ The examples show the shape. Don't reuse their wording.
 ## Showing the three to the creator
 
 Number them, and name the pattern in plain words. For each, give the spoken line, the on-screen line and one short reason it fits **this** video. Then ask which one they want. They can mix two, change words, or ask for three new ones from other patterns.
+
+## Saving the pick
+
+`<project>/hook-options.md` holds the three options as you showed them, then one line on its own:
+
+```
+Picked: 3. The mistake I made
+```
+
+- Use the number and the English name from this file, whatever language the script is in.
+- Two patterns mixed: `Picked: 1. The wrong suspect + 4. Side by side`
+- The creator wrote their own hook and it fits none of the patterns: `Picked: own words`
+- Nothing picked yet: leave the line out. Never fill it in from a guess, also not for an older project.

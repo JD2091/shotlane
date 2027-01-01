@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Long video to Shorts: list what is said in a long recording, and turn a chosen moment into its own project.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: pick-clips <recording> [--language CODE]
+       pick-clips <recording> --clip NAME --lines L012-L019[,L023-L025] --hook "TEXT"
+                  [--long-ok] [--shared-ok] [--replace] [--edited-ok]
+
+The recording must be in the raw/ folder of a project (new-video puts it there). It is never changed.
+
+Without --clip: writes work/lines.txt in the recording's project, one numbered line per sentence with
+its times. It is much smaller than the word timings, so choose from this file.
+
+With --clip: makes a project called NAME for one moment, with work/source.mp4 (only the chosen lines,
+cut where the sound is quiet), captions/source.json, clip.plan.json (where it came from), and script.md
+(what is said, for the script card). work/frame.png is one frame with a pixel grid, to find a camera
+bubble. Nothing is approved for the creator.
+
+  --clip NAME      name of the new project: lowercase letters, numbers and dashes
+  --lines LINES    line numbers from the list. Several parts, separated by commas, are joined; they must
+                   be in the order of the recording
+  --hook "TEXT"    on-screen text for the start, 6 words or fewer
+  --language CODE  the language spoken, like hi. Transcribes again (default: as transcribe does)
+  --long-ok        allow more than 60 s, up to 3 minutes (only after the creator said yes)
+  --shared-ok      allow a moment that another clip already uses (only after the creator said yes)
+  --replace        change the lines of a clip that exists. The old files move to its work/old/ folder,
+                   and the creator has to approve the clip again
+  --edited-ok      with --replace: also when the script was edited (only after the creator said yes)
+  -h, --help       Show this help
+
+Safe to run again: the same clip with the same lines is left as it is.
+USAGE
+}
+
+in="" name="" lines="" hook="" lang="" flags=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --clip) need_value "$@"; name="$2"; shift 2 ;;
+    --lines) need_value "$@"; lines="$2"; shift 2 ;;
+    --hook) need_value "$@"; hook="$2"; shift 2 ;;
+    --language) need_value "$@"; lang="$2"; shift 2 ;;
+    --long-ok|--shared-ok|--replace|--edited-ok) flags+=("$1"); shift ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage_error "Unknown option: $1" ;;
+    *) [ -z "$in" ] || usage_error "Give one recording."; in="$1"; shift ;;
+  esac
+done
+[ -n "$in" ] || { usage >&2; exit 2; }
+if [ -z "$name" ]; then
+  if [ -n "$lines$hook" ] || [ ${#flags[@]} -gt 0 ]; then usage_error "These options go with --clip NAME."; fi
+else
+  [ -n "$lines" ] || usage_error "Say which lines with --lines, like L012-L019."
+  [ -z "$lang" ] || usage_error "--language goes with making the list, not with --clip."
+  case "$name" in *[!a-z0-9-]*|-*) usage_error "The clip name can only use lowercase letters, numbers and dashes (example: bread-too-flat)." ;; esac
+fi
+sl_init pick-clips
+need_tools ffmpeg python
+need_file "$in"
+in="$(abspath "$in")"
+case "$in" in
+  */projects/*/raw/*) projects="${in%%/projects/*}/projects"; proj="$projects/$(printf '%s' "${in#*/projects/}" | cut -d/ -f1)" ;;
+  *) die "Bring this recording into a project first (/new-video), then pick clips from the copy in its raw/ folder." ;;
+esac
+has_stream "$in" video || die "This recording has no picture."
+has_stream "$in" audio || die "This recording has no sound, so there is nothing to pick from."
+
+# Run the helper and show its one plain sentence if it stops.
+clips() {
+  "$PY" -I "$BIN_DIR/_clips.py" "$@" 2>>"$SL_LOG" || {
+    local msg; msg="$(tail -n 1 "$SL_LOG")"
+    case "$msg" in "clips: "*) die "${msg#clips: }" ;; *) die "I couldn't read this recording's list. If this keeps happening, run /doctor." ;; esac
+  }
+}
+
+if [ -z "$name" ]; then
+  base="$(basename "${in%.*}")"
+  words="$proj/captions/$base.json"
+  if [ -n "$lang" ]; then "$BIN_DIR/transcribe" "$in" --out "$proj/captions" --language "$lang"
+  elif [ ! -f "$words" ] || [ "$in" -nt "$words" ]; then "$BIN_DIR/transcribe" "$in" --out "$proj/captions"; fi
+  mkdir -p "$proj/work"
+  made="$(clips lines --source "$in" --words "$words" --ffmpeg "$FFMPEG" --out-json "$proj/work/lines.json" --out-txt "$proj/work/lines.txt")"
+  say "Done: $proj/work/lines.txt ($made)"
+  exit 0
+fi
+
+mkdir -p "$SHOTLANE_HOME/tmp"
+work="$(mktemp -d "$SHOTLANE_HOME/tmp/pick-clips.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+request=(--lines-json "$proj/work/lines.json" --source "$in" --projects "$projects" --name "$name" --lines "$lines" --hook "$hook" ${flags[@]+"${flags[@]}"})
+action="$(clips plan "${request[@]}" --plan-out "$work/plan.json")"
+if [ "$action" = same ]; then
+  say "The clip $name already has these lines, so I left it as it is. To change the on-screen text, change it in its script."
+  exit 0
+fi
+
+say "Cutting the clip..."
+"$BIN_DIR/cut-plan" --plan "$work/plan.json" --words "$proj/work/lines.json" --out "$work/source.mp4" >"$work/cut.txt" 2>&1 \
+  || { cat "$work/cut.txt" >&2; exit 1; }
+grep -E "HDR|no quiet moment|^  range" "$work/cut.txt" | while IFS= read -r l; do say "$l"; done || true
+
+# One frame with a grid and pixel positions, to find a camera bubble. Handy, but the clip works without it.
+dur="$(duration_of "$work/source.mp4")"
+size="$(display_size "$work/source.mp4")"
+w="${size%x*}" h="${size#*x}" step=100
+[ "$w" -le 2000 ] && [ "$h" -le 2000 ] || step=200
+fs=$((step / 5))
+vf="drawgrid=w=$step:h=$step:t=1:c=yellow@0.6"
+font="/System/Library/Fonts/Supplemental/Arial.ttf"
+if [ -f "$font" ]; then
+  for ((i = step; i < w; i += step)); do vf="$vf,drawtext=fontfile=$font:text=$i:x=$i+2:y=2:fontsize=$fs:fontcolor=yellow:box=1:boxcolor=black@0.6"; done
+  for ((i = step; i < h; i += step)); do vf="$vf,drawtext=fontfile=$font:text=$i:x=2:y=$i+2:fontsize=$fs:fontcolor=yellow:box=1:boxcolor=black@0.6"; done
+fi
+try_ff -ss "$(awk -v d="$dur" 'BEGIN { print d / 2 }')" -i "$work/source.mp4" -frames:v 1 -vf "$vf" "$work/frame.png" || rm -f "$work/frame.png"
+
+[ -d "$projects/$name" ] || "$BIN_DIR/new-video" "$name" --no-files --workspace "${projects%/projects}" >>"$SL_LOG" 2>&1 || die "I couldn't make the project folder for $name."
+result="$(clips finish "${request[@]}" --cut-dir "$work" --seconds "$dur")"
+say "$result"
+say "Done: $projects/$name (picture size ${size}). Its script card is waiting for the creator."

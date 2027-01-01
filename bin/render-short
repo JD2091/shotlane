@@ -25,7 +25,9 @@ Options:
   --face-box X,Y,W,H  where your camera bubble sits inside the recording, in pixels
                     (QuickTime puts it in a corner). It is cut out for the top panel and hidden
                     in the screen panel. It must be inside the picture, and not taller than it is wide.
-  --zoom N          how far to zoom into the screen, 1.4 by default (higher = closer)
+                    A square or round bubble gets about a third of the height, so the screen has room.
+  --zoom N          how far to zoom into the screen (higher = closer). Default: 1.4, or 2 with a
+                    square or round bubble
   --hook "TEXT"     a short title shown for the first few seconds
   --cursor FILE     cursor positions from a recorder (JSON list of {"t","x","y"} in pixels).
                     Without it the zoom follows whatever is changing on screen.
@@ -37,7 +39,7 @@ Captions use your brand's heading font when it is installed; otherwise Arial Bla
 USAGE
 }
 
-in="" words="" out="" layout="" facebox="" zoom="1.4" hook="" cursor="" brand="" planout="" track=""
+in="" words="" out="" layout="" facebox="" zoom="" hook="" cursor="" brand="" planout="" track=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --words) need_value "$@"; words="$2"; shift 2 ;;
@@ -90,7 +92,8 @@ if [ "$layout" = "face" ]; then
   else "$BIN_DIR/face-track" "$in" --out "$work/faces.json" || die "I couldn't look for the face. The reason is in the message above."; track="$work/faces.json"; fi
 fi
 say "Planning the Short (captions and zoom path)..."
-args=(plan --video "$in" --words "$words" --work "$work" --ffmpeg "$FFMPEG" --src-size "$size" --duration "$dur" --layout "$layout" --zoom "$zoom")
+args=(plan --video "$in" --words "$words" --work "$work" --ffmpeg "$FFMPEG" --src-size "$size" --duration "$dur" --layout "$layout")
+[ -z "$zoom" ] || args+=(--zoom "$zoom")
 [ -z "$facebox" ] || args+=(--face-box "$facebox")
 [ -z "$track" ] || args+=(--track "$track")
 [ -z "$hook" ] || args+=(--hook "$hook")

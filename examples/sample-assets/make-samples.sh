@@ -21,6 +21,7 @@ Creates in <output-folder>:
                picture is black and turns white at 9 s, so a test can see if sound and picture drift
   takes.mp4    a spoken recording with retakes: sentence 1 once, sentence 2 three times (the last one stops
                halfway), an aside, then sentence 3. Goes with takes-script.md, whose sentence 4 is never said
+  long.mp4     a spoken recording with small talk around three moments that could be Shorts, for pick-clips
 USAGE
 }
 
@@ -95,5 +96,9 @@ Visual: a desk
 ## CTA (0:12-0:15)
 Send the finished version to your best friend tomorrow.
 SCRIPT
-rm -f "$out/voice.aiff" "$out/takes.aiff" "$out/sideways.mp4"
+say -o "$out/long.aiff" "Hello and welcome back. [[slnc 900]] Let me just move this window a little. [[slnc 1200]] Never put the word final in a file name. [[slnc 500]] Put the date in front instead, and the newest file is always easy to find. [[slnc 1300]] Right, where was I. [[slnc 1200]] I renamed twenty four photos in one single step. [[slnc 500]] And if you get it wrong, you can always undo it. [[slnc 1300]] Give me a second here. [[slnc 1200]] Five minutes every week is better than one big cleanup every year. [[slnc 1100]] That is all, goodbye."
+"$ffmpeg" -nostdin -hide_banner -loglevel error -y \
+  -f lavfi -i "testsrc2=size=640x360:rate=30" -i "$out/long.aiff" \
+  -af "aformat=sample_rates=48000:channel_layouts=mono" -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 160k -shortest "$out/long.mp4"
+rm -f "$out/voice.aiff" "$out/takes.aiff" "$out/long.aiff" "$out/sideways.mp4"
 echo "Sample files are in: $out"

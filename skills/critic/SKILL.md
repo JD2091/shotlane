@@ -1,7 +1,7 @@
 ---
 name: critic
 description: Quality-check a preview cut before the creator sees it, fix what can be fixed, and write qa.md for the approval card. Use after the editor makes exports/preview.mp4, or when the user asks to check, QA or review a video's quality (sound, captions, on-screen text, length, logo, script match).
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/clean-audio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/overlay-logo" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/remove-silence" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/stock-credit" check *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/clean-audio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/overlay-logo" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/remove-silence" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/export" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/stock-credit" check *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/whats-next" *)
 ---
 
 # Critic
@@ -9,7 +9,7 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" *), Bash("${CLAUDE
 Runs after the editor, before the cut goes to the creator. Plain checks come from a script. Your job is the judgement part and the write-up.
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pipeline-rules.md` first.
-2. Find the project in `~/ShotLane/workspace/projects/<slug>/`. The cut to check is `exports/preview.mp4`. If it doesn't exist, say the editor has to make it first and stop.
+2. Find the project in `~/ShotLane/workspace/projects/<slug>/`. The cut to check is `exports/preview.mp4`. If it doesn't exist, say the editor has to make it first and stop. Run `"${CLAUDE_PLUGIN_ROOT}/bin/whats-next" <slug>` to see what is done and what comes next. If it points to another step than this skill, tell the creator in one line, then follow what they asked. It is advice: only the approvals are fixed rules.
 3. Run the checks, with the format from the project's brief (reel, demo, square or gif):
    `"${CLAUDE_PLUGIN_ROOT}/bin/critic-checks" <project>/exports/preview.mp4 --format <format>`
    Add `--expect-logo` when the profile's `brand.json` has a `logo_path` and the editor was asked to add it. Details of each check: `references/checks.md`.
@@ -25,6 +25,7 @@ Runs after the editor, before the cut goes to the creator. Plain checks come fro
    - A reel from `render-short` has its captions burned in. Pauses and caption words can't be fixed in the finished reel: make the cut or the captions again, then render again.
    - Run `critic-checks` again after fixes. If a check still fails after two rounds, stop and list it. Don't keep trying.
 7. Write `<project>/qa.md` in the layout from `references/qa-format.md`. The Studio shows this file on the cut approval card, so write it for the creator, in plain words. Copy every "cut-out sounds" line word for word under **Needs your eye**: only the creator knows if it was something they said.
+   Write it after the last `critic-checks` run, also when nothing in it changed: the cut card stays hidden until this exact preview was checked and `qa.md` is newer than that check. Checks that still fail don't hide the card, so list them.
 8. Tell the creator, in two or three sentences, what is fixed and what still needs their eye, and point to the Studio (`/review`).
 
 Rules:

@@ -33,6 +33,8 @@ CAP_MARGIN_LOW = 420     # ...unless that would cover the chin
 CAP_LINE_H = 125         # height of one caption line
 HOOK_TOP = 165           # highest place the hook text may start
 MIN_PANEL_H = 300        # the screen panel needs at least this much height to be readable
+FACE_MAX_H = 660         # the face panel is never higher than this (about a third), so the screen stays readable
+ZOOM, ZOOM_SMALL_FACE = 1.4, 2.0   # default zoom: with a wide face panel or none, and with a square or round bubble
 BAR_H = 10               # progress bar height
 MIN_FACE_SHARE = 0.2     # a face must be in this share of the samples, otherwise it is a stray detection
 FALLBACK_FONT = ("Arial Black", "/System/Library/Fonts/Supplemental/Arial Black.ttf")
@@ -345,20 +347,33 @@ def plan(a):
     bar = (colors.get("primary") or "#FF3B30").lstrip("#")
 
     notes = [font_note]
-    keys, crop_line, panel_h, face_h, crop = [], "", 0, 0, None
+    keys, crop_line, panel_h, face_h, crop, panels = [], "", 0, 0, None, None
+    want_zoom = float(a.zoom) if a.zoom else ZOOM
     g = ["[0:v]fps=30" + (",split=2[a][b];" if layout == "screen-face" else "[b];")]
     cap_margin, hook_top = CAP_MARGIN, HOOK_TOP
     if layout in ("screen-face", "screen"):
         if layout == "screen-face":
             fx, fy, fw, fh = face
             face_h = even(OUT_W * fh / fw)
-            g.append(f"[a]crop={fw}:{fh}:{fx}:{fy},scale={OUT_W}:{face_h}:flags=lanczos,setsar=1[face];")
+            cut = f"[a]crop={fw}:{fh}:{fx}:{fy}"
+            if face_h <= FACE_MAX_H:
+                g.append(f"{cut},scale={OUT_W}:{face_h}:flags=lanczos,setsar=1[face];")
+            else:      # a square or round bubble: all of it in the middle, a soft dark copy of it at the sides
+                face_h, bubble_w = FACE_MAX_H, even(FACE_MAX_H * fw / fh)
+                want_zoom = float(a.zoom) if a.zoom else ZOOM_SMALL_FACE
+                small_h = even(face_h / 10)                # blurred small, then enlarged: quick and very soft
+                g.append(f"{cut},split=2[f1][f2];")
+                g.append(f"[f1]scale={OUT_W // 10}:{small_h}:force_original_aspect_ratio=increase,crop={OUT_W // 10}:{small_h},"
+                         f"gblur=sigma=6,scale={OUT_W}:{face_h}:flags=bicubic,colorchannelmixer=rr=0.5:gg=0.5:bb=0.5,setsar=1[soft];")
+                g.append(f"[f2]scale={bubble_w}:{face_h}:flags=lanczos,setsar=1[bubble];")
+                g.append("[soft][bubble]overlay=(W-w)/2:0[face];")
             hook_top = max(HOOK_TOP, face_h + 30)          # just under the face, not over the eyes
         panel_h = OUT_H - face_h - CAP_STRIP
         ratio = panel_h / OUT_W
         zmin = src_w * ratio / src_h                       # the window must fit inside the picture
-        zoom = max(float(a.zoom), zmin)
-        if zoom > float(a.zoom) + 1e-6:
+        zoom = max(want_zoom, zmin)
+        panels = {"face_height": face_h, "screen_height": panel_h, "zoom": round(zoom, 3)}
+        if zoom > want_zoom + 1e-6:
             notes.append(f"zoom raised to {zoom:.2f} so the window fits the screen")
         win_w = even(src_w / zoom)
         win_h = even(win_w * ratio)
@@ -410,7 +425,7 @@ def plan(a):
     ass, n_events = build_ass(words, a.hook, duration, font, bold, colors, cap_margin, hook_top)
     (work / "cap.ass").write_text(ass, encoding="utf-8")
     result = {"layout": layout, "font": font, "caption_events": n_events, "hook": bool(a.hook),
-              "caption_margin": cap_margin, "crop": crop, "pages": [" ".join(w["w"] for w in pg) for pg in pages(words)],
+              "caption_margin": cap_margin, "crop": crop, "panels": panels, "pages": [" ".join(w["w"] for w in pg) for pg in pages(words)],
               "crop_keyframes": keys[::3] if keys else [], "notes": notes}
     (work / "plan.json").write_text(json.dumps(result))
     if a.plan_out:
@@ -432,7 +447,7 @@ def main():
     p.add_argument("--layout", default="screen-face", choices=["screen-face", "screen", "center", "face"])
     p.add_argument("--track")
     p.add_argument("--face-box")
-    p.add_argument("--zoom", default="1.4")
+    p.add_argument("--zoom", default="")
     p.add_argument("--hook", default="")
     p.add_argument("--cursor")
     p.add_argument("--brand")

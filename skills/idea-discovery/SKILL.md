@@ -1,6 +1,6 @@
 ---
 name: idea-discovery
-description: Build or refresh the creator's idea backlog (ideas/backlog.md) from real signals they provided (their own questions, copied search suggestions, competitor titles, teardowns, learnings, signal files) and stop for them to pick a topic. Use on request, after a monthly review, or when the creator asks what to make next.
+description: Build or refresh the creator's idea backlog (ideas/backlog.md) from real signals they provided (their own questions, copied search suggestions, competitor titles, teardowns, learnings, signal files) and stop for them to pick a topic. Use on request, after a monthly review, or when the creator asks what to make next or which scripts are ready to film.
 allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/studio" *)
 ---
 
@@ -16,8 +16,10 @@ allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/studio" *)
    6. cited web search, only if the creator agrees, and every claim keeps its source link
 3. **Never make up market data.** No search volumes, view counts, trends or competitor figures unless they come from one of those sources. If there is no data, write "no data yet" in the evidence field and score on fit and ease only.
 4. Write `~/ShotLane/workspace/ideas/backlog.md` in the layout from `references/backlog-format.md`. **At most 15 ideas.** Check the profile's `compliance` rules for each idea and mark any that can't be published with ❌ and the reason.
-5. When refreshing, keep ideas the creator already liked or started, and drop or mark done what was made. Say what changed.
+5. When refreshing, keep ideas the creator already liked or started, and drop or mark done what was made. Set the status of ideas that have a project from the project itself (`references/backlog-format.md`). Say what changed.
 6. Show the top 5 in chat, in plain words. **Stop and let the creator pick a topic.** Don't start the director yourself. When they pick, offer `/new-video`.
+
+**"What can I film today?"** Update the statuses, then list the ideas that are `script ready`, with the length of each script. Several can be filmed in one go. If there are none, say which scripts are waiting for approval in the Studio.
 
 Rules:
 - Only the creator's profile decides tone, niche and what is off limits. Never hard-code anything about one creator.

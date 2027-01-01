@@ -21,6 +21,105 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2027-01-01: Phase 6f item 3: the "what's next?" script
+**Done:**
+- `bin/whats-next <project>` says what is done, what is still to do, the one next step and who does it (the creator or Claude). Without a name: one line per project. It changes nothing.
+- It notes what doesn't add up: a final without an approved cut, takes newer than the preview, a damaged `approvals.json`, files waiting in the inbox.
+- The rules are `next_step` in `studio/projects.py`, on top of what the Studio already used. Clips from a long recording and archived recordings are handled.
+- All nine stage skills run it and may do so. `/review` also answers "what's next?" and "where was I?".
+- Tests first: 35 new checks failed against an empty stub. Full selftest: 592 passed, 0 failed. Compared by hand with five real projects, reading only.
+**Good to know:**
+- It is advice. Only the rules from items 1 and 2 refuse anything. It sees which files exist, not how good they are.
+- A project that is only a GIF is told to make a preview, with a note to go on to the publisher (Open Question 63).
+**Not done / carried over:** the next step on the Studio page, and the 6i hooks. 6f's own items are finished.
+**R2 merged into this branch the same day.** Conflicts only in docs and in two skills (`publisher`, `publish-pack`), where both sides' steps and permissions are kept. Full selftest on the result: 627 passed, 0 failed.
+**Next step:** the 6e step 8 leftovers, starting with the picking gaps.
+
+## 2027-01-01: Phase 6f items 1 and 2: no final without approval, no cut card without a check
+**Done:**
+- `export` refuses a final video from or into a project unless the cut is approved and unchanged, "Render final" was clicked after that, and the source file has the same checksum as the one the preview was made from. It says in plain words what is missing. There is no option to skip it. Saving to another folder, or exporting through a link, doesn't get around it. Previews, GIFs and files outside ShotLane work as before.
+- The cut card appears only after `critic-checks` finished on this exact preview and `qa.md` was written after that. Failed checks don't hide the card. Until then the Studio says "Waiting for the quality check" and what to tell Claude.
+- New: `bin/_gate.py`, and two records in the project's `work/`: `preview.json` (what the preview was made from) and `checked.json` (which preview was checked). The rules are in `studio/approvals.py` and `studio/projects.py`, so the Studio and the scripts agree.
+- The `review`, `editor` and `critic` skills say so too.
+- Tests first: 20 of the new checks failed before the change. All pass now, and so does the full selftest (551 passed, 0 failed).
+**Good to know:**
+- A cut that was approved earlier stays approved, also when `clean-up` has emptied `work/`. A final from a preview made before this change needs a new preview, because nobody recorded its source.
+- A project that was waiting for its cut approval before this change needs one run of the critic first.
+- Only the file's content counts, not its name. Another preset (`demo`, `square`) from the same approved file is allowed.
+**Not done / carried over:**
+- 6f item 3, the "what's next?" script. GIFs have no approval step (Open Question 63). Running FFmpeg directly still gets around the rule: that is the hook in 6i.
+**Decisions:** (also added to DECISIONS.md)
+- 103.
+**Next step:** 6f item 3, the "what's next?" script: short plan first.
+
+## 2027-01-01: Planning: reel types and a safe finish
+**Done:**
+- The first real Short was finished through the approval cards, with a one-off layout: one picture at a time, a fixed title and two infographics. That layout is not in ShotLane yet.
+- Eight reel types were compared with the code. Only a basic faceless screen walkthrough (type 6) can be made today.
+- Planned 6f (safe finish), 6g (reel engine, types 1 and 6), 6h (types 2 and 3), 6i (two hooks) and an "After the beta" section (types 4, 5, 7 and 8, with R3 and R4). Docs only, no code changed.
+**Found, not fixed:**
+- `export` makes a final without checking the approval, and a changed `work/` file after approval goes unnoticed.
+- The cut card needs only a preview, not a quality check. Both are 6f.
+- Two captions can overlap for two frames in `render-short` (6g stage B).
+**Decisions:** (also added to DECISIONS.md)
+- 98 to 102: the new order, one engine, the storyboard card, types 7 and 8 opt-in, cutting words inside a line. Number 97 is on the R2 branch.
+**Problems / workarounds:**
+- The R2 branch also changes this file, DECISIONS.md and Open Question 51, so expect small merge conflicts.
+**Next step:** 6f items 1 and 2, tests first.
+
+## 2026-12-31: Phase 6e step 8: room for the screen next to a round camera bubble
+**Done:**
+- `render-short`: with a square or round `--face-box` the face panel is at most 660 px high, the whole bubble is shown, and the screen gets 750 px (it was 330) at a default zoom of 2. Wide boxes and `--zoom N` work as before. Two new self-tests failed before the change. Closes Open Question 62.
+- Checked on a real 12-minute recording with a round bubble: the bubble is whole and the file names in the list can be read.
+- Blind test of picking on the same recording: six suggested moments covered all seven expected ones that were in the recording, and none of the parts to avoid.
+**Not done / carried over:** the gaps that test found in `skills/shorts/` (checking the screen before suggesting, clips with several parts, inaccurate statements, trimming inside a line).
+**Next step:** finish the first real Short, then fix those gaps.
+
+## 2026-12-31: Phase 6e step 8, part 1: picking Shorts from a long video
+**Done:**
+- `bin/pick-clips` with `bin/_clips.py`. Without `--clip` it lists a long recording as numbered lines (`work/lines.txt`). With `--clip NAME --lines L012-L019 --hook "..."` it makes a project for that moment: `work/source.mp4`, `captions/source.json`, `clip.plan.json`, `script.md` and `work/frame.png` (a frame with a pixel grid, to find a camera bubble). It reuses `cut-plan` for the cutting and the edges.
+- Refuses unknown lines, backwards, overlapping or out-of-order parts, over 60 s, a moment another clip uses, another project's name and an edited script. `--replace` moves everything old to `work/old/`, so an old preview can't be approved.
+- New `skills/shorts/` (what to look for, how to make the Short). The editor and new-video skills lead to it. `new-video --no-files` makes a project without touching `inbox/`.
+- `camera-box.json` is defined in `edit-plan.md` for part 2. Nothing reads it yet.
+- Word starts are corrected where the speech tool stretches a word over a pause (found on generated speech: 0.8 s off).
+- Tests first: 44 new checks in one block; the block was run before the code existed and failed. Full self-test: 521 passed, 0 failed. Shellcheck clean.
+- **Tried by hand:** the list on clip 5 (18 lines, 8 s, on a copy). The skill's steps through to a preview and the critic on a generated spoken clip with a moving "bubble".
+**Not done / carried over:**
+- **First real recording (12:26, Cap):** listed in 41 s, and lines without full stops are now split at breaths. No clip has been made from it yet. Cap's automatic zoom shrinks the bubble to 70%, so one box doesn't fit the whole recording (Open Q #58).
+- Nobody has run the skill in a fresh session: whether Claude picks good moments is not tested at all.
+- A square bubble leaves the screen only 17% of the picture (Open Q #62). `remove-silence` can miss a pause (Open Q #60).
+- Part 2: the drag-a-box step in the Studio.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 96 how clips are picked, stored and changed, and the camera-box contract.
+**Problems / workarounds:**
+- `render-short --layout screen` follows a moving camera bubble instead of the cursor, so the skill always gives it the box.
+- The long project itself stays on "planning" in the Studio, because it has no script. Harmless, but it may look unfinished.
+**Next step:** run the `shorts` skill on the project `tidy-mac-folder` in a fresh session (without the answer key), and compare its picks. Decide how to handle Cap's zoom (Open Q #58) before part 2.
+## 2026-12-31: R2: better posts and learning
+**Done:**
+- `bin/check-post` with `bin/_post.py`: characters and hashtags per platform, a wrong written count, a second call to action, YouTube chapters, and roughly the first 125 characters. Exit code 3 = something to fix. Reads only, no scores. It says when a text isn't clearly English and has to be read.
+- `platform-rules.md`: the platforms' own limits with links, read 2026-12-31, next to ShotLane's shorter lengths, and a fixed layout for `publish.md`.
+- Backlog: `script ready`, read from the project (script approved, `raw/` empty), and "What can I film today?".
+- Writer: a fixed `Picked:` line in `hook-options.md`. Projects without it are "not recorded".
+- `analytics-stats`: `--projects` and `--matches` group videos by hook pattern, `--instagram` works out the Instagram measures (`bin/_review.py`). 8 Shorts alone are enough for a review.
+- `/publish-pack` may now run the scripts it uses without a permission prompt.
+- Tests first: 35 new checks, 31 of the first 34 failing before the code (the other 3 check refusals). 512 in all, 0 failed. Shellcheck clean.
+**Not done / carried over:**
+- No real `publish.md`, YouTube export or Instagram numbers were used: everything is tested on made-up files (Open Q #59, #61).
+- The skill texts have not been run end to end by Claude in a real project. `script ready` is an instruction to Claude, not code.
+- Calls to action in other languages are found only when they are in the profile's `cta_options`.
+- `check-post` can't check the length of the last YouTube chapter.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 97 R2 choices. It changes Decision 53 (Shorts alone are enough).
+**Problems / workarounds:**
+- Chapters made from the beats of a short reel broke YouTube's rule of 10 seconds or more. The rule text is corrected.
+- Instagram's help page says 5 hashtags, its developer page 30. We use 5.
+**Next step:** Merge this branch from the main session, after the Shorts picking branch or before it (both add checks to `setup/selftest.sh`). Then try `/publish-pack` on the first finished project.
+
 ## 2026-12-31: Phase 6e step 7: takes on the cut card, two versions combined
 **Done:**
 - `find-takes --pick` also writes `takes.md` in the project: the take used for each sentence, why, the other takes with their times, sentences not in the cut, and speech that isn't in the script. What needs a look comes first. The same picks leave the file alone.
