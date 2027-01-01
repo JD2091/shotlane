@@ -21,6 +21,22 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2027-01-01: Merge: Shorts picking, R2 and phase 6f into `main`
+**Done:**
+- `claude/6e-step8-pick-shorts-e99953` merged into `main` (`62ebdf8`) on Jeet's yes: 6e step 8 part 1, the round-bubble layout, R2, 6f items 1 to 3 and the 6g plan. No conflicts. The code was read before the merge, and nothing blocking was found.
+- Full self-test on `main` after the merge: 627 passed, 0 failed.
+**Not done / carried over:**
+- Not pushed.
+- Open from the entries below: the gaps in `skills/shorts/`, the drag-a-box step (6e step 8 part 2), and R2 with real posts and numbers.
+- `clip5-reel`: Jeet's note "use s2-b" was not acted on from this session.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- None new.
+**Problems / workarounds:**
+- None.
+**Next step:** Write a short plan for the gaps in `skills/shorts/` (checking the screen before suggesting a moment, clips with several parts, inaccurate statements, trimming inside a line) and wait for Jeet's OK. Start new work from `main`.
+
 ## 2027-01-01: Phase 6f item 3: the "what's next?" script
 **Done:**
 - `bin/whats-next <project>` says what is done, what is still to do, the one next step and who does it (the creator or Claude). Without a name: one line per project. It changes nothing.
