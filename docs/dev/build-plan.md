@@ -257,7 +257,7 @@ Turn the stage rules in Appendix A into skills (`skills/<stage>/SKILL.md`, plus 
 
 ## Phase 6: Add-ons (optional, one installer each)
 
-**Split (Decisions 71 and 72):** 6a plumbing and providers, 6b Cap and OpenWhispr (done). **6c** (done) small fixes: scripts a skill names but may not run, `/setup` offers the app add-ons, `bin/glossary-export`. **6d** (done) VoiceStudio (item 5) and the Remotion skills decision (item 6, dropped). **6e** the talking-head-to-reel flow from the research report (stage A one clean take, B many takes, C long video to Shorts with the face-box step), after the real-clip test in `docs/dev/real-clips.md`. Report step 1 (the four script bugs) is done (Decision 69). Step 0 is partly done (Decision 80): Vision chosen, edges must come from the sound, take-finder rule; HDR, frame rate and no-face still to test. Step 2 (`bin/cut-plan`, Decisions 81 and 82) is done. Step 5 also gets a still-stretch finder for silent recordings (Decision 83). Step 3 (edges from the sound, fades, `remove-silence` on `cut-plan`, Decision 86) is done. Step 4 (face crop and higher captions, Decision 88) is done. Step 5 is split in two: 5a (new critic checks, Decision 89) and 5b (skill wiring, `find-stills`, a full reel through the skills, Decision 91) are done. That finishes stage A of 6e. Step 6 (`find-takes`, Decision 93) is done. Step 7 (takes on the cut card, Decision 94) is done, which finishes stage B. **Order from here (Decision 92):** 6e stage C (step 8 clip picking, then the drag-a-box face step), then R1, R2, R3 and R4 from Open Q #51, then Phase 7.
+**Split (Decisions 71 and 72):** 6a plumbing and providers, 6b Cap and OpenWhispr (done). **6c** (done) small fixes: scripts a skill names but may not run, `/setup` offers the app add-ons, `bin/glossary-export`. **6d** (done) VoiceStudio (item 5) and the Remotion skills decision (item 6, dropped). **6e** the talking-head-to-reel flow from the research report (stage A one clean take, B many takes, C long video to Shorts with the face-box step), after the real-clip test in `docs/dev/real-clips.md`. Report step 1 (the four script bugs) is done (Decision 69). Step 0 is partly done (Decision 80): Vision chosen, edges must come from the sound, take-finder rule; HDR, frame rate and no-face still to test. Step 2 (`bin/cut-plan`, Decisions 81 and 82) is done. Step 5 also gets a still-stretch finder for silent recordings (Decision 83). Step 3 (edges from the sound, fades, `remove-silence` on `cut-plan`, Decision 86) is done. Step 4 (face crop and higher captions, Decision 88) is done. Step 5 is split in two: 5a (new critic checks, Decision 89) and 5b (skill wiring, `find-stills`, a full reel through the skills, Decision 91) are done. That finishes stage A of 6e. Step 6 (`find-takes`, Decision 93) is done. Step 7 (takes on the cut card, Decision 94) is done, which finishes stage B. **Order from here (Decision 98):** R2 merged, 6e stage C (step 8: the carried-over picking gaps, then the drag-a-box face step), 6f, 6g, 6h, 6i, then Phase 7. R3, R4 and the other reel types come after the beta (see "After the beta").
 
 For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with screenshots, a `LICENSES.md` entry and a profile switch. **Read each add-on's skill files and scripts before first use** (they run with Claude Code's permissions), and pin the version.
 
@@ -285,19 +285,46 @@ For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with scre
    - **Spending cap:** every paid call (AI image or video, paid voice) checks the profile's monthly cap first and shows the cost on an approval card. The default cap is $0.
 8. **Check:** enable and disable each add-on and provider through `/setup` and confirm doctor reflects it. Run `yt-signals` with a test key on 3 public channels.
 
+### 6e step 8: what is left
+- **Part 1, picking gaps:** cut a few words inside a line without the edge adjustment putting them back; flag statements that need a caveat; show clips with several parts clearly; look at the screen before suggesting a moment.
+- **Part 2:** the drag-a-box step. First test whether Cap's own project folder (separate camera and screen files) makes it unnecessary for Cap recordings (Open Q #58).
+
+### 6f: Safe finish (every video type)
+1. **No final video without approval.** `export --preview` records its source file and checksum. A final video export into or out of a project needs an approved, unchanged cut, a later "Render final" click and the same source file. No skip option.
+2. **No cut card without a quality check.** The card appears only when `critic-checks` has finished on this exact preview and `qa.md` was written afterwards. Failed checks are listed, not hidden. Cuts already approved stay approved.
+3. **"What's next?" script.** Reads a project's files and says what is done, what is missing and the next step. Every stage skill runs it first.
+
+**Check:** the tests fail before the change and pass after it, and the full selftest passes.
+
+### 6g: Reel engine, with types 1 and 6
+**Type 1:** one picture at a time. **Type 6:** faceless screen walkthrough. Claude makes the choices, scripts do the drawing, and the same approved plan always gives the same video.
+- **A. Measure and plan:** a script measures the camera position, word times, pauses and screen changes. `scenes.json` holds the plan. It must allow several video files, a separate voice track and more than one speaker, so later types need no rebuild. Claude names words and lines, never times. A checker refuses gaps, overlaps, very short shots, too much or unreadable text, and numbers without a source. Zoom, camera size and allowed reel types come from the profile, with defaults.
+- **B. Render:** one shared renderer. Includes blurring private details, arrows and boxes, and the fix for captions that overlap for two frames.
+- **C. Infographics and cards:** HyperFrames templates for count, comparison, list, steps and big number, plus title, number and end cards. Infographics use only what is said or shown in the recording.
+- **D. Skill and storyboard card:** fixed tables for choosing a type and matching each moment to a shot. The creator approves one still per shot before rendering.
+
+**Check:** the engine remakes the first Short of this style from a plan, two runs match, and a fresh session makes a reel from a different recording.
+
+### 6h: Types 2 and 3
+**Type 2:** visual on top, face below. **Type 3:** small face with a board that fills up. **Check:** one real clip of each.
+
+### 6i: Two hooks
+Check the current official hooks docs first. One blocks changes to `approvals.json` and final videos made without `export`. The other reminds Claude once when a step is missing. Both do nothing outside ShotLane projects.
+
 ## Phase 7: `/setup` wizard and onboarding
 
 1. **Wizard flow:** welcome → check macOS version, chip and disk → install core (with progress shown) → profile questions (one at a time, with examples) → **style pack** (paste 3–5 links to or files of your own past videos and posts; Claude summarises your tone into rules you approve) → brand (colour picker values, a font from a short list, logo upload) → platforms and formats → voice choice → add-ons and optional providers (each with what it does, its size, its cost and its licence note, plus the monthly spending cap) → the macOS permissions walk-through → selftest render → "Your first video" next steps.
 2. Every question has a sensible default, and the user can type "skip".
 3. Re-running `/setup` edits the existing profile. It never wipes it.
 4. `docs/quick-start.md` with screenshots for every click. Write `docs/permissions.md`, `docs/troubleshooting.md` and `docs/faq.md` (including "how much of my Claude plan does a video use?").
-5. **Check:** a non-technical tester (or Jeet pretending, in the fresh user account) completes setup without touching Terminal. Every place they got stuck goes into TERMINAL_DEBT or the docs.
+5. Ask about reel types, zoom and camera size, each with a default. Add a guide page on reel types, including how to keep the camera as a separate file.
+6. **Check:** a non-technical tester (or Jeet pretending, in the fresh user account) completes setup without touching Terminal. Every place they got stuck goes into TERMINAL_DEBT or the docs.
 
 ## Phase 8: Test it on real videos (end of stage A)
 
 **Prerequisite:** none. Use only generally available features, demo accounts and no customer data.
 
-1. Make **3 real videos** with the `tech-demo` profile: a 45 s reel, a 2–3 min demo and a talk clip or GIF. Use every stage, including idea discovery from real signals.
+1. Make **3 real videos** with the `tech-demo` profile: a 45 s reel, a 2–3 min demo and a talk clip or GIF. Use every stage, including idea discovery from real signals. Make the 45 s reel with the 6g skill, and log time and Claude usage for it separately.
 2. Log for each video: Jeet's hands-on time, total elapsed time, Claude usage (the share of the 5-hour window used, and any weekly-limit warnings), render times and every manual fix needed.
 3. Turn every manual fix into a script or skill improvement.
 4. **Done when:** 3 videos are published, each reel takes **under 2 hours** of Jeet's time, and the usage figures are written into `docs/faq.md`.
@@ -309,14 +336,15 @@ For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with scre
 3. `examples/sample-assets/`: royalty-free clips (recorded by Jeet or clearly licensed) for the selftest and a 5-minute demo.
 4. Final `README.md` (what it is, a demo GIF, requirements, a link to the quick start), `LICENSES.md`, `PRIVACY.md`, `CONTRIBUTING.md`, issue templates (bug report including `/doctor --json` output) and `CHANGELOG.md`.
 5. **Privacy sweep:** no personal material outside `profiles/tech-demo/`. Scan the git history for secrets and personal data. If anything is found, make the public repo a fresh history.
-6. **Check:** from a fresh macOS user account, go from installing the plugin to the first sample render in **under 30 minutes**, with no terminal.
+6. **Check:** from a fresh macOS user account, go from installing the plugin to the first sample render in **under 30 minutes**, with no terminal. Confirm that the hooks work on the fresh account and stay quiet outside ShotLane.
 
 ## Phase 10: Private beta (stage C)
 
 1. 2–3 creators in **niches other than tech** (for example, cooking, fitness, education), each on their own Apple-silicon Mac.
 2. Give them the quick start only, with no help from Jeet unless they're stuck for more than 15 minutes (log every time that happens).
-3. **Done when:** each publishes 1 video. Collect their feedback with a short form (setup pain, confusing steps, time per video, what they'd pay for or want next).
-4. Fix the top issues and update the docs. Tag `v0.9`.
+3. Test the reel defaults with these creators, and ask which later reel types they want.
+4. **Done when:** each publishes 1 video. Collect their feedback with a short form (setup pain, confusing steps, time per video, what they'd pay for or want next).
+5. Fix the top issues and update the docs. Tag `v0.9`.
 
 ## Phase 11: Public release (stage D)
 
@@ -324,6 +352,20 @@ For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with scre
 2. Make the repo public. Tag `v1.0.0`. The marketplace entry goes live.
 3. **Launch video made with the pipeline itself**, plus a LinkedIn post and a Hashnode article written with the publisher stage.
 4. Set up a monthly maintenance routine: bump pinned versions only after the selftest passes, and update the CHANGELOG.
+
+---
+
+## After the beta: more reel types (v1.1)
+
+Starts after Phase 10 and doesn't hold up Phase 11. Beta feedback can change the order. All use the 6g engine.
+
+1. **Type 4, full face with cutaways.** Needs a full-size camera video.
+2. **R3, scene reel (type 7, animated explainer).** Opt-in, in the creator's own voice. The small trial comes first, and it is built only if the trial passes.
+3. **R4:** a reusable media folder, changing one scene at a time, and picking a look by comparing pairs (added to `/setup`).
+4. **Type 8, story from footage.** Opt-in. Only footage the creator owns or has a licence for. Uses the media folder.
+5. **Type 5, interview clip with two speakers.** Needs a real two-person recording.
+
+Add each type's settings to `/setup` when it ships.
 
 ---
 

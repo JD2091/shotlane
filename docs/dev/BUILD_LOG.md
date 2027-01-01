@@ -21,6 +21,21 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2027-01-01: Planning: reel types and a safe finish
+**Done:**
+- The first real Short was finished through the approval cards, with a one-off layout: one picture at a time, a fixed title and two infographics. That layout is not in ShotLane yet.
+- Eight reel types were compared with the code. Only a basic faceless screen walkthrough (type 6) can be made today.
+- Planned 6f (safe finish), 6g (reel engine, types 1 and 6), 6h (types 2 and 3), 6i (two hooks) and an "After the beta" section (types 4, 5, 7 and 8, with R3 and R4). Docs only, no code changed.
+**Found, not fixed:**
+- `export` makes a final without checking the approval, and a changed `work/` file after approval goes unnoticed.
+- The cut card needs only a preview, not a quality check. Both are 6f.
+- Two captions can overlap for two frames in `render-short` (6g stage B).
+**Decisions:** (also added to DECISIONS.md)
+- 98 to 102: the new order, one engine, the storyboard card, types 7 and 8 opt-in, cutting words inside a line. Number 97 is on the R2 branch.
+**Problems / workarounds:**
+- The R2 branch also changes this file, DECISIONS.md and Open Question 51, so expect small merge conflicts.
+**Next step:** 6f items 1 and 2, tests first.
+
 ## 2026-12-31: Phase 6e step 8: room for the screen next to a round camera bubble
 **Done:**
 - `render-short`: with a square or round `--face-box` the face panel is at most 660 px high, the whole bubble is shown, and the screen gets 750 px (it was 330) at a default zoom of 2. Wide boxes and `--zoom N` work as before. Two new self-tests failed before the change. Closes Open Question 62.
