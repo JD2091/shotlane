@@ -1,6 +1,6 @@
 # Rendering a first reel from a shot plan
 
-Phase 6g has a developer prototype for a portrait working cut. It accepts one already synchronized landscape video with audio, word timings from that cut, the workspace brand and a hand-authored plan. A presenter, a screen and animated count and comparison cards can alternate. Omit the presenter for a screen-only walkthrough.
+Phase 6g has a developer prototype for a portrait working cut. It accepts a prepared Cap directory or one synchronized landscape video with audio, word timings from that cut, the workspace brand and a hand-authored plan. A presenter, a screen and animated count and comparison cards can alternate. Omit the presenter for a screen-only walkthrough.
 
 ## Try it locally
 
@@ -12,6 +12,19 @@ bin/render-reel VIDEO.mp4 WORDS.json scenes.json PROJECT/work
 ```
 
 Choose a fresh work directory. The renderer creates only an intermediate reel.mp4 and refuses an existing cut. It uses the normal brand profile. Continue through the existing preview, quality check and Studio approval steps for any final export.
+
+## Continuous Cap excerpts
+
+Use the [Cap workflow](../../skills/shorts/references/cap-tracks.md) for the review steps. These commands use the installed Vision framework and FFmpeg.
+
+```sh
+bin/prepare-cap RECORDING.cap PROJECT/work --start 10 --seconds 15
+bin/render-reel PROJECT/work/cap WORDS.json scenes.json PROJECT/work
+```
+
+Use word timings relative to the prepared excerpt. Input times follow the display clock. The importer checks the metadata against the track clocks, then applies each offset once. It accepts up to 180 seconds within all three tracks. It checks the frame count and duration of both outputs before moving the private directory into place. A new run needs a fresh work folder.
+
+The full 2640 × 1080 working source places the screen at the left and a protected square presenter at the right. The 540 × 960 review uses the central 1080 pixels of the screen. Check both files because the phone crop excludes the sides. Apple Vision estimates a foreground mask per frame and replaces the background with a solid colour. It can miss hair or include objects. This is a fresh treatment, so the prior Cap export's approval does not carry over. Use static opaque masks for names or other private details. Use a reviewed export for unsupported edits.
 
 ## Plan version 1
 

@@ -149,6 +149,17 @@ def main():
     if output.exists():
         parser.error("Use a fresh work directory to preserve the existing cut")
     plan = json.loads(args.plan.read_text())
+    if args.video.is_dir():
+        # The paired working source has fixed panels. Never reuse a flattened bubble box.
+        tracks = json.loads((args.video / "tracks.json").read_text())
+        args.video = args.video / "paired.mp4"
+        for view in plan["views"].values():
+            if view["kind"] == "bubble":
+                view["crop"] = tracks["views"]["presenter"]["crop"]
+            elif view["kind"] == "screen":
+                view.setdefault("crop", tracks["views"]["display"]["crop"])
+                check_box(view["crop"], 1920, 1080)
+        print("Check the paired camera and newly visible screen areas before cut approval.")
     colors = json.loads(args.brand.read_text())["colors"]
     for key in ("accent", "primary", "background", "text"):
         if not re.fullmatch("#[0-9a-fA-F]{6}", colors[key]):

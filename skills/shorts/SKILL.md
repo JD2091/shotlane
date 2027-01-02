@@ -1,12 +1,13 @@
 ---
 name: shorts
 description: Pick the best moments from one long recording (a tutorial, talk, demo, podcast or screen recording) and turn each chosen one into its own Short project. Use when the user has a long video and wants Shorts, reels or clips from it, asks for the best moments of a recording, or wants to change where such a clip starts or ends.
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/pick-clips" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/new-video" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/studio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/whats-next" *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/prepare-cap" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/render-reel" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/transcribe" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/pick-clips" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/new-video" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/studio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/whats-next" *)
 ---
 
 # Long video to Shorts
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/pipeline-rules.md` first, then the profile.
+   For Cap projects read [Separate Cap tracks](references/cap-tracks.md) before import. Keep the .cap folder in place. For a chosen continuous excerpt use its separate tracks when safe. Use the normal flattened recording workflow for unsupported edits.
 2. **The long recording needs its own project.** If it is still in the inbox, bring it in with `"${CLAUDE_PLUGIN_ROOT}/bin/new-video" <name>` as the `new-video` skill describes. It stays in that project's `raw/` and is never changed. Run `"${CLAUDE_PLUGIN_ROOT}/bin/whats-next" <slug>` to see what is done and what comes next. If it points to another step than this skill, tell the creator in one line, then follow what they asked. It is advice: only the approvals are fixed rules.
 3. **List what is said:** `"${CLAUDE_PLUGIN_ROOT}/bin/pick-clips" <project>/raw/<file>`. Add `--language hi` (for example) if it isn't in the profile's first language. It writes `<project>/work/lines.txt`, one numbered line per sentence.
 4. **Read `lines.txt`**, never the word timings in `captions/`. Up to about 40 KB, read all of it, because a good moment is easy to miss with a search. If it is longer, read it in parts and note the candidates as you go.

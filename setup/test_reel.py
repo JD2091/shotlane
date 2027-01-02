@@ -60,6 +60,31 @@ class TestReel(unittest.TestCase):
         lines = [line.split(",") for line in data.splitlines() if line.startswith("Dialogue: 1")]
         self.assertEqual(lines[0][2], lines[1][1])
 
+    def test_paired_panel_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path/"profile").mkdir()
+            (path/"profile/brand.json").write_text(json.dumps({"colors": COLORS}))
+            (path/"cap").mkdir()
+            views = {"presenter": {"crop": [1920,180,720,720]}, "display":{"crop":[0,0,1920,1080]}}
+            (path/"cap/tracks.json").write_text(json.dumps(dict(views=views)))
+            (path/"words.json").write_text(json.dumps([
+                dict(word="first",start=0,end=.4), dict(word="second",start=1,end=1.4)]))
+            plan = dict(version=1, title=["Demo"], views={"face":dict(kind="bubble"),
+                        "desk":dict(kind="screen",blur=[])},
+                        shots=[dict(view="face",word=0),dict(view="desk",word=1)])
+            (path/"plan.json").write_text(json.dumps(plan))
+            subprocess.run([TOOLS/"ffmpeg","-v","error","-f","lavfi","-i",
+                "color=red:size=2640x1080:rate=30,drawbox=x=1920:y=0:w=720:h=1080:color=blue:t=fill",
+                "-f","lavfi","-i","sine=frequency=300","-t","2",path/"cap/paired.mp4"],check=True)
+            cmd = [ROOT/"bin/render-reel",path/"cap",path/"words.json",path/"plan.json",path/"work"]
+            subprocess.run(cmd,env=dict(os.environ, SHOTLANE_WORKSPACE=tmp),check=True)
+            for t, channel in [("0.5",2), ("1.5",0)]:
+                rgb = subprocess.check_output([TOOLS/"ffmpeg","-v","error","-ss",t,"-i",
+                    path/"work/reel.mp4","-vf","crop=8:8:536:956,scale=1:1","-frames:v","1",
+                    "-pix_fmt","rgb24","-f","rawvideo","-"])
+                self.assertGreater(rgb[channel],220)
+
     def test_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
