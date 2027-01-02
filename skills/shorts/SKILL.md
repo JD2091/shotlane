@@ -1,7 +1,7 @@
 ---
 name: shorts
 description: Pick the best moments from one long recording (a tutorial, talk, demo, podcast or screen recording) and turn each chosen one into its own Short project. Use when the user has a long video and wants Shorts, reels or clips from it, asks for the best moments of a recording, or wants to change where such a clip starts or ends.
-allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/prepare-cap" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/render-reel" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/transcribe" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/pick-clips" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/new-video" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/studio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/whats-next" *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/bin/prepare-cap" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/transcribe" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/pick-clips" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/new-video" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/studio" *), Bash("${CLAUDE_PLUGIN_ROOT}/bin/whats-next" *)
 ---
 
 # Long video to Shorts

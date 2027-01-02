@@ -8,10 +8,10 @@ Run the following from the source checkout with the installed ShotLane environme
 
 ```sh
 ~/ShotLane/.venv/bin/python -I setup/test_reel.py -v
-bin/render-reel VIDEO.mp4 WORDS.json scenes.json PROJECT/work
+bin/render-reel VIDEO.mp4 WORDS.json scenes.json FIXTURE/work
 ```
 
-Choose a fresh work directory. The renderer creates only an intermediate reel.mp4 and refuses an existing cut. It uses the normal brand profile. Continue through the existing preview, quality check and Studio approval steps for any final export.
+Use a fresh fixture directory outside workspace projects. For Studio projects follow the [reel workflow](reel-engine.md). The renderer creates only an intermediate reel.mp4 and refuses an existing cut. It uses the normal brand profile. Continue through the existing preview, quality check and Studio approval steps for any final export.
 
 ## Continuous Cap excerpts
 
@@ -19,7 +19,14 @@ Use the [Cap workflow](../../skills/shorts/references/cap-tracks.md) for the rev
 
 ```sh
 bin/prepare-cap RECORDING.cap PROJECT/work --start 10 --seconds 15
-bin/render-reel PROJECT/work/cap WORDS.json scenes.json PROJECT/work
+# Review both files with the creator and obtain script approval first.
+bin/transcribe PROJECT/work/cap/paired.mp4 --out PROJECT/captions
+bin/reel-plan measure SLUG work/cap captions/paired.json --title "Short title" --type 1
+# Review the generated plan and adjust masks before preparing the storyboard.
+bin/reel-plan check SLUG
+bin/reel-plan board SLUG
+# Only after the creator approves the storyboard in Studio
+bin/render-reel SLUG
 ```
 
 Use word timings relative to the prepared excerpt. Input times follow the display clock. The importer checks the metadata against the track clocks, then applies each offset once. It accepts up to 180 seconds within all three tracks. It checks the frame count and duration of both outputs before moving the private directory into place. A new run needs a fresh work folder.
@@ -33,7 +40,3 @@ The full 2640 × 1080 working source places the screen at the left and a protect
 - Crop and blur boxes use source pixels in x, y, width, height order. Use an upright 16:9 region for screen and a square for bubble. Screen requires an explicit blur list. Review every visible detail before setting it to an empty list. Masks are fixed in place. Do not rely on them for moving content.
 - Count accepts 1 through 100 file icons and an optional strike flag. Compare accepts two positive quantities with at most one decimal place, two labels and a shared unit. Both require a source note. A reviewer must verify the numbers.
 - Cards use Pillow in this prototype to match the existing visual reference. The output is 1080 × 1920 at 30 frames per second. Use the same fonts, brand, tools and inputs when checking reproducibility.
-
-## What remains
-
-Automated measurement, multiple sources, a separate narration track, privacy detection, the broader HyperFrames card set, storyboard approval and skill integration are still open. The current renderer relies on manually reviewed regions and timings. See [Cap track findings](cap-track-investigation.md) before using raw tracks.

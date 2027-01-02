@@ -1989,6 +1989,15 @@ PY
   if [ "$(md5 -q "$SV/raw/long.mp4")" = "$(md5 -q "$T/assets/long.mp4")" ]; then ok "the spoken recording is unchanged"; else bad "the spoken recording changed"; fi
 fi
 
+# Reel workflow (isolated fixtures, including a separate narration track).
+check "Cap track alignment and fallback" "$PYV" -I "$REPO/setup/test_cap.py"
+check "reel-plan --help" "$BIN/reel-plan" --help
+check "render-reel --help" "$BIN/render-reel" --help
+check "reel scenes and caption boundaries" "$PYV" -I "$REPO/setup/test_reel.py"
+if [ "$QUICK" = 0 ]; then
+  check "storyboard approvals and repeatable scene rendering" "$PYV" -I "$REPO/setup/test_storyboard.py"
+fi
+
 # Studio (local review page): checks live in studio/selftest.py and print PASS/FAIL lines
 while IFS= read -r line; do
   case "$line" in

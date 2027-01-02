@@ -56,7 +56,26 @@ function fileLine(card) {
 function cardView(slug, card, d) {
   const box = el("div", { class: "card " + (card.status === "waiting" || card.status === "stale" ? "waiting" : "") });
   box.append(el("h2", {}, card.title, el("span", { class: "badge " + card.status }, STATUS[card.status] || card.status)));
-  box.append(fileLine(card));
+  const reviewed = [];
+  if (card.shots) {
+    box.append(el("p", {}, "Check the full image and the phone preview for each shot. Look for private details, small text and incorrect numbers."));
+    for (const [index, shot] of card.shots.entries()) {
+      const check = el("input", {type: "checkbox"});
+      reviewed.push(check);
+      const row = el("section", {class: "shot"},
+        el("h3", {}, "Shot " + (index + 1) + " · " + shot.kind + " · " + shot.seconds + " s"),
+        el("div", {class:"frames"},
+          el("a", {href:shot.image, target:"_blank", rel:"noopener"},
+            el("img", {src:shot.image, alt:"Open shot " + (index+1) + " at full size"})),
+          el("div", {}, el("span", {}, "Phone preview"), el("img", {src:shot.image, alt:"Shot at phone size"}))),
+        el("p", {}, shot.description));
+      if (shot.source) row.append(el("p", {}, "Evidence · " + shot.source));
+      if (shot.working) row.append(el("p", {}, "Calculation · " + shot.working));
+      if (shot.warning) row.append(el("div", {class:"warn"}, shot.warning));
+      row.append(el("label", {}, check, " I checked this shot"));
+      box.append(row);
+    }
+  } else box.append(fileLine(card));
   if (card.video) box.append(el("video", { controls: "", preload: "metadata", src: card.video }));
   if (card.status === "stale") box.append(el("div", { class: "warn" }, "A file changed after you approved this, so the approval no longer counts. Have a look and approve again."));
   if (card.status === "changes-requested" && card.last_comment) box.append(el("div", { class: "warn" }, "Your note to Claude: " + card.last_comment));
@@ -69,7 +88,12 @@ function cardView(slug, card, d) {
   const comment = el("textarea", { placeholder: "Optional note, or what you'd like changed", "aria-label": "Your note" });
   box.append(comment);
   const send = (type, msg) => async () => {
-    try { await act("/api/project/" + slug + "/" + type, { kind: card.kind, comment: comment.value }, msg); await showProject(slug); } catch (e) { /* toast shown */ }
+    if (type === "approve" && reviewed.some(n => !n.checked)) {
+      toast("Check every shot before approving the storyboard.");
+      reviewed.find(n => !n.checked).focus();
+      return;
+    }
+    try { await act("/api/project/" + slug + "/" + type, { kind: card.kind, revision: card.revision, comment: comment.value }, msg); await showProject(slug); } catch (e) { /* toast shown */ }
   };
   const actions = el("div", { class: "actions" },
     el("button", { class: "good", onclick: send("approve", "Approved. Claude can carry on.") }, "Approve"),

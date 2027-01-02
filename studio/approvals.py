@@ -15,6 +15,7 @@ import time
 # Other files are included when they exist. The cut card also needs a finished quality check (see card_files).
 CARDS = {
     "script": {"title": "Script", "files": ["script.md", "shotlist.md"]},
+    "storyboard": {"title": "Storyboard", "files": ["work/storyboard.json"]},
     "cut": {"title": "Cut", "files": ["exports/preview.mp4", "takes.md", "qa.md", "script.md", "credits.md"]},
 }
 
@@ -129,6 +130,11 @@ def _last_decision(proj, kind):
 
 def card_files(proj, kind):
     """Files for this card as {relative path: sha256}, or None if the card isn't ready."""
+    from . import storyboard
+    if kind == "storyboard" and not storyboard.ready(proj):
+        return None
+    if kind == "cut" and not storyboard.current_cut(proj):
+        return None
     files = _present_files(proj, kind)
     if kind != "cut" or files is None or _checked(proj, files):
         return files
@@ -210,7 +216,7 @@ def status(proj, kind):
     return "changes-requested" if same else "waiting"
 
 
-def record(proj, kind, etype, comment=""):
+def record(proj, kind, etype, comment="", revision=None):
     """Store an approval or a change request against the files as they are right now."""
     if kind not in CARDS or etype not in ("approve", "request"):
         raise ValueError("Unknown card or action.")
@@ -218,6 +224,8 @@ def record(proj, kind, etype, comment=""):
         files = card_files(proj, kind)
         if files is None:
             raise ValueError("This card isn't ready yet.")
+        if kind == "storyboard" and revision != files["work/storyboard.json"]:
+            raise ValueError("The storyboard changed. Refresh and review the new shots.")
         data = load(proj)
         data["events"].append({
             "type": etype, "kind": kind, "files": files,

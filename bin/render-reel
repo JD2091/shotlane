@@ -3,4 +3,6 @@ set -euo pipefail
 # shellcheck source=bin/_lib.sh
 source "$(dirname "$0")/_lib.sh"
 sl_init render-reel
+if [ "$#" -eq 1 ] && [[ "$1" != -* ]]; then exec "$BIN_DIR/reel-plan" render "$1"; fi
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then echo "Usage: render-reel SLUG (approved storyboard). Standalone v1 fixture usage follows."; fi
 "$PY" -I "$BIN_DIR/_reel.py" --tools "$TOOLS/bin" --brand "$SHOTLANE_WORKSPACE/profile/brand.json" "$@" 2>&1 | tee -a "$SL_LOG"
