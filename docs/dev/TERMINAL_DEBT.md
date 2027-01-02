@@ -2,6 +2,8 @@
 
 Every place where the **end-user** experience still needs Terminal, an admin password or developer tools. All of these must be fixed (or have a guided no-terminal path) before release (Phase 9).
 
+**Item 13 closed in Phase 6g.** The [reel skill](../../skills/reel/SKILL.md) now runs measurement, storyboard preparation and the reviewed render from a project name. The creator reviews in Studio. The remaining v1 command is for developer fixtures. For prepared Cap footage, pass the paired source to the reel skill after the separate privacy check.
+
 | # | Where | What the user would have to do | Proposed no-terminal fix | Status |
 |---|---|---|---|---|
 | 1 | `/setup` and `/doctor` run shell scripts through Claude Code | The creator approves a permission prompt inside Claude Code (not Terminal) the first time each script runs. The `allowed-tools` lines in the skills limit this to our two scripts | Verify in Phase 7 and Phase 9 that the prompts read clearly, or are skipped | Open |

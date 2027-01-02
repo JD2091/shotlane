@@ -58,3 +58,9 @@ spending:
 storage:
   keep_raw_days: 30   # How long raw recordings stay before they are offered for archiving.
   archive_old_raw: ask  # ask | yes | no
+
+# Vertical reels. Type 1 alternates visuals. Type 6 keeps faces off screen.
+reels:
+  types: [1, 6]
+  zoom: 1.5
+  camera_size: 1.0

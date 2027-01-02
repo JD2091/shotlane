@@ -47,3 +47,9 @@ spending:
 storage:
   keep_raw_days: 30
   archive_old_raw: ask
+
+# Vertical reels. Type 1 alternates visuals. Type 6 keeps faces off screen.
+reels:
+  types: [1, 6]
+  zoom: 1.5
+  camera_size: 1.0

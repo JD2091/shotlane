@@ -14,6 +14,7 @@ STAGE_LABELS = {
     "script-approval": "Waiting for your OK on the script",
     "recording-editing": "Script approved: record and edit",
     "quality-check": "Waiting for the quality check",
+    "storyboard": "Review your storyboard",
     "cut-approval": "Waiting for your OK on the cut",
     "ready-to-publish": "Cut approved: ready to publish",
     "published": "Published",
@@ -110,6 +111,8 @@ def info(ws, slug):
     elif has("script.md"):
         if cards["script"] != "approved":
             stage = "script-approval"
+        elif cards["storyboard"] in ("waiting","stale","changes-requested"):
+            stage = "storyboard"
         elif cards["cut"] == "not-ready":
             stage = "quality-check" if approvals.waiting_for_check(proj) else "recording-editing"
         elif cards["cut"] != "approved":
@@ -122,6 +125,8 @@ def info(ws, slug):
     if stage != "published":
         if cards["script"] in ("waiting", "stale"):
             waiting.append("script")
+        if cards["storyboard"] in ("waiting", "stale"):
+            waiting.append("storyboard")
         if cards["script"] == "approved" and cards["cut"] in ("waiting", "stale"):
             waiting.append("cut")
     return {
@@ -205,6 +210,17 @@ def next_step(ws, slug):
         if open_clips:
             return answer("finish-shorts", "Claude", "Finish the Shorts made from this recording (look at each one by name), or pick more moments.", "shorts", ["list of what is said"], ["Shorts"])
         return answer("pick-shorts", "creator", "Choose %smoments for Shorts. Claude suggests them from the recording." % ("more " if clips else "the "), "shorts", ["list of what is said"], ["choice of moments"])
+
+    if script == "approved" and has("scenes.json"):
+        board = d["cards"]["storyboard"]
+        if board in ("waiting","stale"):
+            return answer("storyboard","creator","Check each shot in Studio and approve or request changes.","review",["approved script","shot stills"],["storyboard approval"])
+        if board != "approved":
+            note = approvals.last_comment(proj,"storyboard")[0]
+            return answer("storyboard","Claude","Prepare the storyboard for review. " + note,"reel",["approved script"],["storyboard"])
+        from . import storyboard
+        if not storyboard.current_cut(proj):
+            return answer("reel","Claude","Render the approved storyboard and prepare its preview.","reel",["approved script","approved storyboard"],["preview"])
 
     raw = _files_in(os.path.join(proj, "raw")) or _files_in(os.path.join(ws, "archive", slug, "raw"))
     clip, preview = has("clip.plan.json"), approvals.has_preview(proj)

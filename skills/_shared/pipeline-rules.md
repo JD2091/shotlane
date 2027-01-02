@@ -7,7 +7,7 @@ Where a rule says "the profile", it means the creator's `profile.yaml`, `brand.j
 ## Flow
 ```
 IDEA DISCOVERY (+ reference teardowns, YouTube signals) → [creator picks a topic] → DIRECTOR → WRITER → [approve script]
-  → RECORD (teleprompter) → EDITOR → CRITIC (automatic QA) → [approve cut] → PUBLISHER
+  → RECORD (teleprompter) → EDITOR → [for scene reels, approve storyboard] → CRITIC (automatic QA) → [approve cut] → PUBLISHER
                                                                                   ↓
                                     MONTHLY ANALYTICS REVIEW ← feeds the next ideas and the style pack
 ```

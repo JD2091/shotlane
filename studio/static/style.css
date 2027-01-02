@@ -31,3 +31,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
 #toast.show{opacity:1}
 
 .navlink{color:#38bdf8;text-decoration:none}input[type=password]{flex:1;min-width:220px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+.shot { border-top:1px solid #8795aa55; padding:16px 0; overflow-wrap:anywhere }
+.shot .frames {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:20px;align-items:center}
+.shot .frames img {width:100%;height:auto;display:block;border-radius:8px}
+.shot .frames span {display:block;text-align:center;margin-bottom:8px;font-size:.86rem}
+.shot label {display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;margin:14px 0}
+.shot input[type=checkbox] {width:20px;height:20px;margin:0}
+@media (max-width:720px){.shot .frames{display:flex;flex-direction:column}.shot .frames div{width:min(100%,320px)}}

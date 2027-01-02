@@ -297,6 +297,9 @@ For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with scre
 **Check:** the tests fail before the change and pass after it, and the full selftest passes.
 
 ### 6g: Reel engine, with types 1 and 6
+
+**Complete locally, January 2, 2027.** Both approved storyboards produced reproducible working cuts from different recordings. See the [Reel workflow and version 2 plan](reel-engine.md). The full workflow requires the creator's Studio storyboard approval before the working cut. Keep the original fixture command for regression tests only.
+
 **Type 1:** one picture at a time. **Type 6:** faceless screen walkthrough. Claude makes the choices, scripts do the drawing, and the same approved plan always gives the same video.
 - **A. Measure and plan:** a script measures the camera position, word times, pauses and screen changes. `scenes.json` holds the plan. It must allow several video files, a separate voice track and more than one speaker, so later types need no rebuild. Claude names words and lines, never times. A checker refuses gaps, overlaps, very short shots, too much or unreadable text, and numbers without a source. Zoom, camera size and allowed reel types come from the profile, with defaults: the whole camera bubble, and the screen at about 1.5 times so the whole window shows (Decision 104). The screen text is also read for private details such as the Mac user name, and Claude suggests a blur before anything is rendered.
 - **B. Render:** one shared renderer. Includes blurring private details, arrows and boxes, and the fix for captions that overlap for two frames.

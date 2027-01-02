@@ -16,7 +16,7 @@ import time
 from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from studio import approvals, keys, projects, teleprompter  # noqa: E402
+from studio import approvals, keys, projects, storyboard, teleprompter  # noqa: E402
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 SERVED_EXT = {".mp4", ".mov", ".png", ".jpg", ".jpeg", ".gif", ".md", ".srt", ".vtt", ".txt"}
@@ -62,6 +62,12 @@ class Studio:
                 card["texts"]["takes.md"] = approvals.PLAN_LINE.sub("", card["texts"]["takes.md"]).rstrip() + "\n"
             if "exports/preview.mp4" in files:
                 card["video"] = "/file/%s/exports/preview.mp4?v=%s" % (slug, files["exports/preview.mp4"][:8])
+            if kind == "storyboard":
+                board = storyboard.details(proj)
+                if not board:
+                    continue
+                card["revision"] = files[storyboard.MANIFEST]
+                card["shots"] = [{**s, "image": f"/file/{slug}/{s['image']}"} for s in board["shots"]]
             cards.append(card)
         d["cards"] = cards
         d["has_script"] = os.path.isfile(os.path.join(proj, "script.md"))
@@ -282,7 +288,7 @@ def make_handler(studio):
                 comment = body.get("comment", "")
                 if action == "request" and not str(comment).strip():
                     raise ValueError("Say what you'd like changed, so Claude knows what to fix.")
-                approvals.record(proj, kind, action, str(comment))
+                approvals.record(proj, kind, action, str(comment), body.get("revision"))
                 return self._json(200, {"ok": True})
             if action == "script":
                 studio.save_script(slug, body.get("text"))

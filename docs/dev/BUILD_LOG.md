@@ -30,7 +30,15 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - Phase 6g remains open. One synchronized source, manual regions and a hand-authored plan only. The cards currently use Pillow. No Studio or skill integration yet.
 - No Cap importer yet. Verify edits and multiple segments before relying on raw timing.
 
-**Next step:** Agree on the scene measurement and privacy review flow with the editing workstream. Preserve the paired-track option and a fallback for flattened footage.
+### January 2 · Phase 6g complete locally · Version 2 scene workflow
+
+- Added [scene planning, approval and rendering](reel-engine.md), profile settings, local face and screen analysis, eight HyperFrames card variants and the reel skill. No new dependencies.
+- Tested a six-shot tutorial board in a separate workspace. The scan suggested four privacy masks and detected nine screen transitions. A calculated comparison used the sizes of 24 files from one frame. Studio loaded six stills at two sizes on desktop and fit a phone viewport. The creator approved the six-shot board in Studio. Two renders of the 48.5-second cut matched byte for byte.
+- Generated footage exercises two synchronized sources, separate narration, speaker labels, all card styles, approval invalidation and repeatable rendering. Never approve a creator's project as part of a test.
+- Preview checks reported 12 passes, no failures and three placement warnings (caption height and two right-edge labels). The 11 focused tests passed in isolated workspaces.
+- The creator approved the second five-shot storyboard. The fresh project produced a 17.17-second reel with two identical renders. All five sampled frames closely matched their stills. Eleven preview checks passed. The three warnings cover length, caption height and existing speech joins. The finished transcript matched and the joins closely tracked the edited input.
+- Acceptance passed with both projects. The regression run had 652 passes and zero failures. The cut review and final request remain separate for each video. Neither project was published. No new dependencies.
+- Next integrate the branch with the paired-source work and rerun the combined suite before starting the extra layouts.
 
 ---
 
