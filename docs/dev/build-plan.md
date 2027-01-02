@@ -286,7 +286,7 @@ For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with scre
 8. **Check:** enable and disable each add-on and provider through `/setup` and confirm doctor reflects it. Run `yt-signals` with a test key on 3 public channels.
 
 ### 6e step 8: what is left
-- **Part 1, picking gaps:** cut a few words inside a line without the edge adjustment putting them back; flag statements that need a caveat; show clips with several parts clearly; look at the screen before suggesting a moment.
+- **Part 1, picking gaps (done 2027-01-02, Decision 105):** `pick-clips --look` (see the screen first), `--cut-words` (words inside a line, with edge limits; the creator listens at the time on the script card), part markers on the script card, and `Check:` lines for statements. More real cuts to listen to: Open Q #65.
 - **Part 2:** the drag-a-box step. First test whether Cap's own project folder (separate camera and screen files) makes it unnecessary for Cap recordings (Open Q #58).
 
 ### 6f: Safe finish (every video type)
