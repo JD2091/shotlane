@@ -19,6 +19,17 @@ A Short is watched by someone who has never seen the long video. The one test th
 - Waiting, clicking around, talking to yourself.
 - A moment that only works after three minutes of build-up.
 
+## Statements to check
+
+You can't check facts, and the creator knows their subject. But point out a statement that a new viewer could take the wrong way, in a `Check:` line:
+
+- A number, price, date or version that may be out of date, or a "the newest", "free" or "always works".
+- Advice that is only true in some cases, when the "only if" was said outside the clip.
+- Something said as a fact that sounds like a guess, or a joke that reads as a claim without the run-up.
+- A claim about a product, company or person.
+
+Say what to check in one line, and never say it is wrong. The words themselves don't change. The creator can pick other lines, add a note on screen, or keep it as it is.
+
 ## Where to start and stop
 
 - **Start on the strongest line,** not on the run-up to it. If the best line is in the middle, start there when the rest still makes sense.
@@ -33,5 +44,9 @@ A Short is watched by someone who has never seen the long video. The one test th
 > Starts: "Everyone blames the yeast."
 > Why: a clear claim with its reason, and it needs nothing from before.
 > On screen: *Flat bread? Check the room*
+> Parts: 2, skipping 4:20 to 4:31 (a story about the oven)
+> Check: "28 degrees" is said for every flour; the recording later says rye is different.
+
+Leave out `Parts:` and `Check:` when there is nothing to say.
 
 Put them in the order of the recording. Say which one you would make first, and why, in one sentence. If two overlap, say so and let the creator choose.

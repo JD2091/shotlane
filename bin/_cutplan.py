@@ -253,7 +253,16 @@ def cmd_prepare(a):
         y = min(y, dur)
         if y - x < MIN_RANGE:
             raise PlanError(f"Range {i} ({x:g}-{y:g} s) is shorter than 0.1 s.")
-        checked.append({"i": i, "a": x, "b": y, "sa": x, "sb": y, "na": "", "nb": ""})
+        lim = {}
+        for k in ("a_min", "b_max"):
+            if k in r:
+                try:
+                    lim[k] = float(r[k])
+                except (TypeError, ValueError):
+                    raise PlanError(f"Range {i}: '{k}' must be a time in seconds.")
+        if lim.get("a_min", x) > x + 1e-6 or lim.get("b_max", y) < y - 1e-6:
+            raise PlanError(f"Range {i}: 'a_min' may not be after its start and 'b_max' not before its end.")
+        checked.append({"i": i, "a": x, "b": y, "sa": x, "sb": y, "na": "", "nb": "", **lim})
     order = sorted(checked, key=lambda c: c["a"])
     for p, q in zip(order, order[1:]):
         if q["a"] < p["b"] - 1e-6:
@@ -278,6 +287,11 @@ def cmd_prepare(a):
             else:
                 c["sb"], c["nb"] = snap_end(sd, c["b"], pad)
             c["sa"], c["sb"] = max(0.0, c["sa"]), min(dur, c["sb"])
+            # Limits (words cut from inside a line): an edge may follow the sound, but never back over those words.
+            if c["sa"] < c.get("a_min", c["sa"]):
+                c["sa"], c["na"] = c["a_min"], "held at its limit"
+            if c["sb"] > c.get("b_max", c["sb"]):
+                c["sb"], c["nb"] = c["b_max"], "held at its limit"
             if c["sb"] - c["sa"] < MIN_RANGE:
                 c["sa"], c["sb"], c["na"], c["nb"] = c["a"], c["b"], "kept (too short after moving)", "kept (too short after moving)"
     order = sorted(checked, key=lambda c: c["sa"])

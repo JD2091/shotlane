@@ -3,11 +3,14 @@
   _clips.py lines --source V --words W --ffmpeg FF --out-json J --out-txt T
                         the compact transcript: one numbered line per sentence, with its times
   _clips.py plan --lines-json J --source V --projects DIR --name N --lines L012-L019[,L023-L025] --hook TEXT
-                 [--long-ok] [--shared-ok] [--replace] [--edited-ok] --plan-out P
+                 [--cut-words "L014=the words"]... [--long-ok] [--shared-ok] [--replace] [--edited-ok] --plan-out P
                         check the request and write a working edit plan. Prints make, refresh or same
   _clips.py finish --lines-json J --source V --projects DIR --name N --lines ... --hook TEXT --cut-dir D
                    --seconds S [--long-ok]
                         put the finished cut into the clip's project, with clip.plan.json and script.md
+  _clips.py frames --lines-json J --source V --lines L012-L019[,...]
+                        six times spread over those lines, with the line at each ("12.345<TAB>L014 0:12"),
+                        for a contact sheet of the screen
 
 A clip is chosen by line numbers, never by times, so nobody has to work times out. Which moments are worth a clip is
 Claude's and the creator's judgement: nothing here scores anything.
@@ -36,6 +39,7 @@ SHORT = 60.0          # default limit for a Short
 LONGEST = 180.0       # YouTube's own limit
 HOOK_WORDS = 6
 PLAN = "clip.plan.json"
+LOOK_FRAMES = 6
 SENTENCE_END = re.compile("[.!?\u2026\u0964\u3002\uff01\uff1f][\"'\u201d\u2019)\u300d]*$")
 
 
@@ -130,14 +134,14 @@ def cmd_lines(a):
 
 # --- checking a request -------------------------------------------------------------------------------------
 
-def load_lines(a):
+def load_lines(a, with_words=False):
     try:
         data = json.loads(Path(a.lines_json).read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise ClipError("There is no list of lines yet. Run pick-clips on this recording without --clip first.") from None
     if data["recording"] != facts(a.source):
         raise ClipError("The recording changed since the list was made. Run pick-clips without --clip again, and choose from the new list.")
-    return data["lines"]
+    return (data["lines"], data["words"]) if with_words else data["lines"]
 
 
 def parse_parts(text, lines):
@@ -166,6 +170,97 @@ def parse_parts(text, lines):
         else:
             merged.append(p)
     return merged
+
+
+def find_words(line_words, request, lid):
+    """(first, last) positions in line_words of the words to cut, found by their text. Whole words only, and the
+    text must be there exactly once. "[the] the cat" cuts only the words in brackets; the rest says which ones."""
+    m = re.fullmatch(r"([^\[\]]*)\[([^\[\]]+)\]([^\[\]]*)", request.strip())
+    if ("[" in request or "]" in request) and not m:
+        raise ClipError("Put brackets around one group of words to cut, like L014=[the] the cat.")
+    left, mid, right = m.groups() if m else ("", request, "")
+    L, M, R = tokens(left), tokens(mid), tokens(right)
+    if not M:
+        raise ClipError(f"Say which words of {lid} to cut, like {lid}=the the.")
+    flat, owner, starts, ends = [], [], set(), set()
+    for i, w in enumerate(line_words):
+        t = tokens(w["word"])
+        if t:
+            starts.add(len(flat))
+            flat += t
+            owner += [i] * len(t)
+            ends.add(len(flat) - 1)
+    seq = L + M + R
+    hits = [p for p in range(len(flat) - len(seq) + 1)
+            if flat[p:p + len(seq)] == seq and p in starts and p + len(seq) - 1 in ends]
+    if not hits:
+        raise ClipError(f'"{request.strip()}" isn\'t in {lid}. Use the words as they are written in the list.')
+    if len(hits) > 1:
+        raise ClipError(f'"{" ".join(M)}" is in {lid} more than once. Add a word next to it and put brackets around '
+                        f"the words to cut, like {lid}=[the] the cat.")
+    p = hits[0] + len(L)
+    return owner[p], owner[p + len(M) - 1]
+
+
+def words_of(words, line):
+    return [w for w in words if w["start"] >= line["start"] - 1e-6 and w["end"] <= line["end"] + 1e-6]
+
+
+def cut_pieces(lines, words, parts, requests):
+    """The ranges to cut, one or more per part. Words cut from inside a line (Decision 102) split a part around them.
+    An edge next to cut words gets a limit (a_min, b_max), so following the sound can't bring them back."""
+    where = {x["id"]: i for i, x in enumerate(lines)}
+    drop, cuts = {}, []
+    for req in requests or []:
+        m = re.fullmatch(r"\s*[Ll](\d+)\s*=(.*)", req, re.S)
+        if not m:
+            raise ClipError("Give the words to cut as the line number, = and the words as they are in the list, "
+                            "like L014=the the.")
+        lid = f"L{int(m.group(1)):03d}"
+        if lid not in where:
+            raise ClipError(f"There is no line {lid} in this recording. The last one is {lines[-1]['id']}.")
+        li = where[lid]
+        if not any(x <= li <= y for x, y in parts):
+            raise ClipError(f"{lid} is not in this clip. Cut words only from the lines in --lines.")
+        lw = words_of(words, lines[li])
+        i, j = find_words(lw, m.group(2), lid)
+        if i == 0 and j == len(lw) - 1:
+            raise ClipError(f"That is the whole line {lid}. Leave it out with --lines instead.")
+        ids = {id(w) for w in lw[i:j + 1]}
+        if ids & set(drop):
+            raise ClipError(f"Two --cut-words overlap in {lid}. Give each word once.")
+        drop.update({k: lid for k in ids})
+        cuts.append({"line": lid, "text": " ".join("".join(w["word"] for w in lw[i:j + 1]).split()), "at": lw[i]["start"]})
+    cuts.sort(key=lambda c: c["at"])
+    pieces = []
+    for n, (x, y) in enumerate(parts):
+        label = f"{lines[x]['id']}-{lines[y]['id']}"
+        ws = [w for k in range(x, y + 1) for w in words_of(words, lines[k])]
+        cur, before = None, None        # before: the last cut word, if the words just before were cut
+        for w in ws:
+            if id(w) in drop:
+                if cur is not None:
+                    prev = cur.pop("_last")
+                    cur["b"] = round((prev["end"] + max(prev["end"], w["start"])) / 2, 3)
+                    cur["b_max"] = round(max(prev["end"], w["start"]), 3)
+                    pieces.append(cur)
+                    cur = None
+                before = w
+                continue
+            if cur is None:
+                cur = {"part": n, "lines": label, "said": []}
+                if before is None:
+                    cur["a"] = round(w["start"], 3)
+                else:
+                    edge = min(before["end"], w["start"])
+                    cur["a"], cur["a_min"] = round((edge + w["start"]) / 2, 3), round(edge, 3)
+            cur["said"].append(w["word"])
+            cur["_last"] = w
+        if cur is not None:
+            cur.pop("_last")
+            cur["b"] = round(lines[y]["end"], 3)
+            pieces.append(cur)
+    return pieces, cuts
 
 
 def check_hook(text):
@@ -197,9 +292,10 @@ def read_plan(path):
 
 def look(a):
     """Everything known about a request: what to cut, and whether it is new, the same or a change."""
-    lines = load_lines(a)
+    lines, words = load_lines(a, with_words=True)
     parts = parse_parts(a.lines, lines)
-    ranges = [(round(lines[x]["start"], 3), round(lines[y]["end"], 3)) for x, y in parts]
+    pieces, cuts = cut_pieces(lines, words, parts, a.cut_words)
+    ranges = [(p["a"], p["b"]) for p in pieces]
     source = os.path.realpath(a.source)
     proj = Path(a.projects) / a.name
     action = "make"
@@ -214,13 +310,14 @@ def look(a):
             action = "same" if whole else "refresh"
         else:
             action = "replace"
-    return lines, parts, ranges, source, proj, action
+    return lines, parts, pieces, cuts, source, proj, action
 
 
 def cmd_plan(a):
-    lines, parts, ranges, source, proj, action = look(a)
+    lines, parts, pieces, cuts, source, proj, action = look(a)
+    ranges = [(p["a"], p["b"]) for p in pieces]
     if action in ("same", "refresh"):
-        write_plan(a.plan_out, source, ranges, lines, parts)
+        write_plan(a.plan_out, source, pieces, cuts)
         print(action)
         return
     check_hook(a.hook)
@@ -242,7 +339,7 @@ def cmd_plan(a):
             if o and o[0] == source and any(x < d - 0.05 and c < y - 0.05 for x, y in ranges for c, d in o[1]):
                 raise ClipError(f"The clip {other.parent.name} already uses part of this moment ({times(o[1])}). "
                                 "Use --shared-ok if the creator wants both.")
-    write_plan(a.plan_out, source, ranges, lines, parts)
+    write_plan(a.plan_out, source, pieces, cuts)
     print("make")
 
 
@@ -250,25 +347,65 @@ def times(ranges):
     return " and ".join(f"{clock(x)}-{clock(y)}" for x, y in ranges)
 
 
-def write_plan(path, source, ranges, lines, parts, base=None, **more):
+def write_plan(path, source, pieces, cuts, base=None, **more):
+    keys = ("a", "b", "lines", "a_min", "b_max")
     plan = {"version": 1, "sources": [rel(source, base) if base else source],
-            "ranges": [{"src": 0, "a": x, "b": y, "lines": f"{lines[p[0]]['id']}-{lines[p[1]]['id']}"}
-                       for (x, y), p in zip(ranges, parts)], **more}
+            "ranges": [{"src": 0, **{k: p[k] for k in keys if k in p}} for p in pieces], **more}
+    if cuts:
+        plan["cut_words"] = [f"{c['line']}={c['text']}" for c in cuts]
     Path(path).write_text(json.dumps(plan, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def cmd_frames(a):
+    lines = load_lines(a)
+    parts = parse_parts(a.lines, lines)
+    spans = [(lines[x]["start"], lines[y]["end"]) for x, y in parts]
+    total = sum(y - x for x, y in spans)
+    for k in range(LOOK_FRAMES):
+        pos = (k + 0.5) * total / LOOK_FRAMES
+        for x, y in spans:
+            if pos <= y - x:
+                t = x + pos
+                break
+            pos -= y - x
+        at = [ln for ln in lines if ln["start"] <= t + 1e-6] or lines[:1]
+        print(f"{t:.3f}\t{at[-1]['id']} {clock(t)}")
 
 
 # --- the project --------------------------------------------------------------------------------------------
 
-def script_md(hook, cut_lines, used, recording):
+def part_notes(lines, parts, pieces, used):
+    """{time in the clip: note} where each part after the first starts, with what it skips of the recording."""
+    notes, t = {}, 0.0
+    for p, (x, y) in zip(pieces, used):
+        n = p["part"]
+        if n and n not in [k for k, _ in notes.values()]:
+            prev_end, start = lines[parts[n - 1][1]]["end"], lines[parts[n][0]]["start"]
+            said = lines[parts[n - 1][1] + 1]["text"].split()
+            first = " ".join(said[:8]) + ("..." if len(said) > 8 else "")
+            notes[t] = (n, f"Note: Part {n + 1} of {len(parts)} starts here. It skips {clock(prev_end)}-{clock(start)} "
+                           f'of the recording ({round(start - prev_end)} s), which starts "{first}".')
+        t += y - x
+    return notes
+
+
+def script_md(hook, cut_lines, used, recording, marks=None, cuts=None, parts=1):
     first, rest = cut_lines[0], cut_lines[1:]
     split = max(1, round(rest[0]["start"] if rest else first["end"]))
     end = max(split + 1, round(cut_lines[-1]["end"]))
     out = [f"# {hook}", "", f"## Hook (0:00-{clock(split)})", first["text"], f"On-screen: {hook}", ""]
+    marks = sorted((marks or {}).items())
     if rest:
         out += [f"## Clip ({clock(split)}-{clock(end)})"]
         for x in rest:
+            while marks and x["start"] >= marks[0][0] - 0.05:
+                out += [marks.pop(0)[1][1], ""]
             out += [x["text"], ""]
-    joined = f" Joined from {len(used)} parts of the recording." if len(used) > 1 else ""
+    out += [m[1][1] for m in marks]
+    joined = f" Joined from {parts} parts of the recording." if parts > 1 else ""
+    if cuts:
+        out += ["Note: Words cut from inside a line: " + ", ".join(f'"{c["text"]}" ({c["line"]}) at {clock(c["clip_at"])}' for c in cuts)
+                + ". Listen there in the preview. If it sounds wrong, ask for the cut to be undone."]
     out += [f"Note: These are your own words from {recording}, {times(used)}.{joined}",
             "Note: Changing them here doesn't change the video. To start or stop somewhere else, or to skip a part, ask for it with Request changes.",
             "Note: You can change the On-screen line here."]
@@ -293,7 +430,7 @@ def put_away(proj):
 
 
 def cmd_finish(a):
-    lines, parts, ranges, source, proj, action = look(a)
+    lines, parts, pieces, cuts, source, proj, action = look(a)
     cut = Path(a.cut_dir)
     if action != "refresh":
         check_length(float(a.seconds), a.long_ok)
@@ -302,23 +439,26 @@ def cmd_finish(a):
     used = list(zip([float(r[3]) for r in edges if r[1] == "start"], [float(r[3]) for r in edges if r[1] == "end"]))
     if not words:
         raise ClipError("There are no words in this cut. Choose other lines.")
-    planned = tokens(" ".join(x["text"] for p in parts for x in lines[p[0]:p[1] + 1]))
+    planned = tokens(" ".join("".join(p["said"]) for p in pieces))
     got = tokens(" ".join(x["text"] for x in split_lines(words)))
     if action == "replace":
         put_away(proj)
     for d in ("work", "captions"):
         (proj / d).mkdir(parents=True, exist_ok=True)
     script = proj / "script.md"
+    for c in cuts:            # where each cut is in the clip: after the pieces that end before it
+        c["clip_at"] = sum(y - x for p, (x, y) in zip(pieces, used) if p["b"] <= c["at"] + 1e-3)
     if script.is_file():      # refresh: the creator's script stays
         keep = read_plan(proj / PLAN)
         mark = keep[2].get("script_sha256", "") if keep else ""
         text = None
     else:
-        text = script_md(check_hook(a.hook), split_lines(words), used, Path(source).name)
+        text = script_md(check_hook(a.hook), split_lines(words), used, Path(source).name,
+                         part_notes(lines, parts, pieces, used), cuts, len(parts))
         mark = hashlib.sha256(text.encode("utf-8")).hexdigest()
     # The plan first and the script last: the script card appears only when everything else is there, and a run that
     # was interrupted can simply be repeated.
-    write_plan(proj / PLAN, source, ranges, lines, parts, base=proj, script_sha256=mark)
+    write_plan(proj / PLAN, source, pieces, cuts, base=proj, script_sha256=mark)
     for name, to in (("source.json", "captions/source.json"), ("source.srt", "captions/source.srt"),
                      ("frame.png", "work/frame.png"), ("source.mp4", "work/source.mp4")):
         if (cut / name).is_file():
@@ -344,6 +484,7 @@ def main():
         for n in ("lines-json", "source", "projects", "name", "lines"):
             p.add_argument(f"--{n}", required=True)
         p.add_argument("--hook", default="")
+        p.add_argument("--cut-words", action="append", default=[])
         for n in ("long-ok", "shared-ok", "replace", "edited-ok"):
             p.add_argument(f"--{n}", action="store_true")
         if cmd == "plan":
@@ -351,9 +492,12 @@ def main():
         else:
             p.add_argument("--cut-dir", required=True)
             p.add_argument("--seconds", required=True)
+    p = sub.add_parser("frames")
+    for n in ("lines-json", "source", "lines"):
+        p.add_argument(f"--{n}", required=True)
     a = ap.parse_args()
     try:
-        {"lines": cmd_lines, "plan": cmd_plan, "finish": cmd_finish}[a.cmd](a)
+        {"lines": cmd_lines, "plan": cmd_plan, "finish": cmd_finish, "frames": cmd_frames}[a.cmd](a)
     except ClipError as e:
         print(f"clips: {e}", file=sys.stderr)
         return 1

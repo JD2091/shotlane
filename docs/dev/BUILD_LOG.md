@@ -21,6 +21,28 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2027-01-02: Phase 6e step 8, part 1: the picking gaps
+**Done:**
+- `pick-clips <rec> --look L012-L019` writes `work/look/<lines>.png`, 6 frames across those lines with line number and time, 2 across and 3 down. It takes 0.7 s on the real 12-minute recording. The `shorts` skill looks before suggesting a moment, and tells the creator about private things on screen.
+- `--cut-words "L014=the words"` (repeatable) cuts words from inside a line, found by text (whole words, exactly once; `[the] the cat` picks which). The range is split there; new edit-plan fields `a_min`/`b_max` stop the edges from following the sound back over the cut words. Refuses: words not in the line, a line outside the clip, the whole line, another form.
+- Script card: `Note: Part 2 of 2 starts here. It skips 0:09-0:45 … which starts "…"` where each part starts, and `Words cut from inside a line: "and" (L114) at 0:00. Listen there…`.
+- `what-to-look-for.md`: `Check:` lines for statements that need a look, and `Parts:` in the list.
+- Tests first: 19 of the new checks failed before the code. Full selftest: 648 passed, 0 failed. Shellcheck clean.
+- **Real check** on a copy of "long video no zoom.mp4" (the workspace wasn't touched): the contact sheets match what is said, and one "and" was cut from "my next favorite and and I". Jeet listened: clean.
+**Not done / carried over:**
+- Only one real cut listened to (Open Q #65).
+- Part 2, the drag-a-box step: test Cap's project folder first (Open Q #58).
+- `clip5-reel`: the "use s2-b" note is still not acted on.
+- On the real recording the frames are too small to read file names (640 px each). Good enough to see what is on screen.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- 105.
+**Problems / workarounds:**
+- The speech tool is no ear. On the real stutter its word timings were 0.1 to 0.9 s off. It heard the cut as "my next web and I" on the whole clip, which Jeet heard as clean. On 3-second snippets it invented repeats. I first took its word over the audio and almost dropped the feature. An automatic ear check was prototyped and dropped: the creator listens instead.
+- The cut note's time is rounded down, so a cut 0.7 s in says "at 0:00".
+**Next step:** Record or choose a Cap recording and open its Cap project folder, to see whether `camera.mp4` and `display.mp4` are kept apart (Open Q #58), before planning the drag-a-box step. Start from `main` after this branch is merged.
+
 ## 2027-01-01: Merge: Shorts picking, R2 and phase 6f into `main`
 **Done:**
 - `claude/6e-step8-pick-shorts-e99953` merged into `main` (`62ebdf8`) on Jeet's yes: 6e step 8 part 1, the round-bubble layout, R2, 6f items 1 to 3 and the 6g plan. No conflicts. The code was read before the merge, and nothing blocking was found.

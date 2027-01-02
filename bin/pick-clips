@@ -7,13 +7,17 @@ set -euo pipefail
 usage() {
   cat <<'USAGE'
 Usage: pick-clips <recording> [--language CODE]
+       pick-clips <recording> --look L012-L019[,L023-L025]
        pick-clips <recording> --clip NAME --lines L012-L019[,L023-L025] --hook "TEXT"
-                  [--long-ok] [--shared-ok] [--replace] [--edited-ok]
+                  [--cut-words "L014=the words"]... [--long-ok] [--shared-ok] [--replace] [--edited-ok]
 
 The recording must be in the raw/ folder of a project (new-video puts it there). It is never changed.
 
 Without --clip: writes work/lines.txt in the recording's project, one numbered line per sentence with
 its times. It is much smaller than the word timings, so choose from this file.
+
+With --look: writes work/look/<lines>.png in the recording's project, six frames spread over those
+lines, each with its line number and time, to see what the screen shows before suggesting a moment.
 
 With --clip: makes a project called NAME for one moment, with work/source.mp4 (only the chosen lines,
 cut where the sound is quiet), captions/source.json, clip.plan.json (where it came from), and script.md
@@ -24,6 +28,11 @@ bubble. Nothing is approved for the creator.
   --lines LINES    line numbers from the list. Several parts, separated by commas, are joined; they must
                    be in the order of the recording
   --hook "TEXT"    on-screen text for the start, 6 words or fewer
+  --cut-words "L014=the words"
+                   cut these words from inside a line of the clip, only when the creator asks. Give them
+                   as they are in the list. If they are in the line more than once, add a word next to them
+                   and put brackets around the ones to cut: "L014=[the] the cat". Can be given again
+  --look LINES     see the screen during these lines (no clip is made)
   --language CODE  the language spoken, like hi. Transcribes again (default: as transcribe does)
   --long-ok        allow more than 60 s, up to 3 minutes (only after the creator said yes)
   --shared-ok      allow a moment that another clip already uses (only after the creator said yes)
@@ -36,13 +45,15 @@ Safe to run again: the same clip with the same lines is left as it is.
 USAGE
 }
 
-in="" name="" lines="" hook="" lang="" flags=()
+in="" name="" lines="" hook="" lang="" look="" flags=() cuts=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --clip) need_value "$@"; name="$2"; shift 2 ;;
     --lines) need_value "$@"; lines="$2"; shift 2 ;;
     --hook) need_value "$@"; hook="$2"; shift 2 ;;
     --language) need_value "$@"; lang="$2"; shift 2 ;;
+    --look) need_value "$@"; look="$2"; shift 2 ;;
+    --cut-words) need_value "$@"; cuts+=(--cut-words "$2"); shift 2 ;;
     --long-ok|--shared-ok|--replace|--edited-ok) flags+=("$1"); shift ;;
     -h|--help) usage; exit 0 ;;
     -*) usage_error "Unknown option: $1" ;;
@@ -50,8 +61,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$in" ] || { usage >&2; exit 2; }
-if [ -z "$name" ]; then
-  if [ -n "$lines$hook" ] || [ ${#flags[@]} -gt 0 ]; then usage_error "These options go with --clip NAME."; fi
+if [ -n "$look" ]; then
+  [ -z "$name$lines$hook$lang" ] && [ ${#flags[@]} -eq 0 ] && [ ${#cuts[@]} -eq 0 ] || usage_error "--look goes alone: it only shows the screen, and makes no clip."
+elif [ -z "$name" ]; then
+  if [ -n "$lines$hook" ] || [ ${#flags[@]} -gt 0 ] || [ ${#cuts[@]} -gt 0 ]; then usage_error "These options go with --clip NAME."; fi
 else
   [ -n "$lines" ] || usage_error "Say which lines with --lines, like L012-L019."
   [ -z "$lang" ] || usage_error "--language goes with making the list, not with --clip."
@@ -76,6 +89,28 @@ clips() {
   }
 }
 
+font="/System/Library/Fonts/Supplemental/Arial.ttf"
+
+if [ -n "$look" ]; then
+  mkdir -p "$SHOTLANE_HOME/tmp" "$proj/work/look"
+  work="$(mktemp -d "$SHOTLANE_HOME/tmp/pick-clips.XXXXXX")"
+  trap 'rm -rf "$work"' EXIT
+  clips frames --lines-json "$proj/work/lines.json" --source "$in" --lines "$look" > "$work/times.tsv"
+  k=0
+  while IFS=$'\t' read -r t label; do
+    k=$((k + 1))
+    printf '%s' "$label" > "$work/label$k.txt"
+    vf="scale=w=640:h=480:force_original_aspect_ratio=decrease"
+    # The label is read from a file next to it, so a colon in the time needs no escaping.
+    [ -f "$font" ] && vf="$vf,drawtext=fontfile=$font:textfile=label$k.txt:x=8:y=8:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.7"
+    (cd "$work" && try_ff -ss "$t" -i "$in" -frames:v 1 -vf "$vf" "frame$k.png") || die "I couldn't take a frame at ${label#* } from this recording."
+  done < "$work/times.tsv"
+  out="$proj/work/look/$(printf '%s' "$look" | tr -d ' ' | tr ',' '_').png"
+  (cd "$work" && try_ff -i "frame%d.png" -vf tile=2x3 -frames:v 1 "$out") || die "I couldn't put the frames together."
+  say "Done: $out (six frames across $look, in order, left to right)"
+  exit 0
+fi
+
 if [ -z "$name" ]; then
   base="$(basename "${in%.*}")"
   words="$proj/captions/$base.json"
@@ -90,7 +125,7 @@ fi
 mkdir -p "$SHOTLANE_HOME/tmp"
 work="$(mktemp -d "$SHOTLANE_HOME/tmp/pick-clips.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-request=(--lines-json "$proj/work/lines.json" --source "$in" --projects "$projects" --name "$name" --lines "$lines" --hook "$hook" ${flags[@]+"${flags[@]}"})
+request=(--lines-json "$proj/work/lines.json" --source "$in" --projects "$projects" --name "$name" --lines "$lines" --hook "$hook" ${flags[@]+"${flags[@]}"} ${cuts[@]+"${cuts[@]}"})
 action="$(clips plan "${request[@]}" --plan-out "$work/plan.json")"
 if [ "$action" = same ]; then
   say "The clip $name already has these lines, so I left it as it is. To change the on-screen text, change it in its script."
@@ -109,7 +144,6 @@ w="${size%x*}" h="${size#*x}" step=100
 [ "$w" -le 2000 ] && [ "$h" -le 2000 ] || step=200
 fs=$((step / 5))
 vf="drawgrid=w=$step:h=$step:t=1:c=yellow@0.6"
-font="/System/Library/Fonts/Supplemental/Arial.ttf"
 if [ -f "$font" ]; then
   for ((i = step; i < w; i += step)); do vf="$vf,drawtext=fontfile=$font:text=$i:x=$i+2:y=2:fontsize=$fs:fontcolor=yellow:box=1:boxcolor=black@0.6"; done
   for ((i = step; i < h; i += step)); do vf="$vf,drawtext=fontfile=$font:text=$i:x=2:y=$i+2:fontsize=$fs:fontcolor=yellow:box=1:boxcolor=black@0.6"; done

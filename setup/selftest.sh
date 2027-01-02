@@ -1851,6 +1851,78 @@ refused "pick-clips never writes over another project" "long-talk" --clip long-t
 check "pick-clips --long-ok allows more than 60 s" PC --clip clip-long --lines L005-L018 --hook "The long one" --long-ok
 check "pick-clips --shared-ok allows a shared moment, in two parts" PC --clip clip-parts --lines L002,L010-L011 --hook "Two parts" --shared-ok
 if near "$(secs "$T/ws/projects/clip-parts/work/source.mp4")" 13.2 0.2 && grep -q "2 parts" "$T/ws/projects/clip-parts/script.md"; then ok "a clip in two parts says so on its script card"; else bad "clip in two parts"; fi
+# 6e step 8 gaps: where a part starts, what it skips (the teleprompter ignores Note: lines)
+if grep -q '^Note: Part 2 of 2 starts here\. It skips 0:09-0:45 of the recording (36 s), which starts "This is number three of twenty' "$T/ws/projects/clip-parts/script.md" \
+  && [ "$(grep -n '^Note: Part 2 of 2' "$T/ws/projects/clip-parts/script.md" | cut -d: -f1)" -lt "$(grep -n '^This is number ten' "$T/ws/projects/clip-parts/script.md" | cut -d: -f1)" ]; then ok "the script card marks where part 2 starts and what it skips"; else bad "part marker on the script card"; fi
+
+# Words cut from inside a line (Decision 102), chosen by their text
+check "pick-clips --cut-words cuts words inside a line" PC --clip clip-cut --lines L019 --cut-words "L019=number nineteen" --hook "Cut inside"
+if "$PYV" -I - "$T/ws/projects/clip-cut" "$REPO" <<'PY'
+import json, sys
+d = sys.argv[1]; sys.path.insert(0, sys.argv[2])
+from studio.teleprompter import parse_beats
+md = open(f"{d}/script.md", encoding="utf-8").read()
+said = " ".join(" ".join(b["paragraphs"]) for b in parse_beats(md))
+assert said == "This is of twenty.", said
+assert 'Note: Words cut from inside a line: "number nineteen" (L019) at 0:01. Listen there in the preview.' in md, md
+r = json.load(open(f"{d}/clip.plan.json"))["ranges"]
+assert len(r) == 2 and r[0]["b"] == r[0]["b_max"] == 91.333 and r[1]["a"] == r[1]["a_min"] == 92.667, r
+assert "a_min" not in r[0] and "b_max" not in r[1], r
+PY
+then ok "the cut words are gone from the plan and the script card, which says they were cut"; else bad "--cut-words plan and script"; fi
+if near "$(secs "$T/ws/projects/clip-cut/work/source.mp4")" 2.77 0.15; then ok "the clip is shorter by the cut words"; else bad "--cut-words length: $(secs "$T/ws/projects/clip-cut/work/source.mp4")"; fi
+check "pick-clips --cut-words with [brackets] cuts only the words inside them" PC --clip clip-cut --lines L019 --cut-words "L019=[This] is number" --hook "Cut inside" --replace
+if "$PYV" -I -c 'import json, sys; r = json.load(open(sys.argv[1]))["ranges"]; assert len(r) == 1 and r[0]["a"] == r[0]["a_min"] == 90.667 and "b_max" not in r[0], r' "$T/ws/projects/clip-cut/clip.plan.json"; then ok "cutting the first word moves the start, and keeps the rest of the line"; else bad "--cut-words at the start of a clip"; fi
+refused "pick-clips refuses cut words that aren't in the line" "isn't in L019" --clip no-clip --lines L019 --cut-words "L019=banana" --hook "No" --shared-ok
+refused "pick-clips refuses cut words from a line outside the clip" "not in this clip" --clip no-clip --lines L019 --cut-words "L010=number ten" --hook "No" --shared-ok
+refused "pick-clips refuses cutting a whole line with --cut-words" "whole line" --clip no-clip --lines L019-L020 --cut-words "L019=This is number nineteen of twenty" --hook "No" --shared-ok
+refused "pick-clips refuses --cut-words in another form" "L014=" --clip no-clip --lines L019 --cut-words "number nineteen" --hook "No" --shared-ok
+if PC --cut-words "L019=number" >/dev/null 2>&1; then bad "--cut-words without --clip"; else ok "--cut-words goes with --clip"; fi
+if "$PYV" -I - "$BIN" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from _clips import ClipError, find_words
+def w(text, sep=" "):
+    return [{"word": sep + x} for x in text.split()]
+line = w("the the cat sat on the mat")
+for ask in ("the", "[the]"):
+    try:
+        find_words(line, ask, "L001")
+        raise AssertionError(ask)
+    except ClipError as e:
+        assert "more than once" in str(e), e
+assert find_words(line, "[the] the cat", "L001") == (0, 0)
+assert find_words(line, "the [the] cat", "L001") == (1, 1)
+assert find_words(line, "the the cat", "L001") == (0, 2)
+assert find_words(line, "Cat, sat!", "L001") == (2, 3)
+try:
+    find_words(line, "ca", "L001"); raise AssertionError("part of a word")
+except ClipError as e:
+    assert "isn't in L001" in str(e), e
+assert find_words(w("名前 に 日付 を 入れ ます。", ""), "日付", "L002") == (2, 2)
+PY
+then ok "cut words are found by their text, whole words only, and must be clear"; else bad "finding the words to cut"; fi
+
+# Edge limits in the edit plan: an edge may follow the sound, but not past a_min or b_max
+cat > "$T/cp-limit.json" <<JSON
+{"version": 1, "sources": ["$LONGV/raw/my long talk.mp4"], "ranges": [{"src": 0, "a": 80.2, "b": 83.8, "a_min": 80.1, "b_max": 83.9}]}
+JSON
+cat > "$T/cp-free.json" <<JSON
+{"version": 1, "sources": ["$LONGV/raw/my long talk.mp4"], "ranges": [{"src": 0, "a": 80.2, "b": 83.8}]}
+JSON
+"$BIN/cut-plan" --plan "$T/cp-limit.json" --out "$T/cp-limit.mp4" >/dev/null 2>&1 || true
+"$BIN/cut-plan" --plan "$T/cp-free.json" --out "$T/cp-free.mp4" >/dev/null 2>&1 || true
+if awk -F'\t' 'NR==2 && $4=="80.100" && $6 ~ /limit/ {a=1} NR==3 && $4=="83.900" && $6 ~ /limit/ {b=1} END {exit !(a && b)}' "$T/cp-limit.edges.tsv" 2>/dev/null \
+  && awk -F'\t' 'NR==2 && $4 < 80.0 {a=1} NR==3 && $4 > 84.0 {b=1} END {exit !(a && b)}' "$T/cp-free.edges.tsv" 2>/dev/null; then ok "cut-plan keeps an edge inside its limit, and moves it freely without one"; else bad "cut-plan edge limits"; fi
+printf '{"version": 1, "sources": ["%s"], "ranges": [{"src": 0, "a": 80.2, "b": 83.8, "a_min": 80.5}]}\n' "$LONGV/raw/my long talk.mp4" > "$T/cp-wrong.json"
+if "$BIN/cut-plan" --plan "$T/cp-wrong.json" --out "$T/cp-wrong.mp4" >"$T/pc.txt" 2>&1; then bad "cut-plan must refuse a limit on the wrong side"; elif grep -q "a_min" "$T/pc.txt"; then ok "cut-plan refuses a limit on the wrong side of its edge"; else bad "cut-plan wrong limit message"; fi
+
+# Look at the screen before suggesting a moment: a contact sheet of the chosen lines
+check "pick-clips --look makes a contact sheet of the chosen lines" PC --look L002,L010-L011
+if [ -s "$LONGV/work/look/L002_L010-L011.png" ] && [[ "$("$FF" -hide_banner -i "$LONGV/work/look/L002_L010-L011.png" 2>&1 || true)" == *1280x1080* ]]; then ok "the contact sheet has 6 frames, 2 across and 3 down"; else bad "contact sheet size"; fi
+if PC --look L021 >"$T/pc.txt" 2>&1; then bad "--look must refuse a line that doesn't exist"; elif grep -q "L021" "$T/pc.txt"; then ok "--look refuses a line that doesn't exist"; else bad "--look message"; fi
+if PC --look L002 --clip no-clip --lines L002 --hook "No" >/dev/null 2>&1; then bad "--look with --clip"; else ok "--look doesn't go with --clip"; fi
+if grep -q -- "--look" "$REPO/skills/shorts/SKILL.md" && grep -q -- "--cut-words" "$REPO/skills/shorts/SKILL.md" && grep -q "^Check:\|Check:" "$REPO/skills/shorts/references/what-to-look-for.md"; then ok "the shorts skill uses --look and --cut-words, and flags claims to check"; else bad "shorts skill text for the step 8 gaps"; fi
 
 # Again with the same lines, then with other lines
 CLIP_SCRIPT="$(md5 -q "$CL/script.md")"
@@ -1909,6 +1981,11 @@ for n, first, last in ((1, "never", "find"), (2, "i", "it"), (3, ("five", "5"), 
 PY
   then ok "each clip is heard from its first word to its last, without the small talk"; else bad "words in the spoken clips"; fi
   if [ -s "$T/ws/projects/spoken-1/exports/preview.mp4" ] && [ -s "$T/ws/projects/spoken-2/exports/preview.mp4" ] && [ -s "$T/ws/projects/spoken-3/exports/preview.mp4" ] && [ "$(md5 -q "$T/ws/projects/spoken-1/script.md")" != "$(md5 -q "$T/ws/projects/spoken-2/script.md")" ]; then ok "each clip has its own source, script and preview"; else bad "previews of the spoken clips"; fi
+  # A real spoken word cut from inside a line stays out: the edges may not move back over it
+  a="$(line_of "easy to find")"
+  check "pick-clips cuts a spoken word inside a line" "$BIN/pick-clips" "$SV/raw/long.mp4" --clip spoken-cut --lines "$a" --cut-words "$a=always" --hook "No always" --shared-ok
+  "$BIN/transcribe" "$T/ws/projects/spoken-cut/work/source.mp4" --out "$T/heard-cut" >/dev/null 2>&1 || true
+  if "$PYV" -I -c 'import json, sys; sys.path.insert(0, sys.argv[2]); from _takes import tokens; w = tokens(json.load(open(sys.argv[1]))["text"]); assert "always" not in w and {"newest", "file", "easy", "find"} <= set(w), w' "$T/heard-cut/source.json" "$BIN"; then ok "the cut word is not heard, and the words around it are"; else bad "spoken word cut inside a line"; fi
   if [ "$(md5 -q "$SV/raw/long.mp4")" = "$(md5 -q "$T/assets/long.mp4")" ]; then ok "the spoken recording is unchanged"; else bad "the spoken recording changed"; fi
 fi
 

@@ -24,6 +24,8 @@ An edit plan is a small JSON file that says which parts of a recording go into t
 | `ranges` | yes | The parts to keep, **in the order they play**. Any order is allowed, so the best take of sentence 2 can come from before sentence 1 |
 | `ranges[].src` | yes | Index into `sources` (always `0` in version 1) |
 | `ranges[].a`, `ranges[].b` | yes | Start and end in seconds **of the original recording**. Changing a take never breaks caption times |
+| `ranges[].a_min`, `ranges[].b_max` | no | Limits for the edges when they follow the sound: the start never moves before `a_min`, the end never after `b_max`. `pick-clips --cut-words` sets them next to words cut from inside a line, so the edge can't bring them back (Decision 105). `a_min` may not be after `a`, nor `b_max` before `b`. An edge that stops at its limit is listed as "held at its limit" |
+| `ranges[].lines` | no | The clip's line numbers (`pick-clips`). `cut-plan` ignores it. A clip plan may also have `cut_words`, the words cut from inside a line, as given |
 | `ranges[].sentence`, `take`, `reason` | no | Labels from the take finder. `cut-plan` ignores them. Sentences said in one breath share a range, with labels like `s3+s4` and `s3-a+s4-a` |
 | `pad` | no | Seconds of quiet to keep next to the speech at a moved edge (default 0.05; `remove-silence` writes its `--keep-ms`, 0.15 by default) |
 | `snap` | no | `false` keeps every edge exactly as planned (as `cut-plan --no-snap`). Default: edges move to the sound |
