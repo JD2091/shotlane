@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# shellcheck source=bin/_lib.sh
+source "$(dirname "$0")/_lib.sh"
+sl_init render-reel
+"$PY" -I "$BIN_DIR/_reel.py" --tools "$TOOLS/bin" --brand "$SHOTLANE_WORKSPACE/profile/brand.json" "$@" 2>&1 | tee -a "$SL_LOG"
