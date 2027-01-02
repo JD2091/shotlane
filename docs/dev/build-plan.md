@@ -287,7 +287,7 @@ For each add-on: `setup/addons/<name>.sh`, a doctor check, a docs page with scre
 
 ### 6e step 8: what is left
 - **Part 1, picking gaps (done 2027-01-02, Decision 105):** `pick-clips --look` (see the screen first), `--cut-words` (words inside a line, with edge limits; the creator listens at the time on the script card), part markers on the script card, and `Check:` lines for statements. More real cuts to listen to: Open Q #65.
-- **Part 2:** the drag-a-box step. First test whether Cap's own project folder (separate camera and screen files) makes it unnecessary for Cap recordings (Open Q #58).
+- **Part 2:** the drag-a-box step. Supported Cap projects now skip this step (Decision 106). Both paired-track previews passed creator review. Keep manual selection for flattened recordings and reviewed exports.
 
 ### 6f: Safe finish (every video type)
 1. (done) **No final video without approval.** `export --preview` records its source file and checksum. A final video export into or out of a project needs an approved, unchanged cut, a later "Render final" click and the same source file. No skip option.

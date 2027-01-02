@@ -25,9 +25,10 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 - Tested two real excerpts. The 8-second zoom interval and 10-second tutorial produced 240 and 300 frames. Repeated renders matched byte for byte. Sampled microphone correlation exceeded 0.9998 at the start, middle and end of both excerpts with zero measured lag after compensation.
 - Fixed an initial one-frame shortfall by explicitly starting the frame-rate conversion at zero. Reject mismatched outputs. Nine focused tests passed across setup/test_cap.py and setup/test_reel.py. Full selftest passed 649 checks with no failures. ShellCheck passed for the new wrapper. At all six camera samples the best frame match was at zero shift within a three-frame search on either side.
 - Apple Vision needs normal macOS video buffer access. Restricted execution blocked it on this Mac. The importer stops if the room cannot be masked.
+- The creator reviewed both new Cap previews and found background removal, lip sync and privacy satisfactory. This covers the two previews only. Full display panels require review if used beyond the preview crop.
 
 **Still open**
-- Creator review of the two new views. Do not transfer approval from the earlier prototype cuts. Check apparent lip sync and all visible regions. Preserve a reviewed export for unsupported projects.
+- Keep a reviewed export for unsupported projects. Verify the manual camera selection workflow for flattened recordings.
 - Multi-segment timelines, moving masks, cursor effects, system audio and edits remain outside the importer. Storyboard approval and complete Studio integration remain open.
 
 ## 2027-01-02: Phase 6g prototype and Cap source study
