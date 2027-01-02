@@ -25,8 +25,8 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 **Done:**
 - `claude/6e-step8-pick-shorts-e99953` merged into `main` (`62ebdf8`) on Jeet's yes: 6e step 8 part 1, the round-bubble layout, R2, 6f items 1 to 3 and the 6g plan. No conflicts. The code was read before the merge, and nothing blocking was found.
 - Full self-test on `main` after the merge: 627 passed, 0 failed.
+- Privacy check of all tracked files and the 11 new commits: clean (a pattern search, `gitleaks` isn't installed). Then pushed to GitHub up to `2f51da7`.
 **Not done / carried over:**
-- Not pushed.
 - Open from the entries below: the gaps in `skills/shorts/`, the drag-a-box step (6e step 8 part 2), and R2 with real posts and numbers.
 - `clip5-reel`: Jeet's note "use s2-b" was not acted on from this session.
 **Versions installed / pinned:**
