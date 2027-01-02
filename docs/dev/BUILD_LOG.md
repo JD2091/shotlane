@@ -34,6 +34,21 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 
 ---
 
+## 2027-01-02: Merge: 6e step 8 part 1 into `main`
+**Done:**
+- `claude/6e-step8-gaps` merged into `main` (`3daf57a`, no fast-forward) on Jeet's yes. `main` hadn't moved, so there were no conflicts and the code equals the branch. The branch's full selftest (648 passed, 0 failed) applies.
+**Not done / carried over:**
+- Not pushed: `main` has 3 commits that GitHub doesn't (`a654b7f`, `3afb57a`, `3daf57a`). Run the privacy check before pushing.
+- The branch `claude/6e-step8-gaps` is kept until Jeet says to delete it.
+- Three untracked `docs/dev/mcp-apps-*.md` files are not part of this work and stay uncommitted.
+**Versions installed / pinned:**
+- None.
+**Decisions:** (also added to DECISIONS.md)
+- None new.
+**Problems / workarounds:**
+- None.
+**Next step:** Record or choose a Cap recording and open its Cap project folder, to see whether `camera.mp4` and `display.mp4` are kept apart (Open Q #58), before planning the drag-a-box step (6e step 8 part 2).
+
 ## 2027-01-02: Phase 6e step 8, part 1: the picking gaps
 **Done:**
 - `pick-clips <rec> --look L012-L019` writes `work/look/<lines>.png`, 6 frames across those lines with line number and time, 2 across and 3 down. It takes 0.7 s on the real 12-minute recording. The `shorts` skill looks before suggesting a moment, and tells the creator about private things on screen.
