@@ -19,6 +19,19 @@ Newest entry at the top. Claude Code adds to this through `/wrap-up` at the end 
 **Next step:** <one specific first action for the next session>
 ```
 
+## 2027-01-02: Phase 6g prototype and Cap source study
+**Done:**
+- Added a word-based scene plan and working-cut renderer with camera, screen, manual blur, count and comparison shots. See [prototype guide](reel-prototype.md).
+- Three runs of a 48.5 s tutorial matched byte for byte on this Mac. Full-frame SSIM against the earlier working cut was 0.999790. A separate 17 s recording also rendered.
+- Six independent prototype tests passed, including generated video and overwrite protection. Existing suite passed 627 checks with no failures.
+- [Cap study](cap-track-investigation.md) found separate tracks in two projects. Use the per-track offsets and review raw footage for lost privacy effects.
+
+**Not done / carried over:**
+- Phase 6g remains open. One synchronized source, manual regions and a hand-authored plan only. The cards currently use Pillow. No Studio or skill integration yet.
+- No Cap importer yet. Verify edits and multiple segments before relying on raw timing.
+
+**Next step:** Agree on the scene measurement and privacy review flow with the editing workstream. Preserve the paired-track option and a fallback for flattened footage.
+
 ---
 
 ## 2027-01-01: Merge: Shorts picking, R2 and phase 6f into `main`

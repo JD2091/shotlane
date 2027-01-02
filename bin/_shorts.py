@@ -123,7 +123,7 @@ def ass_escape(t):
     return t.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
-def build_ass(words, hook, duration, font, bold, colors, cap_margin_v, hook_top, fs=92):
+def build_ass(words, hook, duration, font, bold, colors, cap_margin_v, hook_top, fs=92, *, clamp=False, hook_size=84):
     base, hi = hex_to_ass(colors.get("text"), "FFFFFF"), hex_to_ass(colors.get("accent"), "FFE500")
     b = -1 if bold else 0
     head = f"""[Script Info]
@@ -136,12 +136,13 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
 Style: Cap,{font},{fs},{base},{base},&H00000000&,&H80000000&,{b},0,0,0,100,100,0,0,1,7,3,2,60,60,{cap_margin_v},1
-Style: Hook,{font},84,{base},{base},&H00000000&,&H80000000&,{b},0,0,0,100,100,0,0,1,7,3,8,60,60,{hook_top},1
+Style: Hook,{font},{hook_size},{base},{base},&H00000000&,&H80000000&,{b},0,0,0,100,100,0,0,1,7,3,8,60,60,{hook_top},1
 
 [Events]
 Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
 """
     ev, n = [], 0
+    page_start = 0
     for pg in pages(words):
         text_len = sum(len(w["w"]) for w in pg) + len(pg) - 1
         size_tag = ""
@@ -151,6 +152,10 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
         for i, cur in enumerate(pg):
             start = cur["s"]
             end = pg[i + 1]["s"] if i + 1 < len(pg) else max(cur["e"], start + 0.2)
+            # A minimum display time must not spill into the next page.
+            following = page_start + i + 1
+            if clamp and following < len(words):
+                end = min(end, words[following]["s"])
             end = min(end, duration) if duration else end
             if start >= end:
                 continue
@@ -163,6 +168,7 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
                     parts.append(t)
             ev.append(f"Dialogue: 1,{ass_time(start)},{ass_time(end)},Cap,,0,0,0,,{{{size_tag}}}{' '.join(parts)}")
             n += 1
+        page_start += len(pg)
     if hook:
         ev.append(f"Dialogue: 2,{ass_time(0.3)},{ass_time(min(3.5, duration or 3.5))},Hook,,0,0,0,,"
                   f"{{\\q0\\fad(250,400)\\fscx70\\fscy70\\t(0,250,\\fscx100\\fscy100)}}{ass_escape(hook)}")

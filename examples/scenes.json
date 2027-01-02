@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "title": ["A simple ", "comparison"],
+  "accent": "",
+  "views": {
+    "camera": {"kind": "bubble", "crop": [50, 50, 374, 374]},
+    "desktop": {"kind": "screen", "crop": [440, 130, 1280, 720], "blur": [[558, 499, 76, 24]]},
+    "items": {
+      "kind": "count", "total": 12, "label": "samples", "heading": "SAMPLE COUNT",
+      "source": "Synthetic fixture, 12 items"
+    },
+    "bars": {
+      "kind": "compare", "heading": "SAMPLE SIZE", "values": [2, 8],
+      "labels": ["First", "Second"], "unit": "MB", "source": "Synthetic fixture, 2 and 8 MB"
+    }
+  },
+  "shots": [
+    {"word": 0, "view": "camera"},
+    {"word": 1, "view": "items"},
+    {"word": 2, "view": "desktop"},
+    {"word": 3, "view": "bars"}
+  ]
+}
